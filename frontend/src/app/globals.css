@@ -3,13 +3,7 @@
 @tailwind utilities;
 
 /* ==========================================================================
-   SISTEMA DE DISEÑO VOXLY (MOBILE-FIRST)
-   Paleta Oficial:
-   - Fondo oscuro: #0B0F19
-   - Tarjetas oscuras: #111827
-   - Azul eléctrico: #007BFF
-   - Aqua / Menta: #2CEAA3
-   - Área de trabajo clara (Modo Híbrido): #F8FAFC
+   SISTEMA DE DISEÑO VOXLY (MOBILE-FIRST — PALETA UNIFICADA #007BFF)
    ========================================================================== */
 
 :root,
@@ -17,11 +11,12 @@
   --voxly-bg-sidebar: #0B0F19;
   --voxly-bg-canvas: #0B0F19;
   --voxly-bg-surface: #111827;
+  --voxly-bg-elevated: #0B0F19;
   --voxly-color-primary: #007BFF;
-  --voxly-color-accent: #2CEAA3;
+  --voxly-color-accent: #007BFF;
   --voxly-text-primary: #F8FAFC;
   --voxly-text-muted: #94A3B8;
-  --voxly-border-subtle: rgba(255, 255, 255, 0.08);
+  --voxly-border-subtle: rgba(255, 255, 255, 0.1);
 }
 
 /* Modo Híbrido Claro: Sidebar oscuro fijo (#0B0F19) + Área de trabajo clara (#F8FAFC) */
@@ -29,10 +24,11 @@
   --voxly-bg-sidebar: #0B0F19;
   --voxly-bg-canvas: #F8FAFC;
   --voxly-bg-surface: #FFFFFF;
+  --voxly-bg-elevated: #F1F5F9;
   --voxly-color-primary: #007BFF;
-  --voxly-color-accent: #2CEAA3;
+  --voxly-color-accent: #007BFF;
   --voxly-text-primary: #0F172A;
-  --voxly-text-muted: #475569;
+  --voxly-text-muted: #64748B;
   --voxly-border-subtle: rgba(15, 23, 42, 0.1);
 }
 
@@ -46,7 +42,85 @@ body {
   padding: 0;
   background-color: var(--voxly-bg-canvas);
   color: var(--voxly-text-primary);
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-    sans-serif;
+  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: var(--font-jakarta), var(--font-inter), system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+code,
+pre,
+.font-mono {
+  font-family: var(--font-mono), ui-monospace, monospace;
+}
+
+/* Números tabulares alineados para métricas y montos en Guaraníes */
+.voxly-widget p,
+.voxly-widget strong {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Animación fluida 60fps para widgets (GPU transform + opacity, sin layout shift) */
+@keyframes voxlyWidgetEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.voxly-widget {
+  animation: voxlyWidgetEnter 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+  will-change: transform, opacity;
+}
+
+.voxly-widget:hover {
+  transform: translate3d(0, -2px, 0);
+  border-color: rgba(0, 123, 255, 0.42);
+  box-shadow: 0 10px 28px -12px rgba(0, 123, 255, 0.22);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voxly-widget {
+    animation: none;
+    transition: none;
+  }
+  .voxly-widget:hover {
+    transform: none;
+  }
+}
+
+/* Scrollbar fino y adaptativo */
+.voxly-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+.voxly-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.voxly-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.voxly-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
 }

@@ -3,3 +3,9 @@ packages:
   - "backend"
   - "logica"
   - "apis"
+
+onlyBuiltDependencies:
+  - "@prisma/client"
+  - "@prisma/engines"
+  - "esbuild"
+  - "prisma"

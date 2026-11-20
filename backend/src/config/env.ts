@@ -5,7 +5,6 @@ import { z } from "zod";
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 
-// Carga .env desde la raíz del monorepo primero y luego desde /backend si existiera
 dotenv.config({ path: path.resolve(currentDir, "../../../.env") });
 dotenv.config({ path: path.resolve(currentDir, "../../.env") });
 
@@ -22,6 +21,10 @@ const EnvSchema = z.object({
   CORS_ORIGIN: z
     .string()
     .url("CORS_ORIGIN debe ser una URL válida (ej. http://localhost:3000)"),
+  FRONTEND_URL: z
+    .string()
+    .url("FRONTEND_URL debe ser una URL válida")
+    .default("http://localhost:3000"),
   TZ: z.string().min(1).default("America/Asuncion"),
   DEFAULT_CURRENCY: z.enum(["PYG", "USD", "BRL", "ARS"]).default("PYG"),
 
@@ -42,7 +45,7 @@ const EnvSchema = z.object({
     .string()
     .min(8, "REDIS_PASSWORD debe tener al menos 8 caracteres"),
 
-  // Seguridad Zero-Trust
+  // Seguridad Zero-Trust y Lista Blanca Google
   ENCRYPTION_MASTER_KEY: z
     .string()
     .regex(
@@ -52,9 +55,27 @@ const EnvSchema = z.object({
   SESSION_SECRET: z
     .string()
     .min(32, "SESSION_SECRET debe tener al menos 32 caracteres"),
+  SUPER_ADMIN_EMAILS: z
+    .string()
+    .min(3)
+    .default("axelmega4050@gmail.com"),
+  SUPER_ADMIN_EMAIL: z
+    .string()
+    .email("SUPER_ADMIN_EMAIL debe ser un correo válido")
+    .default("axelmega4050@gmail.com"),
   SUPER_ADMIN_GOOGLE_WHITELIST: z
     .string()
     .min(3, "SUPER_ADMIN_GOOGLE_WHITELIST debe contener al menos un email"),
+
+  // Google OAuth 2.0
+  GOOGLE_CLIENT_ID: z.string().default("GOOGLE_OAUTH_CLIENT_ID_OPCIONAL_EN_DEV"),
+  GOOGLE_CLIENT_SECRET: z
+    .string()
+    .default("GOOGLE_OAUTH_CLIENT_SECRET_OPCIONAL_EN_DEV"),
+  GOOGLE_CALLBACK_URL: z
+    .string()
+    .url()
+    .default("http://localhost:4000/auth/google/callback"),
 
   // Capa Privada /apis (100% Server-Side Only)
   EVOLUTION_API_URL: z
@@ -73,11 +94,6 @@ const EnvSchema = z.object({
 
 export type AppEnv = z.infer<typeof EnvSchema>;
 
-/**
- * Valida las variables de entorno en modo Fail-Fast.
- * ⚠️ SEGURIDAD: En caso de error, solo imprime el nombre de la variable y el motivo,
- * JAMÁS el valor recibido para evitar fugas en logs.
- */
 export function loadAndValidateEnv(
   rawEnv: NodeJS.ProcessEnv = process.env
 ): AppEnv {

@@ -7,6 +7,7 @@ export default tseslint.config(
       "**/node_modules/**",
       "**/dist/**",
       "**/.next/**",
+      "**/next-env.d.ts",
       "**/out/**",
       "**/build/**",
       "**/coverage/**",
@@ -44,6 +45,11 @@ export default tseslint.config(
               name: "@voxly/apis",
               message:
                 "VIOLACIÓN DE SEGURIDAD ARQUITECTÓNICA: /frontend tiene prohibido importar desde /apis. Los proveedores externos son 100% privados del servidor (/backend)."
+            },
+            {
+              name: "@voxly/logica/crypto",
+              message:
+                "VIOLACIÓN DE SEGURIDAD ARQUITECTÓNICA: /frontend no puede importar primitivas criptográficas server-side (node:crypto)."
             },
             {
               name: "@voxly/backend",

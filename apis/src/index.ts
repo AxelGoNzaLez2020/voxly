@@ -3,7 +3,7 @@
  *
  * ⚠️ REGLA INQUEBRANTABLE DE SEGURIDAD:
  * Este paquete jamás puede ser importado por /frontend ni ejecutado en un navegador.
- * Además del bloqueo estático en ESLint y tsconfig.json, esta guardia en tiempo de
+ * Además del bloqueo estático en ESLint, tsconfig.json y Webpack, esta guardia en tiempo de
  * ejecución aborta inmediatamente si detecta un entorno de cliente web.
  */
 
@@ -23,11 +23,20 @@ export type {
 
 export type {
   WhatsAppConnectionState,
+  WhatsAppCreateInstanceInput,
+  WhatsAppCreateInstanceResult,
   WhatsAppInstanceStatus,
+  WhatsAppNormalizedStatus,
   WhatsAppProvider,
+  WhatsAppQrCodeResult,
   WhatsAppSendResult,
   WhatsAppSendTextRequest
 } from "./whatsapp/index.js";
+
+export {
+  EvolutionWhatsAppProvider,
+  type EvolutionProviderConfig
+} from "./whatsapp/evolution.provider.js";
 
 export type {
   AudioMimeType,

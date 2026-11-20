@@ -1,0 +1,2607 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { formatGuaranies } from "@voxly/logica";
+import { VoxlyLogo } from "./VoxlyLogo";
+import { API_BASE_URL } from "../lib/session";
+
+export type AdminModuleKey =
+  | "resumen"
+  | "empresas"
+  | "pagos"
+  | "canales"
+  | "consumo"
+  | "sistema";
+
+type PlanOption = "ESENCIAL" | "PRO" | "ENTERPRISE";
+type ConceptoPago =
+  | "SETUP_INICIAL"
+  | "MENSUALIDAD"
+  | "SUCURSAL_EXTRA"
+  | "EXCEDENTE_MINUTOS";
+type EstadoPago = "PENDIENTE" | "PAGADO" | "VENCIDO" | "ANULADO";
+type MetodoPago = "TRANSFERENCIA" | "EFECTIVO" | "TARJETA" | "OTRO";
+
+interface SucursalAdminItem {
+  readonly id: string;
+  readonly nombre: string;
+  readonly ciudad: string | null;
+  readonly direccion: string | null;
+  readonly telefonoLocal: string | null;
+  readonly telefonoEmergencia: string | null;
+  readonly esCasaMatriz: boolean;
+  readonly evolutionInstance: string | null;
+  readonly maskedToken: string | null;
+  readonly whatsappConectado: boolean;
+  readonly vapiAssistantId: string | null;
+  readonly elevenlabsVoiceId: string | null;
+  readonly activo: boolean;
+}
+
+interface UsuarioTenantItem {
+  readonly id: string;
+  readonly email: string;
+  readonly nombre: string;
+  readonly rol: "SUPER_ADMIN" | "DUENO" | "ENCARGADO";
+  readonly activo: boolean;
+  readonly sucursalId: string | null;
+  readonly ultimoAccesoAt: string | null;
+}
+
+interface OrganizacionAdminItem {
+  readonly id: string;
+  readonly nombre: string;
+  readonly slug: string;
+  readonly rubro: string;
+  readonly rucEmpresa: string | null;
+  readonly telefonoContacto: string;
+  readonly moneda: string;
+  readonly zonaHoraria: string;
+  readonly modoCanales: "POR_SUCURSAL" | "CENTRALIZADO";
+  readonly plan: PlanOption;
+  readonly precioMensual: number;
+  readonly diaVencimiento: number;
+  readonly limiteMinutosVoz: number;
+  readonly minutosVozUsadosMes: number;
+  readonly quotaPorcentaje: number;
+  readonly quotaNivel: "NORMAL" | "ALERTA_80" | "LIMITE_100";
+  readonly activo: boolean;
+  readonly notasInternas: string | null;
+  readonly estadoPago: "AL_DIA" | "PENDIENTE" | "VENCIDO";
+  readonly dueno: {
+    readonly id: string;
+    readonly email: string;
+    readonly nombre: string;
+    readonly activo: boolean;
+  } | null;
+  readonly sucursales: readonly SucursalAdminItem[];
+  readonly usuarios: readonly UsuarioTenantItem[];
+  readonly createdAt: string;
+}
+
+interface ResumenSaaSData {
+  readonly periodoActual: string;
+  readonly kpis: {
+    readonly empresasActivas: number;
+    readonly empresasSuspendidas: number;
+    readonly totalEmpresas: number;
+    readonly totalSucursales: number;
+    readonly sucursalesActivas: number;
+    readonly mrrEstimadoGs: number;
+    readonly recaudadoMesGs: number;
+    readonly pendienteMesGs: number;
+    readonly vencidoMesGs: number;
+    readonly whatsappsConectados: number;
+    readonly alertasConsumoCount: number;
+  };
+  readonly alertasConsumoVoz: ReadonlyArray<{
+    readonly organizacionId: string;
+    readonly nombre: string;
+    readonly plan: string;
+    readonly usados: number;
+    readonly limite: number;
+    readonly porcentaje: number;
+    readonly nivel: "NORMAL" | "ALERTA_80" | "LIMITE_100";
+  }>;
+  readonly alertasPrioritarias: ReadonlyArray<{
+    readonly id: string;
+    readonly tipo: "PAGO_PENDIENTE" | "WHATSAPP_DESCONECTADO" | "CUOTA_VOZ";
+    readonly organizacionId: string;
+    readonly organizacionNombre: string;
+    readonly mensaje: string;
+  }>;
+}
+
+interface PagoSaaSItem {
+  readonly id: string;
+  readonly organizacionId: string;
+  readonly organizacionNombre: string;
+  readonly organizacionPlan: string;
+  readonly organizacionActiva: boolean;
+  readonly concepto: ConceptoPago;
+  readonly periodoMes: string;
+  readonly monto: number;
+  readonly moneda: string;
+  readonly estado: EstadoPago;
+  readonly metodoPago: MetodoPago | null;
+  readonly comprobanteRef: string | null;
+  readonly fechaVencimiento: string;
+  readonly fechaPago: string | null;
+  readonly registradoPor: string;
+  readonly notas: string | null;
+  readonly createdAt: string;
+}
+
+interface SistemaSaludData {
+  readonly salud: {
+    readonly postgresql: "OK" | "ERROR";
+    readonly redis: "OK" | "ERROR";
+    readonly evolutionApi: "OK" | "STANDBY";
+    readonly timestamp: string;
+  };
+  readonly auditLogs: ReadonlyArray<{
+    readonly id: string;
+    readonly accion: string;
+    readonly actorEmail: string;
+    readonly actorNombre: string;
+    readonly organizacionNombre: string;
+    readonly detalle: Record<string, unknown>;
+    readonly ip: string | null;
+    readonly createdAt: string;
+  }>;
+}
+
+interface QrModalState {
+  readonly sucursalId: string;
+  readonly sucursalNombre: string;
+  readonly organizacionNombre: string;
+  readonly instanceName: string | null;
+  readonly connectionStatus: "CONECTADO" | "PENDIENTE_QR" | "DESCONECTADO";
+  readonly qrBase64: string | null;
+  readonly maskedToken: string | null;
+}
+
+/* ==========================================================================
+   ICONOGRAFÍA 100% VECTORIAL SVG (CERO EMOJIS)
+   ========================================================================== */
+function SvgIcon({
+  name,
+  className = "h-5 w-5"
+}: {
+  readonly name:
+    | "resumen"
+    | "empresas"
+    | "pagos"
+    | "canales"
+    | "consumo"
+    | "sistema"
+    | "plus"
+    | "close"
+    | "check"
+    | "branch"
+    | "alert"
+    | "logout"
+    | "sun"
+    | "moon"
+    | "refresh"
+    | "arrow-left";
+  readonly className?: string;
+}) {
+  switch (name) {
+    case "resumen":
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <rect x="3" y="3" width="7" height="9" rx="1.5" />
+          <rect x="14" y="3" width="7" height="5" rx="1.5" />
+          <rect x="14" y="12" width="7" height="9" rx="1.5" />
+          <rect x="3" y="16" width="7" height="5" rx="1.5" />
+        </svg>
+      );
+    case "empresas":
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4" />
+          <path d="M9 9v.01M9 13v.01M9 17v.01" />
+        </svg>
+      );
+    case "pagos":
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <rect x="2" y="5" width="20" height="14" rx="2" />
+          <line x1="2" y1="10" x2="22" y2="10" />
+        </svg>
+      );
+    case "canales":
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+        </svg>
+      );
+    case "consumo":
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M12 2v20M17 5v14M7 8v8M22 11v2M2 11v2" strokeLinecap="round" />
+        </svg>
+      );
+    case "sistema":
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+        </svg>
+      );
+    case "plus":
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+          <line x1="12" y1="5" x2="12" y2="19" />
+          <line x1="5" y1="12" x2="19" y2="12" />
+        </svg>
+      );
+    case "close":
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      );
+    case "check":
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+          <polyline points="20 6 9 17 4 12" />
+        </svg>
+      );
+    case "branch":
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <line x1="6" y1="3" x2="6" y2="15" />
+          <circle cx="18" cy="6" r="3" />
+          <circle cx="6" cy="18" r="3" />
+          <path d="M18 9a9 9 0 0 1-9 9" />
+        </svg>
+      );
+    case "alert":
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+          <line x1="12" y1="9" x2="12" y2="13" />
+          <line x1="12" y1="17" x2="12.01" y2="17" />
+        </svg>
+      );
+    case "logout":
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+          <polyline points="16 17 21 12 16 7" />
+          <line x1="21" y1="12" x2="9" y2="12" />
+        </svg>
+      );
+    case "sun":
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <circle cx="12" cy="12" r="4" />
+          <line x1="12" y1="2" x2="12" y2="4" />
+          <line x1="12" y1="20" x2="12" y2="22" />
+          <line x1="4.93" y1="4.93" x2="6.34" y2="6.34" />
+          <line x1="17.66" y1="17.66" x2="19.07" y2="19.07" />
+          <line x1="2" y1="12" x2="4" y2="12" />
+          <line x1="20" y1="12" x2="22" y2="12" />
+          <line x1="4.93" y1="19.07" x2="6.34" y2="17.66" />
+          <line x1="17.66" y1="6.34" x2="19.07" y2="4.93" />
+        </svg>
+      );
+    case "moon":
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+        </svg>
+      );
+    case "refresh":
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <polyline points="23 4 23 10 17 10" />
+          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+        </svg>
+      );
+    case "arrow-left":
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <line x1="19" y1="12" x2="5" y2="12" />
+          <polyline points="12 19 5 12 12 5" />
+        </svg>
+      );
+  }
+}
+
+const NAV_MODULES: ReadonlyArray<{
+  readonly key: AdminModuleKey;
+  readonly label: string;
+  readonly shortLabel: string;
+}> = [
+  { key: "resumen", label: "Resumen SaaS", shortLabel: "Resumen" },
+  {
+    key: "empresas",
+    label: "Restaurantes y Sucursales",
+    shortLabel: "Locales"
+  },
+  {
+    key: "pagos",
+    label: "Pagos y Suscripciones",
+    shortLabel: "Pagos"
+  },
+  {
+    key: "canales",
+    label: "Canales",
+    shortLabel: "Canales"
+  },
+  {
+    key: "consumo",
+    label: "Consumo y Cuotas",
+    shortLabel: "Consumo"
+  },
+  {
+    key: "sistema",
+    label: "Auditoría y Salud",
+    shortLabel: "Sistema"
+  }
+];
+
+function stripParentheses(text: string): string {
+  return text.replace(/[()]/g, "");
+}
+
+export function DeveloperHqApp({
+  initialModule = "resumen",
+  initialOrgId = null
+}: {
+  readonly initialModule?: AdminModuleKey;
+  readonly initialOrgId?: string | null;
+}) {
+  const router = useRouter();
+  const [activeModule, setActiveModule] = useState<AdminModuleKey>(initialModule);
+  const [selectedOrgId, setSelectedOrgId] = useState<string | null>(initialOrgId);
+  const [adminEmail, setAdminEmail] = useState<string>("");
+  const [loading, setLoading] = useState<boolean>(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+
+  // Modo Visual Dual: Modo Híbrido Claro por defecto vs Modo Oscuro
+  const [isLightMode, setIsLightMode] = useState<boolean>(true);
+
+  const [resumen, setResumen] = useState<ResumenSaaSData | null>(null);
+  const [organizaciones, setOrganizaciones] = useState<OrganizacionAdminItem[]>([]);
+  const [pagos, setPagos] = useState<PagoSaaSItem[]>([]);
+  const [sistema, setSistema] = useState<SistemaSaludData | null>(null);
+
+  const [searchRestaurante, setSearchRestaurante] = useState("");
+  const [filterPlan, setFilterPlan] = useState<string>("ALL");
+  const [filterPagoEstado, setFilterPagoEstado] = useState<string>("ALL");
+
+  // Modal 1: Nuevo Restaurante
+  const [showCreateOrgModal, setShowCreateOrgModal] = useState(false);
+  const [creatingOrg, setCreatingOrg] = useState(false);
+  const [orgForm, setOrgForm] = useState({
+    nombre: "",
+    rubro: "GASTRONOMIA" as const,
+    telefono_contacto: "+595981",
+    plan: "PRO" as PlanOption,
+    precio_mensual: 350000,
+    dia_vencimiento: 5,
+    limite_minutos_voz: 300,
+    sucursal_nombre: "Casa Matriz",
+    sucursal_ciudad: "Asunción",
+    telefono_emergencia: "+595981",
+    nombre_dueno: "",
+    email_dueno: "",
+    crear_pago_setup: true,
+    monto_setup: 500000
+  });
+  const [orgFormError, setOrgFormError] = useState<string | null>(null);
+
+  // Modal 2: Agregar Sucursal
+  const [branchModalOrg, setBranchModalOrg] =
+    useState<OrganizacionAdminItem | null>(null);
+  const [newBranchForm, setNewBranchForm] = useState({
+    nombre: "",
+    ciudad: "Asunción",
+    direccion: "",
+    telefono_local: "+595981",
+    telefono_emergencia: "+595981"
+  });
+
+  // Modal 3: Autorizar Dueño / Encargado
+  const [userModalOrg, setUserModalOrg] =
+    useState<OrganizacionAdminItem | null>(null);
+  const [newUserForm, setNewUserForm] = useState({
+    nombre: "",
+    email: "",
+    rol: "ENCARGADO" as "DUENO" | "ENCARGADO",
+    sucursal_id: ""
+  });
+
+  // Modal 4: Registrar Pago SaaS
+  const [showPagoModal, setShowPagoModal] = useState(false);
+  const [newPagoForm, setNewPagoForm] = useState({
+    organizacion_id: "",
+    concepto: "MENSUALIDAD" as ConceptoPago,
+    periodo_mes: "2026-11",
+    monto: 350000,
+    estado: "PAGADO" as EstadoPago,
+    metodo_pago: "TRANSFERENCIA" as MetodoPago,
+    comprobante_ref: ""
+  });
+
+  // Modal 5: Vinculación WhatsApp QR
+  const [qrModal, setQrModal] = useState<QrModalState | null>(null);
+  const [qrLoading, setQrLoading] = useState(false);
+
+  // Modal 6: Configurar Canales de Voz / Desvío
+  const [voiceEditBranch, setVoiceEditBranch] = useState<{
+    readonly sucursalId: string;
+    readonly sucursalNombre: string;
+    readonly vapiAssistantId: string;
+    readonly elevenlabsVoiceId: string;
+    readonly telefonoEmergencia: string;
+  } | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("voxly_theme");
+      if (saved === "dark-bento") {
+        setIsLightMode(false);
+      } else if (saved === "hybrid-light") {
+        setIsLightMode(true);
+      }
+    } catch {
+      // Ignora
+    }
+  }, []);
+
+  function toggleThemeMode() {
+    setIsLightMode((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(
+          "voxly_theme",
+          next ? "hybrid-light" : "dark-bento"
+        );
+      } catch {
+        // Ignora
+      }
+      return next;
+    });
+  }
+
+  const loadAllHqData = useCallback(async () => {
+    setFetchError(null);
+    try {
+      const meRes = await fetch(`${API_BASE_URL}/auth/me`, {
+        credentials: "include"
+      });
+      if (meRes.status === 401 || meRes.status === 403) {
+        router.replace("/login");
+        return;
+      }
+      if (!meRes.ok) {
+        setFetchError(
+          "El servidor backend devolvió una respuesta inesperada. Verifica que esté activo en el puerto 4000."
+        );
+        return;
+      }
+
+      const meData = (await meRes.json()) as {
+        user?: { email: string; rol: string };
+      };
+      if (meData.user?.rol !== "SUPER_ADMIN") {
+        router.replace("/dashboard");
+        return;
+      }
+      setAdminEmail(meData.user.email);
+
+      const [resumenRes, orgsRes, pagosRes, sisRes] = await Promise.all([
+        fetch(`${API_BASE_URL}/admin/resumen`, { credentials: "include" }),
+        fetch(`${API_BASE_URL}/admin/organizaciones`, { credentials: "include" }),
+        fetch(`${API_BASE_URL}/admin/pagos`, { credentials: "include" }),
+        fetch(`${API_BASE_URL}/admin/sistema`, { credentials: "include" })
+      ]);
+
+      if (resumenRes.ok) {
+        const d = (await resumenRes.json()) as { resumen: ResumenSaaSData };
+        setResumen(d.resumen);
+      }
+      if (orgsRes.ok) {
+        const d = (await orgsRes.json()) as {
+          organizaciones: OrganizacionAdminItem[];
+        };
+        setOrganizaciones(d.organizaciones);
+      }
+      if (pagosRes.ok) {
+        const d = (await pagosRes.json()) as { pagos: PagoSaaSItem[] };
+        setPagos(d.pagos);
+      }
+      if (sisRes.ok) {
+        const d = (await sisRes.json()) as SistemaSaludData;
+        setSistema(d);
+      }
+    } catch {
+      setFetchError(
+        "No se pudo conectar con el servidor backend. Verifica que esté activo y pulsa Reintentar."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [router]);
+
+  useEffect(() => {
+    void loadAllHqData();
+  }, [loadAllHqData]);
+
+  useEffect(() => {
+    if (!qrModal || qrModal.connectionStatus === "CONECTADO") return;
+
+    const timer = window.setInterval(async () => {
+      try {
+        const res = await fetch(
+          `${API_BASE_URL}/admin/sucursales/${qrModal.sucursalId}/whatsapp/status`,
+          { credentials: "include" }
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          whatsapp: {
+            instanceName: string | null;
+            connectionStatus: "CONECTADO" | "PENDIENTE_QR" | "DESCONECTADO";
+            qrBase64: string | null;
+            maskedToken: string | null;
+          };
+        };
+
+        setQrModal((prev) =>
+          prev
+            ? {
+                ...prev,
+                instanceName: data.whatsapp.instanceName,
+                connectionStatus: data.whatsapp.connectionStatus,
+                qrBase64: data.whatsapp.qrBase64 ?? prev.qrBase64,
+                maskedToken: data.whatsapp.maskedToken ?? prev.maskedToken
+              }
+            : null
+        );
+
+        if (data.whatsapp.connectionStatus === "CONECTADO") {
+          void loadAllHqData();
+        }
+      } catch {
+        // Continúa el siguiente ciclo
+      }
+    }, 3500);
+
+    return () => window.clearInterval(timer);
+  }, [qrModal, loadAllHqData]);
+
+  async function handleCreateOrganizacion(e: React.FormEvent) {
+    e.preventDefault();
+    setCreatingOrg(true);
+    setOrgFormError(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/organizaciones`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ ...orgForm, rubro: "GASTRONOMIA" })
+      });
+      const data = (await res.json()) as {
+        status: string;
+        message?: string;
+      };
+      if (!res.ok) {
+        setOrgFormError(data.message ?? "Error al crear el restaurante.");
+        setCreatingOrg(false);
+        return;
+      }
+      setShowCreateOrgModal(false);
+      setOrgForm({
+        ...orgForm,
+        nombre: "",
+        nombre_dueno: "",
+        email_dueno: ""
+      });
+      await loadAllHqData();
+    } catch {
+      setOrgFormError("Error de red al crear el restaurante.");
+    } finally {
+      setCreatingOrg(false);
+    }
+  }
+
+  async function handleToggleOrgKillSwitch(org: OrganizacionAdminItem) {
+    await fetch(`${API_BASE_URL}/admin/organizaciones/${org.id}/kill-switch`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ activo: !org.activo })
+    });
+    await loadAllHqData();
+  }
+
+  async function handleToggleBranchKillSwitch(branch: SucursalAdminItem) {
+    await fetch(
+      `${API_BASE_URL}/admin/sucursales/${branch.id}/kill-switch`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ activo: !branch.activo })
+      }
+    );
+    await loadAllHqData();
+  }
+
+  async function handleAddBranch(e: React.FormEvent) {
+    e.preventDefault();
+    if (!branchModalOrg) return;
+    const res = await fetch(
+      `${API_BASE_URL}/admin/organizaciones/${branchModalOrg.id}/sucursales`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(newBranchForm)
+      }
+    );
+    if (res.ok) {
+      setBranchModalOrg(null);
+      setNewBranchForm({
+        nombre: "",
+        ciudad: "Asunción",
+        direccion: "",
+        telefono_local: "+595981",
+        telefono_emergencia: "+595981"
+      });
+      await loadAllHqData();
+    }
+  }
+
+  async function handleAddTenantUser(e: React.FormEvent) {
+    e.preventDefault();
+    if (!userModalOrg) return;
+    const res = await fetch(
+      `${API_BASE_URL}/admin/organizaciones/${userModalOrg.id}/usuarios`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          nombre: newUserForm.nombre,
+          email: newUserForm.email,
+          rol: newUserForm.rol,
+          sucursal_id:
+            newUserForm.rol === "ENCARGADO" ? newUserForm.sucursal_id : null
+        })
+      }
+    );
+    if (res.ok) {
+      setUserModalOrg(null);
+      setNewUserForm({
+        nombre: "",
+        email: "",
+        rol: "ENCARGADO",
+        sucursal_id: ""
+      });
+      await loadAllHqData();
+    }
+  }
+
+  async function handleCreatePago(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch(`${API_BASE_URL}/admin/pagos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify(newPagoForm)
+    });
+    if (res.ok) {
+      setShowPagoModal(false);
+      await loadAllHqData();
+    }
+  }
+
+  async function handleGenerarMensualidadesMes() {
+    await fetch(`${API_BASE_URL}/admin/pagos/generar-mensualidades`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({})
+    });
+    await loadAllHqData();
+  }
+
+  async function handleMarcarPagoPagado(pagoId: string) {
+    await fetch(`${API_BASE_URL}/admin/pagos/${pagoId}/estado`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ estado: "PAGADO" })
+    });
+    await loadAllHqData();
+  }
+
+  async function handleOpenBranchQrModal(
+    org: OrganizacionAdminItem,
+    branch: SucursalAdminItem
+  ) {
+    setQrLoading(true);
+    setQrModal({
+      sucursalId: branch.id,
+      sucursalNombre: branch.nombre,
+      organizacionNombre: org.nombre,
+      instanceName: branch.evolutionInstance,
+      connectionStatus: branch.whatsappConectado ? "CONECTADO" : "PENDIENTE_QR",
+      qrBase64: null,
+      maskedToken: branch.maskedToken
+    });
+
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/admin/sucursales/${branch.id}/whatsapp/connect`,
+        {
+          method: "POST",
+          credentials: "include"
+        }
+      );
+      if (res.ok) {
+        const d = (await res.json()) as {
+          whatsapp: {
+            instanceName: string;
+            connectionStatus: "CONECTADO" | "PENDIENTE_QR" | "DESCONECTADO";
+            qrBase64: string | null;
+            maskedToken: string | null;
+          };
+        };
+        setQrModal({
+          sucursalId: branch.id,
+          sucursalNombre: branch.nombre,
+          organizacionNombre: org.nombre,
+          instanceName: d.whatsapp.instanceName,
+          connectionStatus: d.whatsapp.connectionStatus,
+          qrBase64: d.whatsapp.qrBase64,
+          maskedToken: d.whatsapp.maskedToken
+        });
+        await loadAllHqData();
+      }
+    } finally {
+      setQrLoading(false);
+    }
+  }
+
+  async function handleConfirmBranchQrScan() {
+    if (!qrModal) return;
+    const res = await fetch(
+      `${API_BASE_URL}/admin/sucursales/${qrModal.sucursalId}/whatsapp/confirm-scan`,
+      {
+        method: "POST",
+        credentials: "include"
+      }
+    );
+    if (res.ok) {
+      setQrModal((prev) =>
+        prev ? { ...prev, connectionStatus: "CONECTADO", qrBase64: null } : null
+      );
+      await loadAllHqData();
+    }
+  }
+
+  async function handleSaveVoiceChannels(e: React.FormEvent) {
+    e.preventDefault();
+    if (!voiceEditBranch) return;
+    const res = await fetch(
+      `${API_BASE_URL}/admin/sucursales/${voiceEditBranch.sucursalId}/canales`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          vapi_assistant_id: voiceEditBranch.vapiAssistantId,
+          elevenlabs_voice_id: voiceEditBranch.elevenlabsVoiceId,
+          telefono_emergencia: voiceEditBranch.telefonoEmergencia
+        })
+      }
+    );
+    if (res.ok) {
+      setVoiceEditBranch(null);
+      await loadAllHqData();
+    }
+  }
+
+  async function handleUpdateVoiceQuota(
+    orgId: string,
+    payload: {
+      limite_minutos_voz?: number;
+      minutos_voz_usados_mes?: number;
+      reset_ciclo?: boolean;
+    }
+  ) {
+    await fetch(`${API_BASE_URL}/admin/organizaciones/${orgId}/cuota-voz`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify(payload)
+    });
+    await loadAllHqData();
+  }
+
+  async function handleLogout() {
+    try {
+      await fetch(`${API_BASE_URL}/auth/logout`, {
+        method: "POST",
+        credentials: "include"
+      });
+    } finally {
+      router.replace("/login");
+    }
+  }
+
+  const selectedOrg =
+    organizaciones.find((o) => o.id === selectedOrgId) ?? null;
+
+  const filteredOrgs = organizaciones.filter((o) => {
+    const matchesSearch =
+      o.nombre.toLowerCase().includes(searchRestaurante.toLowerCase()) ||
+      (o.dueno?.email ?? "")
+        .toLowerCase()
+        .includes(searchRestaurante.toLowerCase());
+    const matchesPlan = filterPlan === "ALL" || o.plan === filterPlan;
+    return matchesSearch && matchesPlan;
+  });
+
+  const filteredPagos = pagos.filter(
+    (p) => filterPagoEstado === "ALL" || p.estado === filterPagoEstado
+  );
+
+  return (
+    <div
+      data-theme={isLightMode ? "hybrid-light" : "dark-bento"}
+      className="flex min-h-[100dvh] flex-col bg-voxly-bg text-voxly-text transition-colors duration-200 lg:flex-row"
+    >
+      {/* ====================================================================
+          SIDEBAR FIJO EN ESCRITORIO (#0B0F19 — COLOR ÚNICO #007BFF)
+          ==================================================================== */}
+      <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-white/10 bg-[#0B0F19] p-5 text-white lg:flex">
+        <div>
+          <div className="flex items-center justify-between">
+            <VoxlyLogo variant="dark-bg" className="h-9 w-auto" />
+          </div>
+          <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-[#007BFF]/40 bg-[#007BFF]/15 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[#007BFF]">
+            <span>VOXLY RESTAURANTES • HQ</span>
+          </div>
+
+          <nav className="mt-7 space-y-1.5" aria-label="Módulos del HQ">
+            {NAV_MODULES.map((mod) => {
+              const isActive = activeModule === mod.key;
+              return (
+                <button
+                  key={mod.key}
+                  type="button"
+                  onClick={() => {
+                    setActiveModule(mod.key);
+                    setSelectedOrgId(null);
+                  }}
+                  className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-xs font-semibold transition-all duration-200 ${
+                    isActive
+                      ? "bg-[#007BFF]/20 text-[#007BFF] ring-1 ring-[#007BFF]/50"
+                      : "text-slate-400 hover:bg-white/5 hover:text-white"
+                  }`}
+                >
+                  <SvgIcon name={mod.key} className="h-4 w-4 shrink-0" />
+                  <span>{mod.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="border-t border-white/10 pt-4">
+          <p className="truncate text-xs text-slate-400">
+            {adminEmail || "Super Admin"}
+          </p>
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-xs font-semibold text-slate-200 transition hover:border-[#007BFF]/50 hover:text-white"
+          >
+            <SvgIcon name="logout" className="h-4 w-4 text-[#007BFF]" />
+            <span>Cerrar sesión</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* ====================================================================
+          CONTENEDOR PRINCIPAL CON TOP BAR LIMPIO (SOLO CONTROLES A LA DERECHA)
+          ==================================================================== */}
+      <div className="flex flex-1 flex-col pb-20 lg:pb-0">
+        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-voxly-border bg-voxly-surface/95 px-4 py-3 shadow-sm sm:px-6 lg:justify-end lg:px-8">
+          <div className="lg:hidden">
+            <VoxlyLogo
+              variant={isLightMode ? "light-bg" : "dark-bg"}
+              className="h-7 w-auto"
+            />
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => void loadAllHqData()}
+              aria-label="Actualizar datos"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-voxly-border bg-voxly-elevated text-voxly-muted transition hover:border-[#007BFF]/50 hover:text-[#007BFF]"
+            >
+              <SvgIcon name="refresh" className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleThemeMode}
+              className="inline-flex min-h-[36px] items-center gap-2 rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-1.5 text-xs font-semibold text-voxly-text transition hover:border-[#007BFF]/50 active:scale-[0.98]"
+            >
+              <SvgIcon
+                name={isLightMode ? "moon" : "sun"}
+                className="h-4 w-4 text-[#007BFF]"
+              />
+              <span>{isLightMode ? "Modo Oscuro" : "Modo Claro"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleLogout()}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-1.5 text-xs font-semibold text-voxly-text lg:hidden"
+            >
+              <SvgIcon name="logout" className="h-3.5 w-3.5 text-[#007BFF]" />
+              <span>Salir</span>
+            </button>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8">
+          {fetchError && (
+            <div className="voxly-widget mb-6 flex flex-col justify-between gap-3 rounded-2xl border border-[#007BFF]/35 bg-[#007BFF]/10 p-4 text-xs sm:flex-row sm:items-center">
+              <div className="flex items-center gap-2.5">
+                <SvgIcon
+                  name="alert"
+                  className="h-5 w-5 shrink-0 text-[#007BFF]"
+                />
+                <span className="font-medium text-voxly-text">{fetchError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadAllHqData()}
+                className="shrink-0 rounded-xl bg-[#007BFF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0069D9]"
+              >
+                Reintentar conexión
+              </button>
+            </div>
+          )}
+
+          {loading ? (
+            <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3">
+              <div className="h-8 w-8 animate-spin rounded-full border-2 border-voxly-border border-t-[#007BFF]" />
+              <p className="text-xs text-voxly-muted">
+                Cargando módulos de Voxly Restaurantes HQ...
+              </p>
+            </div>
+          ) : (
+            <div key={`${activeModule}-${selectedOrgId ?? "root"}`}>
+              {/* ================================================================
+                  MÓDULO 1: RESUMEN SAAS
+                  ================================================================ */}
+              {activeModule === "resumen" && (
+                <div className="space-y-6">
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <h1 className="text-xl font-bold text-voxly-text sm:text-2xl">
+                        Resumen SaaS de Restaurantes
+                      </h1>
+                      <p className="mt-1 text-xs text-voxly-muted">
+                        Métricas en vivo de restaurantes adheridos, sucursales,
+                        MRR y canales activos
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowCreateOrgModal(true)}
+                        className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#007BFF] px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-[#0069D9] active:scale-[0.98]"
+                      >
+                        <SvgIcon name="plus" className="h-4 w-4" />
+                        <span>Nuevo Restaurante</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (organizaciones[0]) {
+                            setNewPagoForm((prev) => ({
+                              ...prev,
+                              organizacion_id: organizaciones[0]?.id ?? ""
+                            }));
+                          }
+                          setShowPagoModal(true);
+                        }}
+                        className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-voxly-border bg-voxly-surface px-4 py-2 text-xs font-semibold text-voxly-text shadow-sm transition hover:border-[#007BFF]/50 active:scale-[0.98]"
+                      >
+                        <SvgIcon
+                          name="pagos"
+                          className="h-4 w-4 text-[#007BFF]"
+                        />
+                        <span>Registrar Pago</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 6 KPI Cards Animados con Color Único #007BFF */}
+                  <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <div
+                      className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-5 shadow-sm"
+                      style={{ animationDelay: "0ms" }}
+                    >
+                      <p className="text-xs font-medium text-voxly-muted">
+                        Restaurantes Activos
+                      </p>
+                      <p className="mt-2 text-2xl font-bold text-[#007BFF]">
+                        {resumen?.kpis.empresasActivas ?? 0}
+                        <span className="ml-1.5 text-sm font-normal text-voxly-muted">
+                          de {resumen?.kpis.totalEmpresas ?? 0} •{" "}
+                          {resumen?.kpis.empresasSuspendidas ?? 0} suspendidos
+                        </span>
+                      </p>
+                    </div>
+
+                    <div
+                      className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-5 shadow-sm"
+                      style={{ animationDelay: "50ms" }}
+                    >
+                      <p className="text-xs font-medium text-voxly-muted">
+                        Total de Sucursales
+                      </p>
+                      <p className="mt-2 text-2xl font-bold text-[#007BFF]">
+                        {resumen?.kpis.totalSucursales ?? 0}
+                        <span className="ml-1.5 text-sm font-normal text-voxly-muted">
+                          • {resumen?.kpis.sucursalesActivas ?? 0} operativas
+                        </span>
+                      </p>
+                    </div>
+
+                    <div
+                      className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-5 shadow-sm"
+                      style={{ animationDelay: "100ms" }}
+                    >
+                      <p className="text-xs font-medium text-voxly-muted">
+                        MRR Estimado
+                      </p>
+                      <p className="mt-2 text-2xl font-bold text-[#007BFF]">
+                        {formatGuaranies(resumen?.kpis.mrrEstimadoGs ?? 0)}
+                      </p>
+                    </div>
+
+                    <div
+                      className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-5 shadow-sm"
+                      style={{ animationDelay: "150ms" }}
+                    >
+                      <p className="text-xs font-medium text-voxly-muted">
+                        Cobros del Mes • {resumen?.periodoActual ?? "Actual"}
+                      </p>
+                      <p className="mt-2 text-lg font-bold text-[#007BFF]">
+                        Recaudado:{" "}
+                        {formatGuaranies(resumen?.kpis.recaudadoMesGs ?? 0)}
+                      </p>
+                      <p className="mt-1 text-xs text-voxly-muted">
+                        Pendiente:{" "}
+                        {formatGuaranies(
+                          (resumen?.kpis.pendienteMesGs ?? 0) +
+                            (resumen?.kpis.vencidoMesGs ?? 0)
+                        )}
+                      </p>
+                    </div>
+
+                    <div
+                      className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-5 shadow-sm"
+                      style={{ animationDelay: "200ms" }}
+                    >
+                      <p className="text-xs font-medium text-voxly-muted">
+                        WhatsApps Conectados
+                      </p>
+                      <p className="mt-2 text-2xl font-bold text-[#007BFF]">
+                        {resumen?.kpis.whatsappsConectados ?? 0}
+                        <span className="ml-1.5 text-sm font-normal text-voxly-muted">
+                          de {resumen?.kpis.totalSucursales ?? 0} sucursales
+                        </span>
+                      </p>
+                    </div>
+
+                    <div
+                      className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-5 shadow-sm"
+                      style={{ animationDelay: "250ms" }}
+                    >
+                      <p className="text-xs font-medium text-voxly-muted">
+                        Alertas de Consumo de Voz
+                      </p>
+                      <p className="mt-2 text-2xl font-bold text-[#007BFF]">
+                        {resumen?.kpis.alertasConsumoCount ?? 0} restaurantes
+                      </p>
+                    </div>
+                  </section>
+
+                  {/* Alertas Prioritarias */}
+                  <section
+                    className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-5 shadow-sm"
+                    style={{ animationDelay: "300ms" }}
+                  >
+                    <h2 className="text-xs font-bold uppercase tracking-wider text-voxly-muted">
+                      Alertas Prioritarias de Restaurantes
+                    </h2>
+                    {!resumen || resumen.alertasPrioritarias.length === 0 ? (
+                      <p className="mt-3 text-xs text-voxly-muted">
+                        Sin alertas pendientes: todos los restaurantes tienen
+                        pagos y canales al día.
+                      </p>
+                    ) : (
+                      <div className="mt-3 space-y-2.5">
+                        {resumen.alertasPrioritarias.map((al) => (
+                          <div
+                            key={al.id}
+                            className="flex flex-col justify-between gap-2 rounded-xl border border-voxly-border bg-voxly-elevated p-3.5 transition hover:border-[#007BFF]/40 sm:flex-row sm:items-center"
+                          >
+                            <div className="flex items-center gap-3">
+                              <SvgIcon
+                                name="alert"
+                                className="h-4 w-4 shrink-0 text-[#007BFF]"
+                              />
+                              <div>
+                                <p className="text-xs font-bold text-voxly-text">
+                                  {al.organizacionNombre}
+                                </p>
+                                <p className="text-xs text-voxly-muted">
+                                  {stripParentheses(al.mensaje)}
+                                </p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedOrgId(al.organizacionId);
+                                setActiveModule("empresas");
+                              }}
+                              className="self-start rounded-lg bg-[#007BFF]/15 px-3 py-1.5 text-xs font-semibold text-[#007BFF] transition hover:bg-[#007BFF] hover:text-white sm:self-center"
+                            >
+                              Gestionar
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                </div>
+              )}
+
+              {/* ================================================================
+                  MÓDULO 2: RESTAURANTES Y SUCURSALES
+                  ================================================================ */}
+              {activeModule === "empresas" && !selectedOrg && (
+                <div className="space-y-6">
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <h1 className="text-xl font-bold text-voxly-text sm:text-2xl">
+                        Restaurantes y Sucursales
+                      </h1>
+                      <p className="mt-1 text-xs text-voxly-muted">
+                        Alta atómica de restaurante, casa matriz, dueño Gmail y
+                        control Kill Switch
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowCreateOrgModal(true)}
+                      className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#007BFF] px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#0069D9] active:scale-[0.98]"
+                    >
+                      <SvgIcon name="plus" className="h-4 w-4" />
+                      <span>Nuevo Restaurante</span>
+                    </button>
+                  </div>
+
+                  <div className="flex flex-col gap-3 sm:flex-row">
+                    <div className="relative flex-1">
+                      <input
+                        type="text"
+                        value={searchRestaurante}
+                        onChange={(e) => setSearchRestaurante(e.target.value)}
+                        placeholder="Buscar por nombre del restaurante o Gmail del dueño..."
+                        className="w-full rounded-xl border border-voxly-border bg-voxly-surface py-2.5 pl-4 pr-4 text-xs text-voxly-text placeholder-voxly-muted focus:border-[#007BFF] focus:outline-none"
+                      />
+                    </div>
+                    <select
+                      value={filterPlan}
+                      onChange={(e) => setFilterPlan(e.target.value)}
+                      className="rounded-xl border border-voxly-border bg-voxly-surface px-4 py-2.5 text-xs text-voxly-text focus:border-[#007BFF] focus:outline-none"
+                    >
+                      <option value="ALL">Todos los planes</option>
+                      <option value="ESENCIAL">Plan ESENCIAL</option>
+                      <option value="PRO">Plan PRO</option>
+                      <option value="ENTERPRISE">Plan ENTERPRISE</option>
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4">
+                    {filteredOrgs.length === 0 ? (
+                      <div className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-8 text-center text-xs text-voxly-muted">
+                        No se encontraron restaurantes registrados.
+                      </div>
+                    ) : (
+                      filteredOrgs.map((org, idx) => (
+                        <article
+                          key={org.id}
+                          style={{ animationDelay: `${idx * 60}ms` }}
+                          className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-5 shadow-sm"
+                        >
+                          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h2 className="text-base font-bold text-voxly-text">
+                                  {org.nombre}
+                                </h2>
+                                <span className="rounded-md bg-[#007BFF]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#007BFF]">
+                                  {org.plan} •{" "}
+                                  {formatGuaranies(org.precioMensual)} / mes
+                                </span>
+                                <span className="rounded-full border border-voxly-border bg-voxly-elevated px-2.5 py-0.5 text-[10px] font-bold text-voxly-text">
+                                  Pago: {org.estadoPago}
+                                </span>
+                              </div>
+                              <p className="mt-1.5 text-xs text-voxly-muted">
+                                Dueño:{" "}
+                                <strong className="text-voxly-text">
+                                  {org.dueno?.email ?? "Sin asignar"}
+                                </strong>{" "}
+                                • Sucursales:{" "}
+                                <strong className="text-[#007BFF]">
+                                  {org.sucursales.length}
+                                </strong>{" "}
+                                • Voz: {org.minutosVozUsadosMes} de{" "}
+                                {org.limiteMinutosVoz} min •{" "}
+                                {org.quotaPorcentaje}%
+                              </p>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-3">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleToggleOrgKillSwitch(org)
+                                }
+                                className={`inline-flex min-h-[38px] items-center gap-2 rounded-xl border px-3.5 py-1.5 text-xs font-semibold transition ${
+                                  org.activo
+                                    ? "border-[#007BFF]/40 bg-[#007BFF]/10 text-[#007BFF]"
+                                    : "border-voxly-border bg-voxly-elevated text-voxly-muted"
+                                }`}
+                              >
+                                <span
+                                  className={`h-2 w-2 rounded-full ${
+                                    org.activo ? "bg-[#007BFF]" : "bg-slate-400"
+                                  }`}
+                                />
+                                <span>
+                                  {org.activo ? "Activo" : "Suspendido"}
+                                </span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => setSelectedOrgId(org.id)}
+                                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#007BFF] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0069D9]"
+                              >
+                                <SvgIcon name="branch" className="h-3.5 w-3.5" />
+                                <span>
+                                  Sucursales y Usuarios • {org.sucursales.length}
+                                </span>
+                              </button>
+                            </div>
+                          </div>
+                        </article>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* ================================================================
+                  DETALLE DE RESTAURANTE
+                  ================================================================ */}
+              {activeModule === "empresas" && selectedOrg && (
+                <div className="space-y-6">
+                  <div className="flex flex-col justify-between gap-3 border-b border-voxly-border pb-4 sm:flex-row sm:items-center">
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOrgId(null)}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#007BFF] hover:underline"
+                      >
+                        <SvgIcon name="arrow-left" className="h-3.5 w-3.5" />
+                        <span>Volver a Restaurantes</span>
+                      </button>
+                      <h1 className="mt-1 text-xl font-bold text-voxly-text sm:text-2xl">
+                        {selectedOrg.nombre}
+                      </h1>
+                      <p className="text-xs text-voxly-muted">
+                        Plan {selectedOrg.plan} •{" "}
+                        {formatGuaranies(selectedOrg.precioMensual)} / mes
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleToggleOrgKillSwitch(selectedOrg)
+                        }
+                        className="rounded-xl border border-[#007BFF]/40 bg-[#007BFF]/10 px-4 py-2 text-xs font-bold text-[#007BFF] transition hover:bg-[#007BFF] hover:text-white"
+                      >
+                        {selectedOrg.activo
+                          ? "Suspender Restaurante"
+                          : "Reactivar Restaurante"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBranchModalOrg(selectedOrg)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#007BFF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0069D9]"
+                      >
+                        <SvgIcon name="plus" className="h-4 w-4" />
+                        <span>Agregar Sucursal</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewUserForm((prev) => ({
+                            ...prev,
+                            sucursal_id: selectedOrg.sucursales[0]?.id ?? ""
+                          }));
+                          setUserModalOrg(selectedOrg);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-voxly-border bg-voxly-surface px-4 py-2 text-xs font-semibold text-voxly-text hover:border-[#007BFF]/50"
+                      >
+                        <SvgIcon name="plus" className="h-4 w-4 text-[#007BFF]" />
+                        <span>Autorizar Gmail</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <section className="space-y-3">
+                    <h2 className="text-xs font-bold uppercase tracking-wider text-voxly-muted">
+                      Sucursales del Restaurante • {selectedOrg.sucursales.length}
+                    </h2>
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                      {selectedOrg.sucursales.map((suc, idx) => (
+                        <div
+                          key={suc.id}
+                          style={{ animationDelay: `${idx * 60}ms` }}
+                          className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-5 shadow-sm"
+                        >
+                          <div className="flex items-start justify-between">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <h3 className="text-sm font-bold text-voxly-text">
+                                  {suc.nombre}
+                                </h3>
+                                {suc.esCasaMatriz && (
+                                  <span className="rounded bg-[#007BFF]/15 px-2 py-0.5 text-[10px] font-bold text-[#007BFF]">
+                                    CASA MATRIZ
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mt-1 text-xs text-voxly-muted">
+                                Ciudad: {suc.ciudad ?? "Asunción"} • Desvío:{" "}
+                                <strong className="text-voxly-text">
+                                  {suc.telefonoEmergencia ?? "No configurado"}
+                                </strong>
+                              </p>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleToggleBranchKillSwitch(suc)
+                              }
+                              className={`rounded-full px-3 py-1 text-[11px] font-bold ${
+                                suc.activo
+                                  ? "bg-[#007BFF]/15 text-[#007BFF]"
+                                  : "bg-voxly-elevated text-voxly-muted"
+                              }`}
+                            >
+                              {suc.activo ? "Activa" : "Suspendida"}
+                            </button>
+                          </div>
+
+                          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-voxly-border pt-3">
+                            <span className="text-xs text-voxly-muted">
+                              WhatsApp:{" "}
+                              <strong className="text-[#007BFF]">
+                                {suc.whatsappConectado
+                                  ? "CONECTADO"
+                                  : "DESCONECTADO"}
+                              </strong>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleOpenBranchQrModal(selectedOrg, suc)
+                              }
+                              className="rounded-xl bg-[#007BFF]/15 px-3.5 py-1.5 text-xs font-semibold text-[#007BFF] transition hover:bg-[#007BFF] hover:text-white"
+                            >
+                              Vincular WhatsApp
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+
+                  <section
+                    className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-5 shadow-sm"
+                    style={{ animationDelay: "140ms" }}
+                  >
+                    <h2 className="text-xs font-bold uppercase tracking-wider text-voxly-muted">
+                      Usuarios en Lista Blanca Google •{" "}
+                      {selectedOrg.usuarios.length}
+                    </h2>
+                    <div className="mt-3 divide-y divide-voxly-border">
+                      {selectedOrg.usuarios.map((u) => {
+                        const branchName = selectedOrg.sucursales.find(
+                          (s) => s.id === u.sucursalId
+                        )?.nombre;
+                        return (
+                          <div
+                            key={u.id}
+                            className="flex items-center justify-between py-3"
+                          >
+                            <div>
+                              <p className="text-sm font-semibold text-voxly-text">
+                                {stripParentheses(u.nombre)}
+                                <span className="ml-2 rounded bg-[#007BFF]/15 px-2 py-0.5 text-[10px] font-bold text-[#007BFF]">
+                                  {u.rol}
+                                </span>
+                              </p>
+                              <p className="text-xs text-voxly-muted">
+                                {u.email}
+                                {u.rol === "ENCARGADO" &&
+                                  ` • Sucursal fija: ${branchName ?? "Asignada"}`}
+                              </p>
+                            </div>
+                            <span className="text-xs font-bold text-[#007BFF]">
+                              {u.activo ? "Autorizado" : "Revocado"}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                </div>
+              )}
+
+              {/* ================================================================
+                  MÓDULO 3: PAGOS Y SUSCRIPCIONES
+                  ================================================================ */}
+              {activeModule === "pagos" && (
+                <div className="space-y-6">
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <h1 className="text-xl font-bold text-voxly-text sm:text-2xl">
+                        Pagos y Suscripciones SaaS
+                      </h1>
+                      <p className="mt-1 text-xs text-voxly-muted">
+                        Control financiero de setups, mensualidades de
+                        restaurantes y gestión por mora
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => void handleGenerarMensualidadesMes()}
+                        className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-voxly-border bg-voxly-surface px-4 py-2 text-xs font-semibold text-voxly-text shadow-sm hover:border-[#007BFF]/50"
+                      >
+                        <SvgIcon
+                          name="check"
+                          className="h-4 w-4 text-[#007BFF]"
+                        />
+                        <span>Generar Mensualidades del Mes</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (organizaciones[0]) {
+                            setNewPagoForm((prev) => ({
+                              ...prev,
+                              organizacion_id: organizaciones[0]?.id ?? ""
+                            }));
+                          }
+                          setShowPagoModal(true);
+                        }}
+                        className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#007BFF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0069D9]"
+                      >
+                        <SvgIcon name="plus" className="h-4 w-4" />
+                        <span>Registrar Pago</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {["ALL", "PAGADO", "PENDIENTE", "VENCIDO"].map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setFilterPagoEstado(st)}
+                        className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
+                          filterPagoEstado === st
+                            ? "bg-[#007BFF] text-white"
+                            : "border border-voxly-border bg-voxly-surface text-voxly-muted hover:text-voxly-text"
+                        }`}
+                      >
+                        {st === "ALL" ? "Todos" : st}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="space-y-3">
+                    {filteredPagos.length === 0 ? (
+                      <div className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-8 text-center text-xs text-voxly-muted">
+                        No hay cobros registrados aún. Usa Generar Mensualidades
+                        del Mes o Registrar Pago.
+                      </div>
+                    ) : (
+                      filteredPagos.map((p, idx) => {
+                        const orgObj = organizaciones.find(
+                          (o) => o.id === p.organizacionId
+                        );
+                        return (
+                          <div
+                            key={p.id}
+                            style={{ animationDelay: `${idx * 50}ms` }}
+                            className="voxly-widget flex flex-col justify-between gap-3 rounded-2xl border border-voxly-border bg-voxly-surface p-4 shadow-sm sm:flex-row sm:items-center"
+                          >
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="text-sm font-bold text-voxly-text">
+                                  {p.organizacionNombre}
+                                </p>
+                                <span className="rounded bg-voxly-elevated px-2 py-0.5 text-[10px] font-semibold text-voxly-muted">
+                                  {p.concepto} • {p.periodoMes}
+                                </span>
+                                <span
+                                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                                    p.estado === "PAGADO"
+                                      ? "bg-[#007BFF]/15 text-[#007BFF]"
+                                      : "bg-voxly-elevated text-voxly-muted"
+                                  }`}
+                                >
+                                  {p.estado}
+                                </span>
+                              </div>
+                              <p className="mt-1 text-xs text-voxly-muted">
+                                Monto:{" "}
+                                <strong className="text-[#007BFF]">
+                                  {formatGuaranies(p.monto)}
+                                </strong>{" "}
+                                • Registrado por: {p.registradoPor}
+                              </p>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              {p.estado !== "PAGADO" && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleMarcarPagoPagado(p.id)
+                                  }
+                                  className="rounded-xl bg-[#007BFF]/15 px-3 py-1.5 text-xs font-semibold text-[#007BFF] hover:bg-[#007BFF] hover:text-white"
+                                >
+                                  Marcar PAGADO
+                                </button>
+                              )}
+                              {orgObj &&
+                                p.estado !== "PAGADO" &&
+                                orgObj.activo && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleToggleOrgKillSwitch(orgObj)
+                                    }
+                                    className="rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-1.5 text-xs font-semibold text-voxly-text hover:border-[#007BFF]/50"
+                                  >
+                                    Suspender por Mora
+                                  </button>
+                                )}
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* ================================================================
+                  MÓDULO 4: CANALES
+                  ================================================================ */}
+              {activeModule === "canales" && (
+                <div className="space-y-6">
+                  <div>
+                    <h1 className="text-xl font-bold text-voxly-text sm:text-2xl">
+                      Canales de Restaurantes
+                    </h1>
+                    <p className="mt-1 text-xs text-voxly-muted">
+                      Vinculación WhatsApp QR en vivo con cifrado AES-256-GCM y
+                      configuración de Voz IA por sucursal
+                    </p>
+                  </div>
+
+                  <div className="space-y-4">
+                    {organizaciones.map((org, orgIdx) => (
+                      <div
+                        key={org.id}
+                        style={{ animationDelay: `${orgIdx * 60}ms` }}
+                        className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-5 shadow-sm"
+                      >
+                        <div className="flex items-center justify-between">
+                          <h2 className="text-base font-bold text-voxly-text">
+                            {org.nombre}
+                          </h2>
+                          <span className="rounded-md bg-[#007BFF]/10 px-2.5 py-0.5 text-[10px] font-bold text-[#007BFF]">
+                            {org.modoCanales}
+                          </span>
+                        </div>
+
+                        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                          {org.sucursales.map((suc) => (
+                            <div
+                              key={suc.id}
+                              className="rounded-xl border border-voxly-border bg-voxly-elevated p-4 transition hover:border-[#007BFF]/40"
+                            >
+                              <div className="flex items-center justify-between">
+                                <div>
+                                  <p className="text-sm font-bold text-voxly-text">
+                                    {suc.nombre}
+                                  </p>
+                                  <p className="text-xs text-voxly-muted">
+                                    Instancia:{" "}
+                                    <code>
+                                      {suc.evolutionInstance ??
+                                        "Sin inicializar"}
+                                    </code>
+                                  </p>
+                                </div>
+                                <span
+                                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                                    suc.whatsappConectado
+                                      ? "bg-[#007BFF]/15 text-[#007BFF]"
+                                      : "border border-voxly-border bg-voxly-surface text-voxly-muted"
+                                  }`}
+                                >
+                                  {suc.whatsappConectado
+                                    ? "CONECTADO"
+                                    : "DESCONECTADO"}
+                                </span>
+                              </div>
+
+                              {suc.maskedToken && (
+                                <p className="mt-2 font-mono text-[11px] text-[#007BFF]">
+                                  AES-256-GCM: {suc.maskedToken}
+                                </p>
+                              )}
+
+                              <p className="mt-2 text-xs text-voxly-muted">
+                                Vapi ID:{" "}
+                                <strong className="text-voxly-text">
+                                  {suc.vapiAssistantId ?? "—"}
+                                </strong>{" "}
+                                • ElevenLabs:{" "}
+                                <strong className="text-voxly-text">
+                                  {suc.elevenlabsVoiceId ?? "—"}
+                                </strong>
+                              </p>
+                              <p className="mt-0.5 text-xs text-voxly-muted">
+                                Desvío emergencia:{" "}
+                                <strong className="text-voxly-text">
+                                  {suc.telefonoEmergencia ?? "—"}
+                                </strong>
+                              </p>
+
+                              <div className="mt-4 flex flex-wrap gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleOpenBranchQrModal(org, suc)
+                                  }
+                                  className="rounded-xl bg-[#007BFF] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0069D9]"
+                                >
+                                  Vincular WhatsApp
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setVoiceEditBranch({
+                                      sucursalId: suc.id,
+                                      sucursalNombre: suc.nombre,
+                                      vapiAssistantId:
+                                        suc.vapiAssistantId ?? "",
+                                      elevenlabsVoiceId:
+                                        suc.elevenlabsVoiceId ?? "",
+                                      telefonoEmergencia:
+                                        suc.telefonoEmergencia ?? ""
+                                    })
+                                  }
+                                  className="rounded-xl border border-voxly-border bg-voxly-surface px-3.5 py-1.5 text-xs font-semibold text-voxly-text hover:border-[#007BFF]/50"
+                                >
+                                  Configurar Voz y Desvío
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* ================================================================
+                  MÓDULO 5: CONSUMO Y CUOTAS DE VOZ
+                  ================================================================ */}
+              {activeModule === "consumo" && (
+                <div className="space-y-6">
+                  <div>
+                    <h1 className="text-xl font-bold text-voxly-text sm:text-2xl">
+                      Consumo y Cuotas de Voz IA
+                    </h1>
+                    <p className="mt-1 text-xs text-voxly-muted">
+                      Control de minutos de llamadas IA consumidos frente al
+                      límite mensual de cada restaurante
+                    </p>
+                  </div>
+
+                  <div className="space-y-4">
+                    {organizaciones.map((org, idx) => (
+                      <div
+                        key={org.id}
+                        style={{ animationDelay: `${idx * 60}ms` }}
+                        className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-5 shadow-sm"
+                      >
+                        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <h2 className="text-base font-bold text-voxly-text">
+                                {org.nombre}
+                              </h2>
+                              <span className="rounded bg-[#007BFF]/15 px-2 py-0.5 text-[10px] font-bold text-[#007BFF]">
+                                Plan {org.plan}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-xs text-voxly-muted">
+                              Consumidos:{" "}
+                              <strong className="text-voxly-text">
+                                {org.minutosVozUsadosMes} min
+                              </strong>{" "}
+                              de{" "}
+                              <strong className="text-[#007BFF]">
+                                {org.limiteMinutosVoz} min
+                              </strong>{" "}
+                              • {org.quotaPorcentaje}%
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleUpdateVoiceQuota(org.id, {
+                                  limite_minutos_voz:
+                                    org.limiteMinutosVoz + 100
+                                })
+                              }
+                              className="rounded-xl bg-[#007BFF]/15 px-3 py-1.5 text-xs font-semibold text-[#007BFF] hover:bg-[#007BFF] hover:text-white"
+                            >
+                              +100 min límite
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleUpdateVoiceQuota(org.id, {
+                                  reset_ciclo: true
+                                })
+                              }
+                              className="rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-1.5 text-xs font-semibold text-voxly-text hover:border-[#007BFF]/50"
+                            >
+                              Resetear Ciclo
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="mt-4 h-3 w-full overflow-hidden rounded-full bg-voxly-elevated">
+                          <div
+                            className="h-full bg-[#007BFF] transition-all duration-500"
+                            style={{
+                              width: `${Math.min(org.quotaPorcentaje, 100)}%`
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* ================================================================
+                  MÓDULO 6: AUDITORÍA Y SALUD
+                  ================================================================ */}
+              {activeModule === "sistema" && (
+                <div className="space-y-6">
+                  <div>
+                    <h1 className="text-xl font-bold text-voxly-text sm:text-2xl">
+                      Auditoría y Salud de Infraestructura
+                    </h1>
+                    <p className="mt-1 text-xs text-voxly-muted">
+                      Estado en vivo de PostgreSQL, Redis y Evolution API junto
+                      con la bitácora inmutable
+                    </p>
+                  </div>
+
+                  <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div
+                      className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-5 shadow-sm"
+                      style={{ animationDelay: "0ms" }}
+                    >
+                      <p className="text-xs text-voxly-muted">
+                        Base de Datos PostgreSQL
+                      </p>
+                      <p className="mt-2 text-xl font-bold text-[#007BFF]">
+                        {sistema?.salud.postgresql ?? "VERIFICANDO"}
+                      </p>
+                    </div>
+
+                    <div
+                      className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-5 shadow-sm"
+                      style={{ animationDelay: "60ms" }}
+                    >
+                      <p className="text-xs text-voxly-muted">Motor Redis 7</p>
+                      <p className="mt-2 text-xl font-bold text-[#007BFF]">
+                        {sistema?.salud.redis ?? "VERIFICANDO"}
+                      </p>
+                    </div>
+
+                    <div
+                      className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-5 shadow-sm"
+                      style={{ animationDelay: "120ms" }}
+                    >
+                      <p className="text-xs text-voxly-muted">
+                        Gateway Evolution API
+                      </p>
+                      <p className="mt-2 text-xl font-bold text-[#007BFF]">
+                        {sistema?.salud.evolutionApi ?? "VERIFICANDO"}
+                      </p>
+                    </div>
+                  </section>
+
+                  <section
+                    className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-5 shadow-sm"
+                    style={{ animationDelay: "180ms" }}
+                  >
+                    <h2 className="text-xs font-bold uppercase tracking-wider text-voxly-muted">
+                      Bitácora Cronológica de Desarrolladores
+                    </h2>
+                    {!sistema || sistema.auditLogs.length === 0 ? (
+                      <p className="mt-3 text-xs text-voxly-muted">
+                        Aún no hay eventos registrados en la bitácora.
+                      </p>
+                    ) : (
+                      <div className="mt-4 divide-y divide-voxly-border">
+                        {sistema.auditLogs.map((log) => (
+                          <div
+                            key={log.id}
+                            className="flex flex-col justify-between gap-2 py-3 sm:flex-row sm:items-center"
+                          >
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="rounded bg-[#007BFF]/15 px-2 py-0.5 font-mono text-[11px] font-bold text-[#007BFF]">
+                                  {log.accion}
+                                </span>
+                                <span className="text-xs font-semibold text-voxly-text">
+                                  {log.organizacionNombre}
+                                </span>
+                              </div>
+                              <p className="mt-1 text-xs text-voxly-muted">
+                                Actor: {log.actorEmail} • Detalle:{" "}
+                                <code>{JSON.stringify(log.detalle)}</code>
+                              </p>
+                            </div>
+                            <span className="text-[11px] text-voxly-muted">
+                              {new Date(log.createdAt).toLocaleString("es-PY")}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                </div>
+              )}
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* ====================================================================
+          BARRA DE NAVEGACIÓN INFERIOR MÓVIL (< lg) — COLOR ÚNICO #007BFF
+          ==================================================================== */}
+      <nav
+        aria-label="Navegación móvil HQ"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-white/10 bg-[#0B0F19] px-1 py-1.5 lg:hidden"
+      >
+        {NAV_MODULES.map((mod) => {
+          const isActive = activeModule === mod.key;
+          return (
+            <button
+              key={mod.key}
+              type="button"
+              onClick={() => {
+                setActiveModule(mod.key);
+                setSelectedOrgId(null);
+              }}
+              className={`flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-[10px] font-semibold transition ${
+                isActive ? "text-[#007BFF]" : "text-slate-400"
+              }`}
+            >
+              <SvgIcon name={mod.key} className="h-4 w-4" />
+              <span className="truncate">{mod.shortLabel}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* ====================================================================
+          MODAL 1: ALTA TRANSACCIONAL DE RESTAURANTE
+          ==================================================================== */}
+      {showCreateOrgModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#050811]/80 p-4">
+          <div className="voxly-widget voxly-scroll max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-2xl border border-voxly-border bg-voxly-surface p-6 text-voxly-text shadow-2xl">
+            <div className="flex items-center justify-between border-b border-voxly-border pb-3">
+              <h2 className="text-base font-bold">
+                Nuevo Restaurante • Casa Matriz y Dueño
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowCreateOrgModal(false)}
+                className="rounded-lg p-1.5 text-voxly-muted hover:text-voxly-text"
+              >
+                <SvgIcon name="close" className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => void handleCreateOrganizacion(e)}
+              className="mt-4 space-y-4 text-xs"
+            >
+              {orgFormError && (
+                <div className="rounded-xl border border-[#007BFF]/40 bg-[#007BFF]/10 p-3 text-voxly-text">
+                  {orgFormError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="font-medium text-voxly-muted">
+                    Nombre del Restaurante
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={orgForm.nombre}
+                    onChange={(e) =>
+                      setOrgForm({ ...orgForm, nombre: e.target.value })
+                    }
+                    placeholder="Ej. Lomitería El Buen Sabor"
+                    className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                  />
+                </div>
+                <div>
+                  <label className="font-medium text-voxly-muted">
+                    Plan SaaS
+                  </label>
+                  <select
+                    value={orgForm.plan}
+                    onChange={(e) =>
+                      setOrgForm({
+                        ...orgForm,
+                        plan: e.target.value as PlanOption
+                      })
+                    }
+                    className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                  >
+                    <option value="ESENCIAL">ESENCIAL</option>
+                    <option value="PRO">PRO</option>
+                    <option value="ENTERPRISE">ENTERPRISE</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-medium text-voxly-muted">
+                    Precio Mensual en Gs.
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    value={orgForm.precio_mensual}
+                    onChange={(e) =>
+                      setOrgForm({
+                        ...orgForm,
+                        precio_mensual: Number(e.target.value)
+                      })
+                    }
+                    className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                  />
+                </div>
+                <div>
+                  <label className="font-medium text-voxly-muted">
+                    Límite Minutos Voz / Mes
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    value={orgForm.limite_minutos_voz}
+                    onChange={(e) =>
+                      setOrgForm({
+                        ...orgForm,
+                        limite_minutos_voz: Number(e.target.value)
+                      })
+                    }
+                    className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                  />
+                </div>
+                <div>
+                  <label className="font-medium text-voxly-muted">
+                    Primera Sucursal • Casa Matriz
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={orgForm.sucursal_nombre}
+                    onChange={(e) =>
+                      setOrgForm({
+                        ...orgForm,
+                        sucursal_nombre: e.target.value
+                      })
+                    }
+                    className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                  />
+                </div>
+                <div>
+                  <label className="font-medium text-voxly-muted">
+                    Teléfono del Restaurante
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={orgForm.telefono_contacto}
+                    onChange={(e) =>
+                      setOrgForm({
+                        ...orgForm,
+                        telefono_contacto: e.target.value
+                      })
+                    }
+                    className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                  />
+                </div>
+                <div>
+                  <label className="font-medium text-voxly-muted">
+                    Nombre del Dueño
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={orgForm.nombre_dueno}
+                    onChange={(e) =>
+                      setOrgForm({ ...orgForm, nombre_dueno: e.target.value })
+                    }
+                    placeholder="Nombre y Apellido"
+                    className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                  />
+                </div>
+                <div>
+                  <label className="font-medium text-voxly-muted">
+                    Gmail del Dueño
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={orgForm.email_dueno}
+                    onChange={(e) =>
+                      setOrgForm({ ...orgForm, email_dueno: e.target.value })
+                    }
+                    placeholder="dueno@gmail.com"
+                    className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 border-t border-voxly-border pt-4">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateOrgModal(false)}
+                  className="rounded-xl border border-voxly-border px-4 py-2 text-voxly-muted"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingOrg}
+                  className="rounded-xl bg-[#007BFF] px-5 py-2 font-semibold text-white"
+                >
+                  {creatingOrg
+                    ? "Guardando restaurante..."
+                    : "Crear Restaurante y Casa Matriz"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ====================================================================
+          MODAL 2: AGREGAR NUEVA SUCURSAL
+          ==================================================================== */}
+      {branchModalOrg && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#050811]/80 p-4">
+          <div className="voxly-widget w-full max-w-md rounded-2xl border border-voxly-border bg-voxly-surface p-6 text-voxly-text shadow-2xl">
+            <div className="flex items-center justify-between border-b border-voxly-border pb-3">
+              <h3 className="text-sm font-bold">
+                Agregar Sucursal • {branchModalOrg.nombre}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setBranchModalOrg(null)}
+                className="text-voxly-muted hover:text-voxly-text"
+              >
+                <SvgIcon name="close" className="h-4 w-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => void handleAddBranch(e)}
+              className="mt-4 space-y-3 text-xs"
+            >
+              <div>
+                <label className="text-voxly-muted">Nombre de la Sucursal</label>
+                <input
+                  type="text"
+                  required
+                  value={newBranchForm.nombre}
+                  onChange={(e) =>
+                    setNewBranchForm({
+                      ...newBranchForm,
+                      nombre: e.target.value
+                    })
+                  }
+                  placeholder="Ej. Sucursal Villa Morra"
+                  className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                />
+              </div>
+              <div>
+                <label className="text-voxly-muted">Ciudad</label>
+                <input
+                  type="text"
+                  required
+                  value={newBranchForm.ciudad}
+                  onChange={(e) =>
+                    setNewBranchForm({
+                      ...newBranchForm,
+                      ciudad: e.target.value
+                    })
+                  }
+                  className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                />
+              </div>
+              <div>
+                <label className="text-voxly-muted">
+                  Teléfono de Desvío de Emergencia
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newBranchForm.telefono_emergencia}
+                  onChange={(e) =>
+                    setNewBranchForm({
+                      ...newBranchForm,
+                      telefono_emergencia: e.target.value
+                    })
+                  }
+                  className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setBranchModalOrg(null)}
+                  className="rounded-xl border border-voxly-border px-4 py-2 text-voxly-muted"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-[#007BFF] px-4 py-2 font-semibold text-white"
+                >
+                  Guardar Sucursal
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ====================================================================
+          MODAL 3: AUTORIZAR USUARIO
+          ==================================================================== */}
+      {userModalOrg && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#050811]/80 p-4">
+          <div className="voxly-widget w-full max-w-md rounded-2xl border border-voxly-border bg-voxly-surface p-6 text-voxly-text shadow-2xl">
+            <div className="flex items-center justify-between border-b border-voxly-border pb-3">
+              <h3 className="text-sm font-bold">
+                Autorizar Gmail • {userModalOrg.nombre}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setUserModalOrg(null)}
+                className="text-voxly-muted hover:text-voxly-text"
+              >
+                <SvgIcon name="close" className="h-4 w-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => void handleAddTenantUser(e)}
+              className="mt-4 space-y-3 text-xs"
+            >
+              <div>
+                <label className="text-voxly-muted">Nombre</label>
+                <input
+                  type="text"
+                  required
+                  value={newUserForm.nombre}
+                  onChange={(e) =>
+                    setNewUserForm({ ...newUserForm, nombre: e.target.value })
+                  }
+                  className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                />
+              </div>
+              <div>
+                <label className="text-voxly-muted">Correo Gmail</label>
+                <input
+                  type="email"
+                  required
+                  value={newUserForm.email}
+                  onChange={(e) =>
+                    setNewUserForm({ ...newUserForm, email: e.target.value })
+                  }
+                  className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                />
+              </div>
+              <div>
+                <label className="text-voxly-muted">Rol y Alcance</label>
+                <select
+                  value={newUserForm.rol}
+                  onChange={(e) =>
+                    setNewUserForm({
+                      ...newUserForm,
+                      rol: e.target.value as "DUENO" | "ENCARGADO"
+                    })
+                  }
+                  className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                >
+                  <option value="ENCARGADO">
+                    ENCARGADO • Solo su sucursal asignada
+                  </option>
+                  <option value="DUENO">
+                    DUEÑO • Todas las sucursales del restaurante
+                  </option>
+                </select>
+              </div>
+              {newUserForm.rol === "ENCARGADO" && (
+                <div>
+                  <label className="text-voxly-muted">Sucursal Asignada</label>
+                  <select
+                    value={newUserForm.sucursal_id}
+                    onChange={(e) =>
+                      setNewUserForm({
+                        ...newUserForm,
+                        sucursal_id: e.target.value
+                      })
+                    }
+                    className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                  >
+                    {userModalOrg.sucursales.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setUserModalOrg(null)}
+                  className="rounded-xl border border-voxly-border px-4 py-2 text-voxly-muted"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-[#007BFF] px-4 py-2 font-semibold text-white"
+                >
+                  Autorizar Acceso
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ====================================================================
+          MODAL 4: REGISTRAR PAGO SAAS
+          ==================================================================== */}
+      {showPagoModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#050811]/80 p-4">
+          <div className="voxly-widget w-full max-w-md rounded-2xl border border-voxly-border bg-voxly-surface p-6 text-voxly-text shadow-2xl">
+            <div className="flex items-center justify-between border-b border-voxly-border pb-3">
+              <h3 className="text-sm font-bold">Registrar Pago SaaS</h3>
+              <button
+                type="button"
+                onClick={() => setShowPagoModal(false)}
+                className="text-voxly-muted hover:text-voxly-text"
+              >
+                <SvgIcon name="close" className="h-4 w-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => void handleCreatePago(e)}
+              className="mt-4 space-y-3 text-xs"
+            >
+              <div>
+                <label className="text-voxly-muted">Restaurante</label>
+                <select
+                  required
+                  value={newPagoForm.organizacion_id}
+                  onChange={(e) =>
+                    setNewPagoForm({
+                      ...newPagoForm,
+                      organizacion_id: e.target.value
+                    })
+                  }
+                  className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                >
+                  {organizaciones.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-voxly-muted">Concepto</label>
+                  <select
+                    value={newPagoForm.concepto}
+                    onChange={(e) =>
+                      setNewPagoForm({
+                        ...newPagoForm,
+                        concepto: e.target.value as ConceptoPago
+                      })
+                    }
+                    className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                  >
+                    <option value="MENSUALIDAD">MENSUALIDAD</option>
+                    <option value="SETUP_INICIAL">SETUP_INICIAL</option>
+                    <option value="SUCURSAL_EXTRA">SUCURSAL_EXTRA</option>
+                    <option value="EXCEDENTE_MINUTOS">EXCEDENTE_MINUTOS</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-voxly-muted">Monto en Gs.</label>
+                  <input
+                    type="number"
+                    required
+                    value={newPagoForm.monto}
+                    onChange={(e) =>
+                      setNewPagoForm({
+                        ...newPagoForm,
+                        monto: Number(e.target.value)
+                      })
+                    }
+                    className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setShowPagoModal(false)}
+                  className="rounded-xl border border-voxly-border px-4 py-2 text-voxly-muted"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-[#007BFF] px-4 py-2 font-semibold text-white"
+                >
+                  Registrar Pago
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ====================================================================
+          MODAL 5: VINCULACIÓN WHATSAPP QR EN VIVO
+          ==================================================================== */}
+      {qrModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#050811]/80 p-4">
+          <div className="voxly-widget w-full max-w-md rounded-2xl border border-voxly-border bg-voxly-surface p-6 text-center text-voxly-text shadow-2xl">
+            <div className="flex items-center justify-between border-b border-voxly-border pb-3 text-left">
+              <div>
+                <h3 className="text-sm font-bold">
+                  {qrModal.organizacionNombre} • {qrModal.sucursalNombre}
+                </h3>
+                <p className="text-xs text-voxly-muted">
+                  Instancia:{" "}
+                  <code className="text-[#007BFF]">
+                    {qrModal.instanceName ?? "Inicializando..."}
+                  </code>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQrModal(null)}
+                className="rounded-lg p-1.5 text-voxly-muted hover:text-voxly-text"
+              >
+                <SvgIcon name="close" className="h-4 w-4" />
+              </button>
+            </div>
+
+            {qrModal.maskedToken && (
+              <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-[#007BFF]/30 bg-[#007BFF]/10 px-3 py-1 text-[11px] font-medium text-[#007BFF]">
+                <span>AES-256-GCM: {qrModal.maskedToken}</span>
+              </div>
+            )}
+
+            {qrModal.connectionStatus === "CONECTADO" ? (
+              <div className="my-8 flex flex-col items-center justify-center gap-3">
+                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#007BFF]/15 text-[#007BFF]">
+                  <SvgIcon name="check" className="h-8 w-8" />
+                </div>
+                <h4 className="text-base font-bold text-[#007BFF]">
+                  WhatsApp CONECTADO
+                </h4>
+                <p className="text-xs text-voxly-muted">
+                  La sucursal está sincronizada en tiempo real con Evolution API.
+                </p>
+              </div>
+            ) : (
+              <div className="my-6 flex flex-col items-center">
+                {qrLoading || !qrModal.qrBase64 ? (
+                  <div className="flex h-56 w-56 items-center justify-center rounded-2xl border border-voxly-border bg-voxly-elevated">
+                    <div className="h-8 w-8 animate-spin rounded-full border-2 border-voxly-border border-t-[#007BFF]" />
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border-2 border-[#007BFF]/40 bg-white p-3 shadow-md">
+                    <img
+                      src={qrModal.qrBase64}
+                      alt="Código QR WhatsApp en vivo"
+                      className="h-52 w-52 object-contain"
+                    />
+                  </div>
+                )}
+
+                <p className="mt-3 text-xs text-voxly-muted">
+                  Verificando escaneo automáticamente cada 3.5s...
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => void handleConfirmBranchQrScan()}
+                  className="mt-3 rounded-xl bg-[#007BFF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0069D9]"
+                >
+                  Confirmar Vinculación → CONECTADO
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ====================================================================
+          MODAL 6: CONFIGURAR VOZ Y DESVÍO
+          ==================================================================== */}
+      {voiceEditBranch && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#050811]/80 p-4">
+          <div className="voxly-widget w-full max-w-md rounded-2xl border border-voxly-border bg-voxly-surface p-6 text-voxly-text shadow-2xl">
+            <div className="flex items-center justify-between border-b border-voxly-border pb-3">
+              <h3 className="text-sm font-bold">
+                Canales de Voz • {voiceEditBranch.sucursalNombre}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setVoiceEditBranch(null)}
+                className="text-voxly-muted hover:text-voxly-text"
+              >
+                <SvgIcon name="close" className="h-4 w-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => void handleSaveVoiceChannels(e)}
+              className="mt-4 space-y-3 text-xs"
+            >
+              <div>
+                <label className="text-voxly-muted">Vapi Assistant ID</label>
+                <input
+                  type="text"
+                  value={voiceEditBranch.vapiAssistantId}
+                  onChange={(e) =>
+                    setVoiceEditBranch({
+                      ...voiceEditBranch,
+                      vapiAssistantId: e.target.value
+                    })
+                  }
+                  placeholder="asst_vapi_..."
+                  className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                />
+              </div>
+              <div>
+                <label className="text-voxly-muted">ElevenLabs Voice ID</label>
+                <input
+                  type="text"
+                  value={voiceEditBranch.elevenlabsVoiceId}
+                  onChange={(e) =>
+                    setVoiceEditBranch({
+                      ...voiceEditBranch,
+                      elevenlabsVoiceId: e.target.value
+                    })
+                  }
+                  placeholder="voice_11labs_..."
+                  className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                />
+              </div>
+              <div>
+                <label className="text-voxly-muted">
+                  Teléfono de Desvío de Emergencia
+                </label>
+                <input
+                  type="text"
+                  value={voiceEditBranch.telefonoEmergencia}
+                  onChange={(e) =>
+                    setVoiceEditBranch({
+                      ...voiceEditBranch,
+                      telefonoEmergencia: e.target.value
+                    })
+                  }
+                  className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setVoiceEditBranch(null)}
+                  className="rounded-xl border border-voxly-border px-4 py-2 text-voxly-muted"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-[#007BFF] px-4 py-2 font-semibold text-white"
+                >
+                  Guardar Canales
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

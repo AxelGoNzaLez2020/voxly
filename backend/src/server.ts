@@ -3,9 +3,17 @@ import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 import { DEFAULT_PARAGUAY_TIMEZONE } from "@voxly/logica";
-import type { LLMProvider, VoiceProvider, WhatsAppProvider } from "@voxly/apis";
+import {
+  EvolutionWhatsAppProvider,
+  type LLMProvider,
+  type VoiceProvider,
+  type WhatsAppProvider
+} from "@voxly/apis";
 import type { AppEnv } from "./config/env.js";
+import { registerAdminRoutes } from "./routes/admin.js";
+import { registerAuthRoutes } from "./routes/auth.js";
 import { registerHealthRoutes } from "./routes/health.js";
+import { registerTenantRoutes } from "./routes/tenant.js";
 
 /**
  * Registro de tipos de la capa privada /apis exclusivamente dentro de /backend.
@@ -38,6 +46,7 @@ export async function buildServer(env: AppEnv): Promise<FastifyInstance> {
           "*.apiKey",
           "*.secret",
           "*.ruc",
+          "*.evolution_token_enc",
           "*.DATABASE_URL",
           "*.REDIS_PASSWORD",
           "*.OPENAI_API_KEY",
@@ -55,7 +64,7 @@ export async function buildServer(env: AppEnv): Promise<FastifyInstance> {
     contentSecurityPolicy: false
   });
 
-  // 2. CORS Estricto: Solo permite el origen explícito configurado en .env
+  // 2. CORS Estricto: Solo permite el origen explícito configurado en .env con cookies HttpOnly
   const allowedOrigins = env.CORS_ORIGIN.split(",").map((o) => o.trim());
   await app.register(cors, {
     origin: allowedOrigins,
@@ -65,7 +74,7 @@ export async function buildServer(env: AppEnv): Promise<FastifyInstance> {
 
   // 3. Rate Limiting Global contra abuso y fuerza bruta
   await app.register(rateLimit, {
-    max: 100,
+    max: 150,
     timeWindow: "1 minute"
   });
 
@@ -97,8 +106,17 @@ export async function buildServer(env: AppEnv): Promise<FastifyInstance> {
     });
   });
 
-  // 5. Rutas de Fase 0: Smoke Test (/health)
+  // 5. Instancia del Adaptador Privado de Evolution API (@voxly/apis)
+  const whatsappProvider = new EvolutionWhatsAppProvider({
+    baseUrl: env.EVOLUTION_API_URL,
+    apiKey: env.EVOLUTION_API_KEY
+  });
+
+  // 6. Registro de Rutas de Fase 0 y Fase 1
   await registerHealthRoutes(app, env);
+  await registerAuthRoutes(app, env);
+  await registerAdminRoutes(app, env, whatsappProvider);
+  await registerTenantRoutes(app, env, whatsappProvider);
 
   return app;
 }

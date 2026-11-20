@@ -1,6 +1,7 @@
 /**
  * @voxly/apis — Submódulo WhatsApp / Evolution API (100% SERVER-SIDE ONLY)
- * En Fase 0 solo define las interfaces contractuales sin lógica de negocio.
+ * Implementa el contrato WhatsAppProvider y el adaptador privado de Evolution API.
+ * ⚠️ PROHIBIDO exponer URLs internas, headers o API keys fuera de esta capa.
  */
 
 export type WhatsAppConnectionState =
@@ -8,6 +9,30 @@ export type WhatsAppConnectionState =
   | "disconnected"
   | "connecting"
   | "qr_ready";
+
+export type WhatsAppNormalizedStatus =
+  | "CONECTADO"
+  | "PENDIENTE_QR"
+  | "DESCONECTADO";
+
+export interface WhatsAppCreateInstanceInput {
+  readonly restauranteId: string;
+  readonly instanceName: string;
+  readonly instanceToken: string;
+}
+
+export interface WhatsAppCreateInstanceResult {
+  readonly instanceName: string;
+  readonly status: WhatsAppNormalizedStatus;
+  readonly qrBase64: string | null;
+}
+
+export interface WhatsAppQrCodeResult {
+  readonly instanceName: string;
+  readonly status: WhatsAppNormalizedStatus;
+  readonly qrBase64: string | null;
+  readonly pairingCode: string | null;
+}
 
 export interface WhatsAppSendTextRequest {
   readonly restauranteId: string;
@@ -25,6 +50,7 @@ export interface WhatsAppSendResult {
 export interface WhatsAppInstanceStatus {
   readonly instanceName: string;
   readonly state: WhatsAppConnectionState;
+  readonly normalizedStatus: WhatsAppNormalizedStatus;
 }
 
 /**
@@ -33,6 +59,21 @@ export interface WhatsAppInstanceStatus {
  */
 export interface WhatsAppProvider {
   readonly providerName: string;
+  createInstance(
+    input: WhatsAppCreateInstanceInput
+  ): Promise<WhatsAppCreateInstanceResult>;
+  getQrCode(
+    restauranteId: string,
+    instanceName: string
+  ): Promise<WhatsAppQrCodeResult>;
+  getConnectionStatus(
+    restauranteId: string,
+    instanceName: string
+  ): Promise<WhatsAppInstanceStatus>;
+  logoutInstance(
+    restauranteId: string,
+    instanceName: string
+  ): Promise<{ readonly loggedOut: boolean }>;
   sendTextMessage(request: WhatsAppSendTextRequest): Promise<WhatsAppSendResult>;
   getInstanceStatus(
     restauranteId: string,
