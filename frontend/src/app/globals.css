@@ -1,0 +1,52 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ==========================================================================
+   SISTEMA DE DISEÑO VOXLY (MOBILE-FIRST)
+   Paleta Oficial:
+   - Fondo oscuro: #0B0F19
+   - Tarjetas oscuras: #111827
+   - Azul eléctrico: #007BFF
+   - Aqua / Menta: #2CEAA3
+   - Área de trabajo clara (Modo Híbrido): #F8FAFC
+   ========================================================================== */
+
+:root,
+[data-theme="dark-bento"] {
+  --voxly-bg-sidebar: #0B0F19;
+  --voxly-bg-canvas: #0B0F19;
+  --voxly-bg-surface: #111827;
+  --voxly-color-primary: #007BFF;
+  --voxly-color-accent: #2CEAA3;
+  --voxly-text-primary: #F8FAFC;
+  --voxly-text-muted: #94A3B8;
+  --voxly-border-subtle: rgba(255, 255, 255, 0.08);
+}
+
+/* Modo Híbrido Claro: Sidebar oscuro fijo (#0B0F19) + Área de trabajo clara (#F8FAFC) */
+[data-theme="hybrid-light"] {
+  --voxly-bg-sidebar: #0B0F19;
+  --voxly-bg-canvas: #F8FAFC;
+  --voxly-bg-surface: #FFFFFF;
+  --voxly-color-primary: #007BFF;
+  --voxly-color-accent: #2CEAA3;
+  --voxly-text-primary: #0F172A;
+  --voxly-text-muted: #475569;
+  --voxly-border-subtle: rgba(15, 23, 42, 0.1);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--voxly-bg-canvas);
+  color: var(--voxly-text-primary);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}

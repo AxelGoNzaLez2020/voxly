@@ -1,0 +1,39 @@
+/**
+ * @voxly/apis — CAPA PRIVADA (100% SERVER-SIDE ONLY)
+ *
+ * ⚠️ REGLA INQUEBRANTABLE DE SEGURIDAD:
+ * Este paquete jamás puede ser importado por /frontend ni ejecutado en un navegador.
+ * Además del bloqueo estático en ESLint y tsconfig.json, esta guardia en tiempo de
+ * ejecución aborta inmediatamente si detecta un entorno de cliente web.
+ */
+
+const globalScope = globalThis as Record<string, unknown>;
+if (typeof globalScope["window"] !== "undefined") {
+  throw new Error(
+    "CRITICAL_SECURITY_VIOLATION: @voxly/apis es un paquete 100% server-side y jamás puede ejecutarse en el navegador."
+  );
+}
+
+export type {
+  LLMCompletionRequest,
+  LLMCompletionResult,
+  LLMMessage,
+  LLMProvider
+} from "./openai/index.js";
+
+export type {
+  WhatsAppConnectionState,
+  WhatsAppInstanceStatus,
+  WhatsAppProvider,
+  WhatsAppSendResult,
+  WhatsAppSendTextRequest
+} from "./whatsapp/index.js";
+
+export type {
+  AudioMimeType,
+  SpeechToTextRequest,
+  SpeechToTextResult,
+  TextToSpeechRequest,
+  TextToSpeechResult,
+  VoiceProvider
+} from "./voz/index.js";

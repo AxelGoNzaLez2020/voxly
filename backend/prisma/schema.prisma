@@ -1,0 +1,26 @@
+// ==============================================================================
+// VOXLY — PRISMA SCHEMA (FASE 0: CONEXIÓN A POSTGRESQL EXISTENTE)
+// ==============================================================================
+// ⚠️ REGLA DE FASE 0:
+// Este esquema inicializa el cliente tipado de Prisma apuntando a tu PostgreSQL
+// existente mediante DATABASE_URL sin borrar ni modificar ninguna tabla existente.
+// El esquema completo de tablas operativas Multi-Tenant (con restaurante_id
+// obligatorio e indexado) se definirá en la Fase 1 siguiendo AGENT_SECURITY_DB.md.
+// ==============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Modelo técnico mínimo para compilación del cliente Prisma en Fase 0.
+/// No ejecuta migraciones ni altera tablas existentes en tu base de datos.
+model Phase0Metadata {
+  id String @id @default(uuid())
+
+  @@ignore
+}

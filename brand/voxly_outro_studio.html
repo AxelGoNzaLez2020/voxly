@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Voxly 3A.3 — Estudio de Cierres de Video Publicitario (Outros 60fps)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0D1117;
+    --panel: #151B26;
+    --border: #232D3F;
+    --blue: #2D7BFF;
+    --cyan: #2EE6D6;
+    --mint: #3DF0A0;
+    --text: #F8FAFC;
+    --muted: #94A3B8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #080B10;
+    color: var(--text);
+    font-family: 'Poppins', Segoe UI, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px;
+    gap: 20px;
+  }
+  header {
+    width: 100%;
+    max-width: 1200px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 16px;
+  }
+  header h1 { font-size: 1.25rem; font-weight: 600; }
+  header p { color: var(--muted); font-size: 0.88rem; }
+  .workspace {
+    width: 100%;
+    max-width: 1200px;
+    display: grid;
+    grid-template-columns: 360px 1fr;
+    gap: 24px;
+    align-items: start;
+  }
+  @media (max-width: 960px) {
+    .workspace { grid-template-columns: 1fr; }
+  }
+  .controls {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .control-group { display: flex; flex-direction: column; gap: 8px; }
+  .control-group label {
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .idea-btn {
+    background: #0D1117;
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 12px 14px;
+    border-radius: 10px;
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    font-family: inherit;
+  }
+  .idea-btn strong { display: block; font-size: 0.9rem; margin-bottom: 2px; }
+  .idea-btn span { font-size: 0.76rem; color: var(--muted); display: block; }
+  .idea-btn.active, .idea-btn:hover {
+    border-color: var(--cyan);
+    background: rgba(46, 230, 214, 0.08);
+  }
+  .row-btns { display: flex; gap: 8px; }
+  .pill-btn {
+    flex: 1;
+    background: #0D1117;
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 9px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+  }
+  .pill-btn.active {
+    border-color: var(--mint);
+    background: rgba(61, 240, 160, 0.12);
+    color: var(--mint);
+  }
+  input[type="text"] {
+    background: #0D1117;
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 0.84rem;
+    width: 100%;
+  }
+  .action-btn {
+    background: linear-gradient(135deg, var(--blue), var(--cyan), var(--mint));
+    color: #080B10;
+    border: none;
+    padding: 12px 16px;
+    border-radius: 10px;
+    font-family: inherit;
+    font-weight: 700;
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: transform 0.15s ease;
+  }
+  .action-btn:hover { transform: translateY(-1px); }
+  .secondary-btn {
+    background: #1E2736;
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-family: inherit;
+    font-weight: 600;
+    font-size: 0.84rem;
+    cursor: pointer;
+  }
+  .stage-wrap {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+  canvas {
+    max-width: 100%;
+    max-height: 72vh;
+    border-radius: 12px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.55);
+    background: #0D1117;
+  }
+  .status-bar {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Voxly (3A.3 · Gota Omnicanal) — Estudio de Outros Publicitarios 60fps</h1>
+    <p>Previsualiza las 4 ideas de cierre en 16:9 (Horizontal) o 9:16 (Reels/TikTok), edita el texto y descarga el video en 1080p.</p>
+  </div>
+</header>
+
+<div class="workspace">
+  <div class="controls">
+    <div class="control-group">
+      <label>1. Elige la idea de animación</label>
+      <button class="idea-btn active" onclick="setIdea(1, this)">
+        <strong>Idea 1 · El Pulso que Habla</strong>
+        <span>Ondas de voz activas se compactan dentro de la Gota Omnicanal y revelan voxly.</span>
+      </button>
+      <button class="idea-btn" onclick="setIdea(2, this)">
+        <strong>Idea 2 · Fusión Omnicanal</strong>
+        <span>Llamada (azul) + WhatsApp (menta) chocan en el centro y crean la Gota de Voxly.</span>
+      </button>
+      <button class="idea-btn" onclick="setIdea(3, this)">
+        <strong>Idea 3 · Mensaje a Voz Instantánea</strong>
+        <span>Burbuja con 3 puntos (•••) de chat entrante que se estiran en las 3 barras de voz.</span>
+      </button>
+      <button class="idea-btn" onclick="setIdea(4, this)">
+        <strong>Idea 4 · Cierre Ejecutivo SaaS</strong>
+        <span>Halo acústico B2B + barras que suben como métricas de rentabilidad del negocio.</span>
+      </button>
+    </div>
+
+    <div class="control-group">
+      <label>2. Formato de video</label>
+      <div class="row-btns">
+        <button id="btn169" class="pill-btn active" onclick="setAspect('16:9')">16:9 Horizontal (1920×1080)</button>
+        <button id="btn916" class="pill-btn" onclick="setAspect('9:16')">9:16 Reels / TikTok (1080×1920)</button>
+      </div>
+    </div>
+
+    <div class="control-group">
+      <label>3. Frase de cierre (Tagline)</label>
+      <input id="inpTagline" type="text" value="Tu negocio atiende 24/7 · Voz humana + WhatsApp con IA" oninput="restartAnim()" />
+    </div>
+
+    <div class="control-group">
+      <label>4. Botón / Llamado a la acción (CTA)</label>
+      <input id="inpCta" type="text" value="Automatiza pedidos y reservas · voxly" oninput="restartAnim()" />
+    </div>
+
+    <div class="row-btns">
+      <button class="secondary-btn" style="flex:1" onclick="restartAnim(true)">▶ Reproducir con Sonido (SFX)</button>
+    </div>
+    <button id="btnRecord" class="action-btn" onclick="exportVideo()">⬇ Descargar Video 1080p (.WebM 60fps)</button>
+  </div>
+
+  <div class="stage-wrap">
+    <canvas id="stage" width="1920" height="1080"></canvas>
+    <div class="status-bar">
+      <span id="statusTxt">Reproduciendo en bucle a 60 fps · Resolución real 1920×1080</span>
+      <span>Paleta oficial: #2D7BFF → #2EE6D6 → #3DF0A0 sobre #0D1117</span>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('stage');
+const ctx = canvas.getContext('2d');
+let currentIdea = 1;
+let aspect = '16:9';
+let startTime = performance.now();
+const DURATION = 3800; // 3.8 segundos por cierre
+let isRecording = false;
+
+const clamp = (x, a=0, b=1) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeOutCubic = t => { t = clamp(t); return 1 - Math.pow(1 - t, 3); };
+const easeInOutCubic = t => { t = clamp(t); return t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3)/2; };
+const easeOutBack = (t, s=1.45) => { t = clamp(t); const c3 = s + 1; return 1 + c3*Math.pow(t-1,3) + s*Math.pow(t-1,2); };
+
+function setIdea(n, btn) {
+  currentIdea = n;
+  document.querySelectorAll('.idea-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  restartAnim(true);
+}
+
+function setAspect(mode) {
+  aspect = mode;
+  document.getElementById('btn169').classList.toggle('active', mode === '16:9');
+  document.getElementById('btn916').classList.toggle('active', mode === '9:16');
+  if (mode === '16:9') {
+    canvas.width = 1920; canvas.height = 1080;
+  } else {
+    canvas.width = 1080; canvas.height = 1920;
+  }
+  document.getElementById('statusTxt').textContent = `Reproduciendo en bucle a 60 fps · Resolución real ${canvas.width}×${canvas.height}`;
+  restartAnim();
+}
+
+function restartAnim(withAudio=false) {
+  startTime = performance.now();
+  if (withAudio) playAudioLogo(currentIdea);
+}
+
+// Dibuja la Gota Omnicanal 3A.3 en (cx, cy) con radio r
+function drawTeardropPath(ctx, cx, cy, r) {
+  const cr = r * 0.28;
+  const k = 0.5522847498;
+  const kr = k * r;
+  const kcr = k * cr;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - r);
+  ctx.bezierCurveTo(cx + kr, cy - r, cx + r, cy - kr, cx + r, cy);
+  ctx.bezierCurveTo(cx + r, cy + kr, cx + kr, cy + r, cx, cy + r);
+  ctx.lineTo(cx - r + cr, cy + r);
+  ctx.bezierCurveTo(cx - r + cr - kcr, cy + r, cx - r, cy + r - cr + kcr, cx - r, cy + r - cr);
+  ctx.lineTo(cx - r, cy);
+  ctx.bezierCurveTo(cx - r, cy - kr, cx - kr, cy - r, cx, cy - r);
+  ctx.closePath();
+}
+
+function drawCapsule(ctx, cx, cy, w, h) {
+  const hh = Math.max(w, h);
+  const r = w / 2;
+  ctx.beginPath();
+  ctx.roundRect(cx - w/2, cy - hh/2, w, hh, r);
+  ctx.fill();
+}
+
+function drawO3A3(ctx, cx, cy, r, heights, alpha=1, scale=1) {
+  if (alpha <= 0.01 || scale <= 0.02) return;
+  const rr = r * scale;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  const grad = ctx.createLinearGradient(cx - rr, cy - rr, cx + rr, cy + rr);
+  grad.addColorStop(0, '#2D7BFF');
+  grad.addColorStop(0.52, '#2EE6D6');
+  grad.addColorStop(1, '#3DF0A0');
+  drawTeardropPath(ctx, cx, cy, rr);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  const bw = 0.175 * rr;
+  const gap = 0.13 * rr;
+  const tot = 3 * bw + 2 * gap;
+  const bx0 = cx - tot / 2 + bw / 2;
+  ctx.fillStyle = '#FFFFFF';
+  for (let i = 0; i < 3; i++) {
+    drawCapsule(ctx, bx0 + i * (bw + gap), cy, bw, heights[i] * rr);
+  }
+  ctx.restore();
+}
+
+function renderFrame(t) {
+  const W = canvas.width, H = canvas.height;
+  const isVert = H > W;
+  ctx.fillStyle = '#0D1117';
+  ctx.fillRect(0, 0, W, H);
+
+  // Luz ambiental de fondo muy sutil
+  const bgGlow = ctx.createRadialGradient(W/2, H*0.43, 10, W/2, H*0.43, W*0.45);
+  bgGlow.addColorStop(0, 'rgba(46, 230, 214, 0.07)');
+  bgGlow.addColorStop(1, 'rgba(13, 17, 23, 0)');
+  ctx.fillStyle = bgGlow;
+  ctx.fillRect(0, 0, W, H);
+
+  const fontSize = isVert ? 165 : 220;
+  ctx.font = `600 ${fontSize}px Poppins, Segoe UI, sans-serif`;
+  ctx.textBaseline = 'alphabetic';
+
+  const wV = ctx.measureText('v').width;
+  const wXly = ctx.measureText('xly').width;
+  const xHeight = fontSize * 0.515;
+  const r = xHeight * 0.49;
+  const diam = r * 2;
+  const gap = xHeight * 0.15;
+  const totalW = wV + gap + diam + gap + wXly;
+  const xStart = (W - totalW) / 2;
+  const cy = H * 0.43;
+  const baseline = cy + xHeight * 0.48;
+  const vx = xStart;
+  const ox = xStart + wV + gap + r;
+  const xx = xStart + wV + gap + diam + gap;
+
+  if (currentIdea === 1) {
+    const pMorph = easeInOutCubic((t - 0.28) / 0.26);
+    const cx = lerp(W/2, ox, pMorph);
+    const rCurr = lerp(r * 1.45, r, pMorph);
+    let w1 = 0.54 + 0.35 * Math.sin(t * 22) * (1 - 0.78 * pMorph);
+    let w2 = 1.06 + 0.28 * Math.cos(t * 25 + 0.8) * (1 - 0.78 * pMorph);
+    let w3 = 0.68 + 0.35 * Math.sin(t * 19 + 2.1) * (1 - 0.78 * pMorph);
+    if (t > 0.60) {
+      const pulse = Math.sin((t - 0.60) * 14) * 0.14 * Math.exp(-(t - 0.60) * 2.5);
+      w1 = 0.54 - pulse; w2 = 1.06 + pulse * 1.4; w3 = 0.68 - pulse * 0.6;
+    }
+    const pDrop = easeOutBack((t - 0.24) / 0.24);
+    if (pDrop > 0.02) {
+      drawO3A3(ctx, cx, cy, rCurr, [w1, w2, w3], clamp((t - 0.22)/0.12), pDrop);
+    } else {
+      const bw = 0.18 * rCurr, bgap = 0.14 * rCurr;
+      const h5 = [0.45 + 0.3*Math.sin(t*19), w1, w2, w3, 0.4 + 0.3*Math.cos(t*21)];
+      const tot = 5 * bw + 4 * bgap;
+      const x0 = cx - tot/2 + bw/2;
+      const cols = ['#2D7BFF', '#2DA8F0', '#2EE6D6', '#35EBB8', '#3DF0A0'];
+      for (let i=0; i<5; i++) {
+        ctx.fillStyle = cols[i];
+        drawCapsule(ctx, x0 + i*(bw+bgap), cy, bw, h5[i]*rCurr);
+      }
+    }
+    const pTxt = easeOutCubic((t - 0.45) / 0.24);
+    if (pTxt > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = pTxt;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('v', lerp(ox - wV*0.4, vx, pTxt), baseline);
+      ctx.fillText('xly', lerp(ox + r*0.2, xx, pTxt), baseline);
+      ctx.restore();
+    }
+  } else if (currentIdea === 2) {
+    if (t < 0.35) {
+      const p = easeInOutCubic(t / 0.33);
+      const orbR = r * lerp(0.7, 0.95, p);
+      for (let k=0; k<4; k++) {
+        const pk = easeInOutCubic(Math.max(0, t - k*0.04) / 0.33);
+        const xl = lerp(W*0.14, ox, pk);
+        const xr = lerp(W*0.86, ox, pk);
+        const rr = orbR * (1 - k*0.16);
+        ctx.save();
+        ctx.globalAlpha = 0.78 * (1 - k*0.23);
+        ctx.fillStyle = '#2D7BFF';
+        ctx.beginPath(); ctx.arc(xl, cy, rr, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#3DF0A0';
+        ctx.beginPath(); ctx.arc(xr, cy, rr, 0, Math.PI*2); ctx.fill();
+        ctx.restore();
+      }
+    }
+    if (t >= 0.31) {
+      const pRing = easeOutCubic((t - 0.31) / 0.30);
+      if (pRing < 1) {
+        ctx.save();
+        ctx.globalAlpha = 0.85 * (1 - pRing);
+        ctx.strokeStyle = '#2EE6D6';
+        ctx.lineWidth = Math.max(2, 10 * (1 - pRing));
+        ctx.beginPath(); ctx.arc(ox, cy, r * lerp(0.9, 2.5, pRing), 0, Math.PI*2); ctx.stroke();
+        ctx.restore();
+      }
+      const pDrop = easeOutBack((t - 0.31) / 0.24, 1.6);
+      const bp = easeOutCubic((t - 0.37) / 0.22);
+      drawO3A3(ctx, ox, cy, r, [lerp(0.2, 0.54, bp), lerp(0.2, 1.06, bp), lerp(0.2, 0.68, bp)], 1, pDrop);
+    }
+    const pTxt = easeOutCubic((t - 0.43) / 0.24);
+    if (pTxt > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = pTxt;
+      ctx.fillStyle = '#FFFFFF';
+      const yOff = (1 - pTxt) * 28;
+      ctx.fillText('v', vx, baseline + yOff);
+      ctx.fillText('xly', xx, baseline + yOff);
+      ctx.restore();
+    }
+  } else if (currentIdea === 3) {
+    const pPop = easeOutBack(t / 0.24, 1.55);
+    const pBars = easeOutBack((t - 0.28) / 0.22, 1.4);
+    const dotH = 0.175;
+    const b1 = dotH + (t < 0.28 ? 0.08 * Math.sin(t * 28) : 0);
+    const b2 = dotH + (t < 0.28 ? 0.08 * Math.sin(t * 28 - 1.2) : 0);
+    const b3 = dotH + (t < 0.28 ? 0.08 * Math.sin(t * 28 - 2.4) : 0);
+    drawO3A3(ctx, ox, cy, r, [lerp(b1, 0.54, pBars), lerp(b2, 1.06, pBars), lerp(b3, 0.68, pBars)], clamp(t/0.1), pPop);
+
+    const pV = easeOutCubic((t - 0.36) / 0.20);
+    const pX = easeOutCubic((t - 0.44) / 0.20);
+    ctx.fillStyle = '#FFFFFF';
+    if (pV > 0.01) { ctx.save(); ctx.globalAlpha = pV; ctx.fillText('v', vx, baseline + (1-pV)*30); ctx.restore(); }
+    if (pX > 0.01) { ctx.save(); ctx.globalAlpha = pX; ctx.fillText('xly', xx, baseline + (1-pX)*30); ctx.restore(); }
+  } else {
+    const pApp = easeOutCubic(t / 0.30);
+    ctx.save();
+    ctx.globalAlpha = 0.28 * pApp;
+    ctx.strokeStyle = '#2EE6D6';
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(ox, cy, r * (1.22 + 0.11 * Math.sin(t * 8)), 0, Math.PI*2); ctx.stroke();
+    ctx.globalAlpha = 0.15 * pApp;
+    ctx.strokeStyle = '#2D7BFF';
+    ctx.beginPath(); ctx.arc(ox, cy, r * (1.44 + 0.15 * Math.sin(t * 8 - 1)), 0, Math.PI*2); ctx.stroke();
+    ctx.restore();
+
+    const p1 = easeOutBack((t - 0.10) / 0.25);
+    const p2 = easeOutBack((t - 0.18) / 0.25);
+    const p3 = easeOutBack((t - 0.26) / 0.25);
+    drawO3A3(ctx, ox, cy, r, [0.54*p1, 1.06*p2, 0.68*p3], pApp, easeOutCubic(t/0.25));
+
+    const pTxt = easeOutCubic((t - 0.22) / 0.28);
+    if (pTxt > 0.01) {
+      ctx.save(); ctx.globalAlpha = pTxt; ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('v', vx, baseline); ctx.fillText('xly', xx, baseline);
+      ctx.restore();
+    }
+  }
+
+  // Footer tagline + CTA pill
+  const pFoot = easeOutCubic((t - 0.58) / 0.22);
+  if (pFoot > 0.01) {
+    const tagline = document.getElementById('inpTagline').value;
+    const cta = document.getElementById('inpCta').value;
+    ctx.save();
+    ctx.globalAlpha = pFoot;
+    const yShift = (1 - pFoot) * 28;
+    const tagSize = isVert ? 30 : 34;
+    ctx.font = `500 ${tagSize}px Poppins, Segoe UI, sans-serif`;
+    ctx.fillStyle = '#B0C0D4';
+    ctx.textAlign = 'center';
+    ctx.fillText(tagline, W/2, H * 0.64 + yShift);
+
+    const pillSize = isVert ? 27 : 29;
+    ctx.font = `600 ${pillSize}px Poppins, Segoe UI, sans-serif`;
+    const pw = ctx.measureText(cta).width + 90;
+    const ph = pillSize * 2.2;
+    const rx = (W - pw) / 2;
+    const ry = H * 0.72 + yShift;
+    ctx.fillStyle = '#151E2E';
+    ctx.strokeStyle = 'rgba(46, 230, 214, 0.75)';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(rx, ry, pw, ph, ph/2); ctx.fill(); ctx.stroke();
+
+    // Punto verde activo 24/7
+    ctx.fillStyle = '#3DF0A0';
+    ctx.beginPath(); ctx.arc(rx + 32, ry + ph/2, 8, 0, Math.PI*2); ctx.fill();
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(cta, W/2 + 12, ry + ph*0.64);
+    ctx.restore();
+    ctx.textAlign = 'start';
+  }
+}
+
+function loop(now) {
+  const elapsed = (now - startTime) % DURATION;
+  const t = Math.min(1.0, elapsed / (DURATION * 0.78));
+  renderFrame(t);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// Audio Logo SFX sintetizado via Web Audio API (sin archivos externos)
+function playAudioLogo(idea) {
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const now = ac.currentTime;
+    // Sub-chime calido + acorde cristalino (Do9 / Sol mayor moderno tipo SaaS)
+    const freqs = idea === 2 ? [261.63, 392.00, 523.25, 659.25] : [293.66, 440.00, 587.33, 880.00];
+    freqs.forEach((f, i) => {
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = i === 0 ? 'sine' : 'triangle';
+      const t0 = now + 0.75 + i * 0.08;
+      osc.frequency.setValueAtTime(f * 0.98, t0);
+      osc.frequency.exponentialRampToValueAtTime(f, t0 + 0.12);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(0.11 / (i + 1), t0 + 0.06);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.45);
+      osc.connect(gain); gain.connect(ac.destination);
+      osc.start(t0); osc.stop(t0 + 1.5);
+    });
+  } catch (e) {}
+}
+
+function exportVideo() {
+  if (isRecording) return;
+  isRecording = true;
+  const btn = document.getElementById('btnRecord');
+  btn.textContent = '⏺ Grabando cierre en 1080p 60fps (3.8s)...';
+  startTime = performance.now();
+  const stream = canvas.captureStream(60);
+  const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 12000000 });
+  const chunks = [];
+  rec.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+  rec.onstop = () => {
+    const blob = new Blob(chunks, { type: 'video/webm' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `voxly_outro_idea${currentIdea}_${aspect.replace(':','x')}_1080p.webm`;
+    a.click();
+    isRecording = false;
+    btn.textContent = '⬇ Descargar Video 1080p (.WebM 60fps)';
+  };
+  rec.start();
+  setTimeout(() => rec.stop(), DURATION);
+}
+</script>
+</body>
+</html>

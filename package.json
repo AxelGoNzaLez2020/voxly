@@ -1,0 +1,32 @@
+{
+  "name": "voxly-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Voxly — Monorepo Omnicanal Multi-Tenant con Arquitectura Blindada",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "typecheck": "pnpm -r run typecheck",
+    "lint": "eslint .",
+    "test": "pnpm --filter @voxly/logica run test",
+    "build": "pnpm --filter @voxly/logica run build && pnpm --filter @voxly/apis run build && pnpm --filter @voxly/backend run build && pnpm --filter @voxly/frontend run build",
+    "dev:backend": "pnpm --filter @voxly/backend run dev",
+    "dev:frontend": "pnpm --filter @voxly/frontend run dev"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.21.0",
+    "@types/node": "^22.13.5",
+    "eslint": "^9.21.0",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.25.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@prisma/client",
+      "@prisma/engines",
+      "esbuild",
+      "prisma"
+    ]
+  }
+}

@@ -1,0 +1,62 @@
+# ==============================================================================
+# VOXLY — .gitignore ESTRICTO (SEGURIDAD ZERO-TRUST)
+# ==============================================================================
+
+# 1. Variables de entorno y secretos (BLOQUEO TOTAL)
+.env
+.env.*
+*.env
+!**/.env.example
+!.env.example
+
+# 2. Certificados, llaves privadas y dumps de base de datos
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*.sql
+*.dump
+*.bak
+
+# 3. Dependencias
+node_modules/
+.pnp
+.pnp.js
+.pnpm-store/
+
+# 4. Compilación y artefactos de build
+dist/
+build/
+out/
+.next/
+.turbo/
+*.tsbuildinfo
+
+# 5. Logs y diagnósticos
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# 6. Testing y cobertura
+coverage/
+.nyc_output/
+
+# 7. Sistema operativo e IDEs
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+*.swp
+*.swo
+*~
+
+# 8. Volúmenes locales de Docker (si llegaran a mapearse a disco)
+.docker-data/
+redis-data/
+evolution-data/
+postgres-data/
