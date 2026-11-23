@@ -201,67 +201,6 @@ function ReportesContent() {
     void loadReportes();
   }, [loadReportes]);
 
-  function handleExportCsv() {
-    if (!report) return;
-    const headers = [
-      "Pedido #",
-      "Sucursal",
-      "Fecha y Hora",
-      "Canal",
-      "Entrega",
-      "Estado",
-      "Cliente",
-      "RUC",
-      "Razon Social",
-      "Metodo de Pago",
-      "Subtotal Comida (Gs.)",
-      "Delivery (Gs.)",
-      "Total Cobrado (Gs.)",
-      ...(report.filters.showGrossProfit ? ["Ganancia Estimada (Gs.)"] : [])
-    ];
-
-    const rows = filteredVentas.map((v) => [
-      `#${v.numeroDiario}`,
-      v.sucursalNombre,
-      new Date(v.createdAt).toLocaleString("es-PY"),
-      v.canal,
-      v.tipoEntrega,
-      v.estado,
-      v.clienteNombre,
-      v.rucFactura ?? "SIN RUC",
-      v.razonSocial ?? "",
-      v.metodoPago,
-      String(v.subtotalGs),
-      String(v.costoDeliveryGs),
-      String(v.totalGs),
-      ...(report.filters.showGrossProfit
-        ? [String(v.gananciaEstimadaGs ?? 0)]
-        : [])
-    ]);
-
-    const csvLines = [headers, ...rows].map((row) =>
-      row
-        .map((cell) => `"${String(cell ?? "").replace(/"/g, '""')}"`)
-        .join(";")
-    );
-
-    // BOM UTF-8 (\uFEFF) para que Microsoft Excel en Windows reconozca tildes y Gs.
-    const csvContent = "\uFEFF" + csvLines.join("\r\n");
-    const blob = new Blob([csvContent], {
-      type: "text/csv;charset=utf-8;"
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `voxly_cierre_ventas_${preset.toLowerCase()}_${new Date()
-      .toISOString()
-      .slice(0, 10)}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  }
-
   const filteredVentas = (report?.listadoVentas ?? []).filter((v) => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
@@ -273,6 +212,137 @@ function ReportesContent() {
     );
   });
 
+  /**
+   * Exportación Profesional para Microsoft Excel (.csv con directiva sep=; y BOM UTF-8):
+   * - Separa automáticamente cada columna en Excel (A, B, C, D...) gracias a `sep=;`.
+   * - Formatea todos los montos en Guaraníes con puntos (`Gs. 248.000`).
+   * - Incluye bloque superior de Resumen Ejecutivo y Conciliación antes del detalle.
+   */
+  function handleExportCsv() {
+    if (!report) return;
+
+    const branchLabel =
+      selectedSucursalId === "ALL"
+        ? "Todas las Sucursales"
+        : (report.sucursales.find((s) => s.id === selectedSucursalId)?.nombre ??
+          "Sucursal");
+
+    const summaryRows: string[][] = [
+      ["REPORTE EJECUTIVO DE VENTAS Y CONCILIACION DIGITAL — VOXLY"],
+      [
+        "Sucursal",
+        branchLabel,
+        "Periodo",
+        preset,
+        "Emitido el",
+        new Date().toLocaleString("es-PY")
+      ],
+      [],
+      ["RESUMEN FINANCIERO Y CONCILIACION EN GUARANIES"],
+      [
+        "Ventas Totales",
+        formatGuaranies(report.kpis.ventasTotalesGs),
+        "Subtotal Comida",
+        formatGuaranies(report.kpis.subtotalComidaGs),
+        "Liquidacion Deliverys",
+        formatGuaranies(report.cierreCaja.totalDeliveryParaMotoboysGs)
+      ],
+      ...(report.filters.showGrossProfit
+        ? [
+            [
+              "Ganancia Bruta Real",
+              formatGuaranies(report.kpis.gananciaBrutaRealGs ?? 0),
+              "Margen sobre Comida",
+              `${report.kpis.margenPorcentaje ?? 0}%`,
+              "Ticket Promedio",
+              formatGuaranies(report.kpis.ticketPromedioGs)
+            ]
+          ]
+        : []),
+      [
+        "Efectivo Cobrado",
+        formatGuaranies(
+          report.cierreCaja.porMetodoPago["EFECTIVO"]?.totalGs ?? 0
+        ),
+        "Transferencia y SIPAP",
+        formatGuaranies(
+          report.cierreCaja.porMetodoPago["TRANSFERENCIA"]?.totalGs ?? 0
+        ),
+        "POS y Tarjeta",
+        formatGuaranies(
+          report.cierreCaja.porMetodoPago["POS_TARJETA"]?.totalGs ?? 0
+        )
+      ],
+      []
+    ];
+
+    const headers = [
+      "Pedido #",
+      "Sucursal",
+      "Fecha y Hora",
+      "Canal",
+      "Tipo Entrega",
+      "Estado",
+      "Cliente",
+      "RUC",
+      "Razon Social",
+      "Metodo de Pago",
+      "Subtotal Comida",
+      "Costo Delivery",
+      "Total Cobrado",
+      ...(report.filters.showGrossProfit ? ["Ganancia Bruta Real"] : [])
+    ];
+
+    const detailRows = filteredVentas.map((v) => [
+      `#${v.numeroDiario}`,
+      v.sucursalNombre,
+      new Date(v.createdAt).toLocaleString("es-PY"),
+      v.canal,
+      v.tipoEntrega,
+      v.estado,
+      v.clienteNombre,
+      v.rucFactura ?? "SIN RUC",
+      v.razonSocial ?? "Consumidor Final",
+      v.metodoPago,
+      formatGuaranies(v.subtotalGs),
+      formatGuaranies(v.costoDeliveryGs),
+      formatGuaranies(v.totalGs),
+      ...(report.filters.showGrossProfit
+        ? [formatGuaranies(v.gananciaEstimadaGs ?? 0)]
+        : [])
+    ]);
+
+    const allRows = [...summaryRows, headers, ...detailRows];
+
+    const csvLines = allRows.map((row) =>
+      row
+        .map((cell) => `"${String(cell ?? "").replace(/"/g, '""')}"`)
+        .join(";")
+    );
+
+    // BOM UTF-8 (\uFEFF) + directiva "sep=;" en primera línea para que Excel en Windows separe las columnas automáticamente
+    const csvContent = "\uFEFFsep=;\r\n" + csvLines.join("\r\n");
+    const blob = new Blob([csvContent], {
+      type: "text/csv;charset=utf-8;"
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `voxly_reporte_conciliacion_${preset.toLowerCase()}_${new Date()
+      .toISOString()
+      .slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
+  const activeBranchName =
+    selectedSucursalId === "ALL"
+      ? "Consolidado Todas las Sucursales"
+      : (report?.sucursales.find((s) => s.id === selectedSucursalId)?.nombre ??
+        "Sucursal");
+
   return (
     <TenantNavSidebar
       activePath="/dashboard/reportes"
@@ -282,8 +352,10 @@ function ReportesContent() {
       canSwitchBranch={report?.filters.canViewAllBranches ?? false}
       onSelectSucursal={(id) => setSelectedSucursalId(id)}
     >
-      <div className="space-y-6">
-        {/* Encabezado y Botones de Exportación CSV / Impresión PDF */}
+      {/* ====================================================================
+          1. VISTA INTERACTIVA WEB (.no-print)
+          ==================================================================== */}
+      <div className="no-print space-y-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#007BFF]/15 px-3 py-1 text-xs font-bold text-[#007BFF]">
@@ -299,7 +371,7 @@ function ReportesContent() {
             </p>
           </div>
 
-          <div className="no-print flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={handleExportCsv}
@@ -321,8 +393,8 @@ function ReportesContent() {
           </div>
         </div>
 
-        {/* Barra de Filtros: Presets de Fecha + Canal + Método de Pago */}
-        <section className="no-print voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-4 shadow-sm">
+        {/* Barra de Filtros */}
+        <section className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-4 shadow-sm">
           <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
@@ -358,7 +430,7 @@ function ReportesContent() {
                 <option value="ALL">Todos los canales</option>
                 <option value="WHATSAPP">Canal WhatsApp IA</option>
                 <option value="VOZ">Canal Voz IA</option>
-                <option value="MANUAL">Canal Manual (Mostrador)</option>
+                <option value="MANUAL">Canal Manual Mostrador</option>
               </select>
 
               <select
@@ -369,7 +441,7 @@ function ReportesContent() {
                 <option value="ALL">Todos los métodos de pago</option>
                 <option value="EFECTIVO">Efectivo</option>
                 <option value="TRANSFERENCIA">Transferencia</option>
-                <option value="POS_TARJETA">POS / Tarjeta</option>
+                <option value="POS_TARJETA">POS y Tarjeta</option>
                 <option value="QR">Pago QR</option>
               </select>
             </div>
@@ -564,7 +636,10 @@ function ReportesContent() {
                       </strong>{" "}
                       • Sin RUC:{" "}
                       <strong className="font-mono text-voxly-text">
-                        {report.cierreCaja.facturacionRuc.sinRucCount}
+                        {report.cierreCaja.facturacionRuc.sinRucCount} ·{" "}
+                        {formatGuaranies(
+                          report.cierreCaja.facturacionRuc.sinRucGs
+                        )}
                       </strong>
                     </p>
                   </div>
@@ -590,10 +665,6 @@ function ReportesContent() {
                       {report.rendimientoOperativo.promedioAceptacionMinutos}{" "}
                       min
                     </p>
-                    <p className="mt-1 text-[11px] text-voxly-muted">
-                      Desde <code>createdAt</code> hasta{" "}
-                      <code>aceptado_cocina_at</code>
-                    </p>
                   </div>
 
                   <div className="rounded-2xl border border-voxly-border bg-voxly-elevated p-4">
@@ -602,10 +673,6 @@ function ReportesContent() {
                     </p>
                     <p className="mt-1.5 font-mono text-2xl font-bold text-[#007BFF]">
                       {report.rendimientoOperativo.promedioCocinaMinutos} min
-                    </p>
-                    <p className="mt-1 text-[11px] text-voxly-muted">
-                      Desde <code>aceptado_cocina_at</code> hasta{" "}
-                      <code>listo_at</code>
                     </p>
                   </div>
                 </div>
@@ -618,8 +685,8 @@ function ReportesContent() {
                 Ranking de Platos Más Vendidos y Margen
               </h2>
               <p className="mt-1 text-xs text-voxly-muted">
-                Calculado usando el <code>costo_unitario_snapshot</code>{" "}
-                congelado al momento exacto de cada venta.
+                Calculado usando el costo de insumo congelado al momento exacto
+                de cada venta.
               </p>
 
               {report.rankingProductos.length === 0 ? (
@@ -673,7 +740,7 @@ function ReportesContent() {
               <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                 <div>
                   <h2 className="text-base font-bold text-voxly-text">
-                    Listado Detallado de Ventas ({filteredVentas.length})
+                    Listado Detallado de Ventas • {filteredVentas.length}
                   </h2>
                   <p className="text-xs text-voxly-muted">
                     Historial auditable con cliente, RUC, canal y método de pago
@@ -685,7 +752,7 @@ function ReportesContent() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Buscar por # pedido, cliente o RUC..."
-                  className="no-print w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2 text-xs text-voxly-text sm:w-64"
+                  className="w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2 text-xs text-voxly-text sm:w-64"
                 />
               </div>
 
@@ -758,12 +825,12 @@ function ReportesContent() {
             {/* 5. Auditoría de Cancelaciones */}
             <section className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-6 shadow-sm">
               <h2 className="text-base font-bold text-voxly-text">
-                Auditoría de Cancelaciones (
-                {report.auditoriaCancelaciones.length})
+                Auditoría de Cancelaciones •{" "}
+                {report.auditoriaCancelaciones.length}
               </h2>
               <p className="mt-1 text-xs text-voxly-muted">
-                Registro transparente de quién canceló cada pedido (CLIENTE_IA o
-                LOCAL), motivo y si requería devolución de dinero.
+                Registro transparente de quién canceló cada pedido, motivo y si
+                requería devolución de dinero.
               </p>
 
               {report.auditoriaCancelaciones.length === 0 ? (
@@ -807,6 +874,315 @@ function ReportesContent() {
           </>
         )}
       </div>
+
+      {/* ====================================================================
+          2. DOCUMENTO EJECUTIVO DE IMPRESIÓN / PDF (.print-only)
+             Diseño contable formal A4, blanco y negro / azul corporativo,
+             sin sidebar, sin botones ni scrollbars.
+          ==================================================================== */}
+      {report && (
+        <section className="print-only bg-white text-slate-900">
+          {/* Membrete Formal */}
+          <div className="flex items-start justify-between border-b-2 border-slate-900 pb-4">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-widest text-[#007BFF]">
+                VOXLY • SISTEMA DE GESTIÓN Y CONCILIACIÓN GASTRONÓMICA
+              </p>
+              <h1 className="mt-1 text-2xl font-extrabold text-slate-900">
+                Reporte Ejecutivo de Ventas y Conciliación Digital
+              </h1>
+              <p className="mt-1 text-xs text-slate-600">
+                Sucursal: <strong>{activeBranchName}</strong> • Período:{" "}
+                <strong>{preset}</strong>
+              </p>
+            </div>
+            <div className="text-right font-mono text-xs text-slate-700">
+              <p>
+                <strong>Fecha de Emisión:</strong>{" "}
+                {new Date().toLocaleDateString("es-PY")}
+              </p>
+              <p>
+                <strong>Hora:</strong>{" "}
+                {new Date().toLocaleTimeString("es-PY", {
+                  hour: "2-digit",
+                  minute: "2-digit"
+                })}
+              </p>
+              <p>
+                <strong>Moneda:</strong> Guaraníes PYG
+              </p>
+            </div>
+          </div>
+
+          {/* Bloque 1: Resumen Financiero y KPIs */}
+          <div className="mt-5">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+              1. Resumen Ejecutivo de Ventas y Rentabilidad
+            </h2>
+            <table className="mt-2 w-full border-collapse border border-slate-300 text-left text-xs">
+              <thead>
+                <tr className="bg-slate-100 font-bold text-slate-800">
+                  <th className="border border-slate-300 p-2.5">
+                    Ventas Totales
+                  </th>
+                  <th className="border border-slate-300 p-2.5">
+                    Subtotal Comida
+                  </th>
+                  <th className="border border-slate-300 p-2.5">
+                    Liquidación Deliverys
+                  </th>
+                  {report.filters.showGrossProfit && (
+                    <th className="border border-slate-300 p-2.5">
+                      Ganancia Bruta Real
+                    </th>
+                  )}
+                  <th className="border border-slate-300 p-2.5">
+                    Ticket Promedio
+                  </th>
+                  <th className="border border-slate-300 p-2.5">
+                    Pedidos Efectivos
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="font-mono font-bold text-slate-900">
+                  <td className="border border-slate-300 p-2.5 text-sm text-[#007BFF]">
+                    {formatGuaranies(report.kpis.ventasTotalesGs)}
+                  </td>
+                  <td className="border border-slate-300 p-2.5">
+                    {formatGuaranies(report.kpis.subtotalComidaGs)}
+                  </td>
+                  <td className="border border-slate-300 p-2.5">
+                    {formatGuaranies(
+                      report.cierreCaja.totalDeliveryParaMotoboysGs
+                    )}
+                  </td>
+                  {report.filters.showGrossProfit && (
+                    <td className="border border-slate-300 p-2.5 text-sm">
+                      {formatGuaranies(report.kpis.gananciaBrutaRealGs ?? 0)} (
+                      {report.kpis.margenPorcentaje ?? 0}%)
+                    </td>
+                  )}
+                  <td className="border border-slate-300 p-2.5">
+                    {formatGuaranies(report.kpis.ticketPromedioGs)}
+                  </td>
+                  <td className="border border-slate-300 p-2.5">
+                    {report.kpis.pedidosEntregadosCount} entregados /{" "}
+                    {report.kpis.pedidosCanceladosCount} cancelados
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          {/* Bloque 2: Conciliación por Método de Pago y Facturación RUC */}
+          <div className="mt-5 grid grid-cols-2 gap-4">
+            <div>
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                2. Conciliación por Método de Pago
+              </h2>
+              <table className="mt-2 w-full border-collapse border border-slate-300 text-left text-xs">
+                <thead>
+                  <tr className="bg-slate-100 font-bold text-slate-800">
+                    <th className="border border-slate-300 p-2">
+                      Método de Pago
+                    </th>
+                    <th className="border border-slate-300 p-2">Pedidos</th>
+                    <th className="border border-slate-300 p-2 text-right">
+                      Monto en Gs.
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(
+                    [
+                      { key: "EFECTIVO", label: "Efectivo Cobrado" },
+                      {
+                        key: "TRANSFERENCIA",
+                        label: "Transferencia Bancaria y SIPAP"
+                      },
+                      { key: "POS_TARJETA", label: "POS y Tarjeta" },
+                      { key: "QR", label: "Pago QR" }
+                    ] as const
+                  ).map((m) => {
+                    const row = report.cierreCaja.porMetodoPago[m.key] ?? {
+                      count: 0,
+                      totalGs: 0
+                    };
+                    return (
+                      <tr key={m.key}>
+                        <td className="border border-slate-300 p-2 font-semibold">
+                          {m.label}
+                        </td>
+                        <td className="border border-slate-300 p-2 font-mono">
+                          {row.count}
+                        </td>
+                        <td className="border border-slate-300 p-2 text-right font-mono font-bold">
+                          {formatGuaranies(row.totalGs)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div>
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                3. Facturación Fiscal y Canales IA
+              </h2>
+              <table className="mt-2 w-full border-collapse border border-slate-300 text-left text-xs">
+                <thead>
+                  <tr className="bg-slate-100 font-bold text-slate-800">
+                    <th className="border border-slate-300 p-2">Concepto</th>
+                    <th className="border border-slate-300 p-2">Cantidad</th>
+                    <th className="border border-slate-300 p-2 text-right">
+                      Total en Gs.
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className="border border-slate-300 p-2 font-semibold">
+                      Facturados Con RUC
+                    </td>
+                    <td className="border border-slate-300 p-2 font-mono">
+                      {report.cierreCaja.facturacionRuc.conRucCount}
+                    </td>
+                    <td className="border border-slate-300 p-2 text-right font-mono font-bold">
+                      {formatGuaranies(
+                        report.cierreCaja.facturacionRuc.conRucGs
+                      )}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-300 p-2 font-semibold">
+                      Consumidor Final Sin RUC
+                    </td>
+                    <td className="border border-slate-300 p-2 font-mono">
+                      {report.cierreCaja.facturacionRuc.sinRucCount}
+                    </td>
+                    <td className="border border-slate-300 p-2 text-right font-mono font-bold">
+                      {formatGuaranies(
+                        report.cierreCaja.facturacionRuc.sinRucGs
+                      )}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-300 p-2 font-semibold">
+                      Canal WhatsApp IA
+                    </td>
+                    <td className="border border-slate-300 p-2 font-mono">
+                      {report.kpis.ahorroRetornoIa.whatsappCount}
+                    </td>
+                    <td className="border border-slate-300 p-2 text-right font-mono font-bold">
+                      {formatGuaranies(report.kpis.ahorroRetornoIa.whatsappGs)}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-300 p-2 font-semibold">
+                      Canal Voz IA
+                    </td>
+                    <td className="border border-slate-300 p-2 font-mono">
+                      {report.kpis.ahorroRetornoIa.vozCount}
+                    </td>
+                    <td className="border border-slate-300 p-2 text-right font-mono font-bold">
+                      {formatGuaranies(report.kpis.ahorroRetornoIa.vozGs)}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Bloque 3: Detalle Completo de Pedidos Conciliados */}
+          <div className="mt-5">
+            <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+              4. Detalle de Pedidos Conciliados ({filteredVentas.length}{" "}
+              registros)
+            </h2>
+            <table className="mt-2 w-full border-collapse border border-slate-300 text-left text-[11px]">
+              <thead>
+                <tr className="bg-slate-100 font-bold text-slate-800">
+                  <th className="border border-slate-300 p-1.5">Pedido</th>
+                  <th className="border border-slate-300 p-1.5">Hora</th>
+                  <th className="border border-slate-300 p-1.5">Sucursal</th>
+                  <th className="border border-slate-300 p-1.5">Cliente</th>
+                  <th className="border border-slate-300 p-1.5">RUC</th>
+                  <th className="border border-slate-300 p-1.5">Canal</th>
+                  <th className="border border-slate-300 p-1.5">Pago</th>
+                  <th className="border border-slate-300 p-1.5 text-right">
+                    Comida
+                  </th>
+                  <th className="border border-slate-300 p-1.5 text-right">
+                    Delivery
+                  </th>
+                  <th className="border border-slate-300 p-1.5 text-right">
+                    Total Cobrado
+                  </th>
+                  {report.filters.showGrossProfit && (
+                    <th className="border border-slate-300 p-1.5 text-right">
+                      Ganancia
+                    </th>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {filteredVentas.map((v) => (
+                  <tr key={v.id}>
+                    <td className="border border-slate-300 p-1.5 font-mono font-bold">
+                      #{v.numeroDiario}
+                    </td>
+                    <td className="border border-slate-300 p-1.5 font-mono">
+                      {new Date(v.createdAt).toLocaleTimeString("es-PY", {
+                        hour: "2-digit",
+                        minute: "2-digit"
+                      })}
+                    </td>
+                    <td className="border border-slate-300 p-1.5">
+                      {v.sucursalNombre}
+                    </td>
+                    <td className="border border-slate-300 p-1.5 font-semibold">
+                      {v.clienteNombre}
+                    </td>
+                    <td className="border border-slate-300 p-1.5 font-mono">
+                      {v.rucFactura ?? "SIN RUC"}
+                    </td>
+                    <td className="border border-slate-300 p-1.5">{v.canal}</td>
+                    <td className="border border-slate-300 p-1.5">
+                      {v.metodoPago}
+                    </td>
+                    <td className="border border-slate-300 p-1.5 text-right font-mono">
+                      {formatGuaranies(v.subtotalGs)}
+                    </td>
+                    <td className="border border-slate-300 p-1.5 text-right font-mono">
+                      {formatGuaranies(v.costoDeliveryGs)}
+                    </td>
+                    <td className="border border-slate-300 p-1.5 text-right font-mono font-bold">
+                      {formatGuaranies(v.totalGs)}
+                    </td>
+                    {report.filters.showGrossProfit && (
+                      <td className="border border-slate-300 p-1.5 text-right font-mono font-bold">
+                        {formatGuaranies(v.gananciaEstimadaGs ?? 0)}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Firmas de Conformidad */}
+          <div className="mt-10 grid grid-cols-2 gap-12 pt-6 text-center text-xs text-slate-600">
+            <div className="border-t border-slate-400 pt-2">
+              Firma Encargado / Responsable de Turno
+            </div>
+            <div className="border-t border-slate-400 pt-2">
+              Conformidad Administración / Dueño
+            </div>
+          </div>
+        </section>
+      )}
     </TenantNavSidebar>
   );
 }

@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 import { PrismaClient } from "@prisma/client";
 import { DEFAULT_HORARIOS_RESERVA } from "@voxly/logica";
+import { hashOperationalPin } from "../src/lib/pin-crypto.js";
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(currentDir, "../../.env") });
@@ -458,8 +459,49 @@ export async function runSeedDemo(): Promise<void> {
     }
   }
 
+  // 7. Poblar Empleados con PIN Individual (Activos + 1 Dado de Baja para demostración)
+  const existingEmpCount = await prisma.empleadoPin.count({
+    where: { sucursal_id: casaMatriz.id }
+  });
+  if (existingEmpCount === 0) {
+    await prisma.empleadoPin.createMany({
+      data: [
+        {
+          organizacion_id: demoOrg.id,
+          sucursal_id: casaMatriz.id,
+          nombre: "Juan Vera",
+          cargo: "Cajero Turno Noche",
+          puesto: "CAJA",
+          pin_hash: hashOperationalPin("2468"),
+          activo: true,
+          ultimo_acceso_at: new Date()
+        },
+        {
+          organizacion_id: demoOrg.id,
+          sucursal_id: casaMatriz.id,
+          nombre: "María López",
+          cargo: "Jefa de Cocina KDS",
+          puesto: "COCINA",
+          pin_hash: hashOperationalPin("1357"),
+          activo: true,
+          ultimo_acceso_at: new Date()
+        },
+        {
+          organizacion_id: demoOrg.id,
+          sucursal_id: casaMatriz.id,
+          nombre: "Diego Ayala",
+          cargo: "Ex-Cajero (Dado de Baja)",
+          puesto: "CAJA",
+          pin_hash: hashOperationalPin("9999"),
+          activo: false,
+          ultimo_acceso_at: null
+        }
+      ]
+    });
+  }
+
   console.log(
-    "[SEED:DEMO OK] Datos ejecutivos de 14 días (Pedidos, Llamadas IA, Heatmap y Reservas con Google Calendar) listos."
+    "[SEED:DEMO OK] Datos ejecutivos de 14 días (Pedidos, Llamadas IA, Heatmap, Reservas con Google Calendar y Empleados con PIN individual) listos."
   );
 }
 

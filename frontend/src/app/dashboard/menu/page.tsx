@@ -3,6 +3,7 @@
 import React, { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { formatGuaranies } from "@voxly/logica";
+import { GuaraniesAmountInput } from "../../../components/GuaraniesAmountInput";
 import { TenantNavSidebar } from "../../../components/TenantNavSidebar";
 import { API_BASE_URL } from "../../../lib/session";
 
@@ -843,16 +844,9 @@ function MenuCatalogContent() {
                           </td>
 
                           <td className="p-2.5 align-top">
-                            <input
-                              type="number"
-                              min={0}
-                              step={500}
+                            <GuaraniesAmountInput
                               value={dish.precio_gs}
-                              onChange={(e) => {
-                                const val = Math.max(
-                                  0,
-                                  Math.trunc(Number(e.target.value) || 0)
-                                );
+                              onChange={(val) => {
                                 setPreviewDishes((prev) =>
                                   prev.map((item, i) =>
                                     i === idx
@@ -865,21 +859,14 @@ function MenuCatalogContent() {
                                   )
                                 );
                               }}
-                              className="w-28 rounded-lg border border-voxly-border bg-voxly-elevated px-2.5 py-1.5 font-mono text-xs font-bold text-voxly-text"
+                              className="w-36"
                             />
                           </td>
 
                           <td className="p-2.5 align-top">
-                            <input
-                              type="number"
-                              min={0}
-                              step={500}
+                            <GuaraniesAmountInput
                               value={dish.costo_insumo_gs}
-                              onChange={(e) => {
-                                const val = Math.max(
-                                  0,
-                                  Math.trunc(Number(e.target.value) || 0)
-                                );
+                              onChange={(val) => {
                                 setPreviewDishes((prev) =>
                                   prev.map((item, i) =>
                                     i === idx
@@ -888,7 +875,7 @@ function MenuCatalogContent() {
                                   )
                                 );
                               }}
-                              className="w-28 rounded-lg border border-voxly-border bg-voxly-elevated px-2.5 py-1.5 font-mono text-xs text-voxly-text"
+                              className="w-36"
                             />
                           </td>
 
@@ -1148,46 +1135,34 @@ function MenuCatalogContent() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-voxly-text">
-                    Precio Venta (Gs.)
+                    Precio Venta en Gs.
                   </label>
-                  <input
-                    type="number"
+                  <GuaraniesAmountInput
                     required
-                    min={0}
-                    step={500}
                     value={productForm.precio_gs}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       setProductForm((prev) => ({
                         ...prev,
-                        precio_gs: Math.max(
-                          0,
-                          Math.trunc(Number(e.target.value) || 0)
-                        )
+                        precio_gs: val
                       }))
                     }
-                    className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 font-mono text-xs font-bold text-voxly-text"
+                    className="mt-1"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-voxly-text">
-                    Costo Insumo (Gs.)
+                    Costo Insumo en Gs.
                   </label>
-                  <input
-                    type="number"
+                  <GuaraniesAmountInput
                     required
-                    min={0}
-                    step={500}
                     value={productForm.costo_insumo_gs}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       setProductForm((prev) => ({
                         ...prev,
-                        costo_insumo_gs: Math.max(
-                          0,
-                          Math.trunc(Number(e.target.value) || 0)
-                        )
+                        costo_insumo_gs: val
                       }))
                     }
-                    className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 font-mono text-xs text-voxly-text"
+                    className="mt-1"
                   />
                 </div>
               </div>
@@ -1213,7 +1188,8 @@ function MenuCatalogContent() {
               <div className="border-t border-voxly-border pt-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-voxly-text">
-                    Modificadores / Adicionales ({productForm.modificadores.length})
+                    Modificadores y Adicionales •{" "}
+                    {productForm.modificadores.length}
                   </span>
                   <button
                     type="button"
@@ -1242,7 +1218,7 @@ function MenuCatalogContent() {
                     <div key={mIdx} className="flex items-center gap-2">
                       <input
                         type="text"
-                        placeholder="Ej. Extra Bacon / Sin Cebolla"
+                        placeholder="Ej. Extra Bacon o Sin Cebolla"
                         value={mod.nombre}
                         onChange={(e) => {
                           const val = e.target.value;
@@ -1253,19 +1229,11 @@ function MenuCatalogContent() {
                             )
                           }));
                         }}
-                        className="flex-1 rounded-lg border border-voxly-border bg-voxly-elevated px-2.5 py-1.5 text-xs text-voxly-text"
+                        className="flex-1 rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-xs text-voxly-text"
                       />
-                      <input
-                        type="number"
-                        min={0}
-                        step={500}
-                        placeholder="Precio extra Gs."
+                      <GuaraniesAmountInput
                         value={mod.precio_extra}
-                        onChange={(e) => {
-                          const val = Math.max(
-                            0,
-                            Math.trunc(Number(e.target.value) || 0)
-                          );
+                        onChange={(val) => {
                           setProductForm((prev) => ({
                             ...prev,
                             modificadores: prev.modificadores.map((m, i) =>
@@ -1273,7 +1241,7 @@ function MenuCatalogContent() {
                             )
                           }));
                         }}
-                        className="w-28 rounded-lg border border-voxly-border bg-voxly-elevated px-2.5 py-1.5 font-mono text-xs text-voxly-text"
+                        className="w-40 shrink-0"
                       />
                       <button
                         type="button"

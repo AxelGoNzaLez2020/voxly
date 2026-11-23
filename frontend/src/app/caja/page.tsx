@@ -729,9 +729,23 @@ function CajaKanbanContent() {
           <button
             type="button"
             onClick={() => handlePrint80mm(pedido)}
-            className="min-h-[38px] rounded-xl border border-voxly-border bg-voxly-elevated px-2.5 py-1.5 text-[11px] font-semibold text-voxly-text hover:border-[#007BFF]"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-1.5 text-[11px] font-bold text-voxly-text transition hover:border-[#007BFF] hover:text-[#007BFF]"
           >
-            Imprimir 80mm
+            <svg
+              className="h-3.5 w-3.5 text-[#007BFF]"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <polyline points="6 9 6 2 18 2 18 9" />
+              <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+              <rect x="6" y="14" width="12" height="8" />
+            </svg>
+            <span>Imprimir Ticket</span>
           </button>
 
           {pedido.estado !== "ENTREGADO" && pedido.estado !== "CANCELADO" && (
@@ -977,71 +991,203 @@ function CajaKanbanContent() {
       </main>
 
       {/* ====================================================================
-          TICKET TÉRMICO 80MM PARA IMPRESIÓN (@media print)
+          MODAL EN PANTALLA + TICKET EXCLUSIVO PARA IMPRESIÓN (@media print)
           ==================================================================== */}
       {printingOrder && (
-        <section className=" hidden print:block print:w-[78mm] print:bg-white print:p-2 print:font-mono print:text-xs print:text-black">
-          <div className="border-b border-dashed border-black pb-2 text-center">
-            <p className="text-sm font-bold">
-              {sucursal?.nombre ?? "VOXLY RESTAURANTE"}
-            </p>
-            <p className="text-base font-extrabold">
-              PEDIDO #{printingOrder.numeroDiario}
-            </p>
-            <p>
-              {new Date(printingOrder.createdAt).toLocaleString("es-PY")} •{" "}
-              {printingOrder.tipoEntrega}
-            </p>
-          </div>
-
-          <div className="my-2 border-b border-dashed border-black pb-2">
-            <p>
-              Cliente: {printingOrder.cliente?.nombre ?? "Mostrador"} (
-              {printingOrder.cliente?.telefono ?? ""})
-            </p>
-            {printingOrder.rucFactura && (
-              <p>
-                RUC: {printingOrder.rucFactura} -{" "}
-                {printingOrder.razonSocial ?? ""}
-              </p>
-            )}
-            {printingOrder.direccionEntrega && (
-              <p>Dir: {printingOrder.direccionEntrega}</p>
-            )}
-          </div>
-
-          <div className="my-2 space-y-1 border-b border-dashed border-black pb-2">
-            {printingOrder.items.map((it) => (
-              <div key={it.id}>
-                <div className="flex justify-between font-bold">
-                  <span>
-                    {it.cantidad}x {it.nombreSnapshot}
-                  </span>
-                  <span>{formatGuaranies(it.subtotal)}</span>
-                </div>
-                {it.modificadores.map((m, i) => (
-                  <p key={i} className="pl-3 text-[10px]">
-                    + {m.nombre}
-                  </p>
-                ))}
-                {it.notasItem && (
-                  <p className="pl-3 text-[10px]">Nota: {it.notasItem}</p>
-                )}
+        <>
+          {/* Modal limpio en pantalla por si desea revisar o re-imprimir */}
+          <div
+            className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#050811]/80 p-4"
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="w-full max-w-sm rounded-3xl border border-voxly-border bg-voxly-surface p-6 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-voxly-border pb-3">
+                <h3 className="text-sm font-bold text-voxly-text">
+                  Vista Previa del Ticket • #{printingOrder.numeroDiario}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setPrintingOrder(null)}
+                  className="text-xs font-semibold text-voxly-muted hover:text-voxly-text"
+                >
+                  Cerrar
+                </button>
               </div>
-            ))}
+
+              <div className="mt-4 rounded-2xl border border-slate-300 bg-white p-4 font-mono text-xs text-slate-900 shadow-inner">
+                <div className="border-b border-dashed border-slate-400 pb-2 text-center">
+                  <p className="text-sm font-extrabold uppercase">
+                    {sucursal?.nombre ?? "VOXLY RESTAURANTE"}
+                  </p>
+                  <p className="mt-0.5 text-base font-extrabold">
+                    TICKET PEDIDO #{printingOrder.numeroDiario}
+                  </p>
+                  <p className="text-[11px] text-slate-600">
+                    {new Date(printingOrder.createdAt).toLocaleString("es-PY")}{" "}
+                    • {printingOrder.tipoEntrega}
+                  </p>
+                </div>
+
+                <div className="my-2.5 space-y-0.5 border-b border-dashed border-slate-400 pb-2.5 text-[11px]">
+                  <p>
+                    <strong>Cliente:</strong>{" "}
+                    {printingOrder.cliente?.nombre ?? "Mostrador"}
+                  </p>
+                  {printingOrder.cliente?.telefono && (
+                    <p>
+                      <strong>Tel:</strong> {printingOrder.cliente.telefono}
+                    </p>
+                  )}
+                  {printingOrder.rucFactura && (
+                    <p>
+                      <strong>RUC:</strong> {printingOrder.rucFactura}
+                      {printingOrder.razonSocial
+                        ? ` · ${printingOrder.razonSocial}`
+                        : ""}
+                    </p>
+                  )}
+                  {printingOrder.direccionEntrega && (
+                    <p>
+                      <strong>Entrega:</strong> {printingOrder.direccionEntrega}
+                    </p>
+                  )}
+                </div>
+
+                <div className="my-2.5 space-y-1.5 border-b border-dashed border-slate-400 pb-2.5">
+                  {printingOrder.items.map((it) => (
+                    <div key={it.id}>
+                      <div className="flex justify-between font-bold">
+                        <span>
+                          {it.cantidad}x {it.nombreSnapshot}
+                        </span>
+                        <span>{formatGuaranies(it.subtotal)}</span>
+                      </div>
+                      {it.modificadores.map((m, i) => (
+                        <p key={i} className="pl-3 text-[10px] text-slate-700">
+                          + {m.nombre}
+                          {m.precioExtra > 0
+                            ? ` (${formatGuaranies(m.precioExtra)})`
+                            : ""}
+                        </p>
+                      ))}
+                      {it.notasItem && (
+                        <p className="pl-3 text-[10px] text-slate-700">
+                          Nota: {it.notasItem}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="space-y-1 text-right font-bold">
+                  <p>Subtotal: {formatGuaranies(printingOrder.subtotal)}</p>
+                  {printingOrder.costoDelivery > 0 && (
+                    <p>
+                      Delivery: {formatGuaranies(printingOrder.costoDelivery)}
+                    </p>
+                  )}
+                  <p className="text-sm font-extrabold">
+                    TOTAL: {formatGuaranies(printingOrder.total)}
+                  </p>
+                  <p className="text-[11px] font-semibold text-slate-700">
+                    Método de Pago: {printingOrder.metodoPago}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-4 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPrintingOrder(null)}
+                  className="min-h-[40px] rounded-xl border border-voxly-border px-4 py-2 text-xs font-semibold text-voxly-muted"
+                >
+                  Cerrar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="min-h-[40px] rounded-xl bg-[#007BFF] px-5 py-2 text-xs font-bold text-white hover:bg-[#0069D9]"
+                >
+                  Imprimir Ticket Ahora
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div className="space-y-1 text-right font-bold">
-            <p>Subtotal: {formatGuaranies(printingOrder.subtotal)}</p>
-            {printingOrder.costoDelivery > 0 && (
-              <p>Delivery: {formatGuaranies(printingOrder.costoDelivery)}</p>
-            )}
-            <p className="text-sm">
-              TOTAL: {formatGuaranies(printingOrder.total)}
-            </p>
-            <p>Pago: {printingOrder.metodoPago}</p>
-          </div>
-        </section>
+          {/* Hoja exclusiva de impresión (.print-only) — Sin barra superior ni Kanban */}
+          <section className="print-only mx-auto w-[78mm] bg-white p-3 font-mono text-xs text-black">
+            <div className="border-b border-dashed border-black pb-2 text-center">
+              <p className="text-sm font-bold uppercase">
+                {sucursal?.nombre ?? "VOXLY RESTAURANTE"}
+              </p>
+              <p className="mt-0.5 text-base font-extrabold">
+                TICKET PEDIDO #{printingOrder.numeroDiario}
+              </p>
+              <p className="text-[11px]">
+                {new Date(printingOrder.createdAt).toLocaleString("es-PY")} •{" "}
+                {printingOrder.tipoEntrega}
+              </p>
+            </div>
+
+            <div className="my-2 space-y-0.5 border-b border-dashed border-black pb-2">
+              <p>
+                Cliente: {printingOrder.cliente?.nombre ?? "Mostrador"}{" "}
+                {printingOrder.cliente?.telefono
+                  ? `· ${printingOrder.cliente.telefono}`
+                  : ""}
+              </p>
+              {printingOrder.rucFactura && (
+                <p>
+                  RUC: {printingOrder.rucFactura}{" "}
+                  {printingOrder.razonSocial
+                    ? `· ${printingOrder.razonSocial}`
+                    : ""}
+                </p>
+              )}
+              {printingOrder.direccionEntrega && (
+                <p>Entrega: {printingOrder.direccionEntrega}</p>
+              )}
+            </div>
+
+            <div className="my-2 space-y-1.5 border-b border-dashed border-black pb-2">
+              {printingOrder.items.map((it) => (
+                <div key={it.id}>
+                  <div className="flex justify-between font-bold">
+                    <span>
+                      {it.cantidad}x {it.nombreSnapshot}
+                    </span>
+                    <span>{formatGuaranies(it.subtotal)}</span>
+                  </div>
+                  {it.modificadores.map((m, i) => (
+                    <p key={i} className="pl-3 text-[10px]">
+                      + {m.nombre}
+                      {m.precioExtra > 0
+                        ? ` · ${formatGuaranies(m.precioExtra)}`
+                        : ""}
+                    </p>
+                  ))}
+                  {it.notasItem && (
+                    <p className="pl-3 text-[10px]">Nota: {it.notasItem}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <div className="space-y-1 text-right font-bold">
+              <p>Subtotal: {formatGuaranies(printingOrder.subtotal)}</p>
+              {printingOrder.costoDelivery > 0 && (
+                <p>
+                  Delivery: {formatGuaranies(printingOrder.costoDelivery)}
+                </p>
+              )}
+              <p className="text-sm font-extrabold">
+                TOTAL: {formatGuaranies(printingOrder.total)}
+              </p>
+              <p>Pago: {printingOrder.metodoPago}</p>
+            </div>
+          </section>
+        </>
       )}
 
       {/* Modal de Cancelación con Motivo Obligatorio */}

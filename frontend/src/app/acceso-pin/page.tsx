@@ -410,8 +410,9 @@ function AccesoPinContent() {
           </div>
 
           <p className="mt-5 text-center text-[11px] text-slate-400">
-            Demo Seed: Local <code>CABRERA-01</code> • PIN Caja{" "}
-            <code>1234</code> • PIN Cocina <code>5678</code>
+            Demo: Local <code>CABRERA-01</code> • Juan Vera Caja{" "}
+            <code>2468</code> • María López Cocina <code>1357</code> • General{" "}
+            <code>1234</code> / <code>5678</code>
           </p>
         </section>
       </main>

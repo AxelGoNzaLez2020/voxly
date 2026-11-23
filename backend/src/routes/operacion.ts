@@ -17,7 +17,10 @@ import {
   getCachedBranchMenu,
   invalidateAndRebuildBranchMenuCache
 } from "../lib/menu-cache.js";
-import { hashOperationalPin } from "../lib/pin-crypto.js";
+import {
+  hashOperationalPin,
+  verifyOperationalPin
+} from "../lib/pin-crypto.js";
 import { getPrismaClient } from "../lib/prisma.js";
 import {
   emitBranchRealtimeEvent,
@@ -1069,7 +1072,7 @@ export async function registerOperacionRoutes(
         return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
       }
 
-      const [sucursal, allBranches, zonas] = await Promise.all([
+      const [sucursal, allBranches, zonas, empleadosPin] = await Promise.all([
         prisma.sucursal.findUnique({
           where: { id: resolved.sucursalId },
           include: { organizacion: true }
@@ -1084,6 +1087,13 @@ export async function registerOperacionRoutes(
             sucursal_id: resolved.sucursalId
           },
           orderBy: { costo_envio: "asc" }
+        }),
+        prisma.empleadoPin.findMany({
+          where: {
+            organizacion_id: resolved.organizacionId,
+            sucursal_id: resolved.sucursalId
+          },
+          orderBy: [{ activo: "desc" }, { createdAt: "desc" }]
         })
       ]);
 
@@ -1119,6 +1129,15 @@ export async function registerOperacionRoutes(
           minutosLimiteCancelacion: sucursal.minutos_limite_cancelacion,
           hasPinCaja: Boolean(sucursal.pin_caja_hash),
           hasPinCocina: Boolean(sucursal.pin_cocina_hash),
+          empleadosPin: empleadosPin.map((emp) => ({
+            id: emp.id,
+            nombre: emp.nombre,
+            cargo: emp.cargo,
+            puesto: emp.puesto,
+            activo: emp.activo,
+            ultimoAccesoAt: emp.ultimo_acceso_at?.toISOString() ?? null,
+            createdAt: emp.createdAt.toISOString()
+          })),
           zonasDelivery: zonas.map((z) => ({
             id: z.id,
             nombre: z.nombre_zona,
@@ -1241,6 +1260,231 @@ export async function registerOperacionRoutes(
     "/operacion/configuracion/generar-pin",
     { preHandler: [requireTenantMember] },
     generatePinHandler
+  );
+
+  // ==========================================================================
+  // 3.B GESTIÓN DE PIN INDIVIDUAL POR EMPLEADO (ALTA, BAJA INSTANTÁNEA Y ROTACIÓN)
+  // ==========================================================================
+  app.post(
+    "/operacion/configuracion/empleados-pin",
+    { preHandler: [requireTenantMember] },
+    async (request, reply) => {
+      const session = request.authSession;
+      const body = z
+        .object({
+          sucursal_id: z.string().uuid(),
+          nombre: z.string().min(2).max(120),
+          cargo: z.string().max(80).nullable().optional(),
+          puesto: z.enum(["CAJA", "COCINA", "AMBOS"]).default("CAJA"),
+          pin: z
+            .string()
+            .regex(/^\d{4}$/, "El PIN debe tener exactamente 4 dígitos")
+            .optional()
+        })
+        .safeParse(request.body);
+
+      if (!session || !body.success) {
+        return reply.code(400).send({
+          status: "error",
+          code: "INVALID_EMPLOYEE_PIN",
+          message:
+            body.error?.issues[0]?.message ?? "Datos del empleado inválidos."
+        });
+      }
+
+      const d = body.data;
+      const resolved = await resolveAuthorizedSucursal(session, d.sucursal_id);
+      if (!resolved) {
+        return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+      }
+
+      const existingEmployees = await prisma.empleadoPin.findMany({
+        where: {
+          organizacion_id: resolved.organizacionId,
+          sucursal_id: resolved.sucursalId
+        }
+      });
+
+      let plainPin = d.pin ?? String(crypto.randomInt(1000, 10000));
+      if (!d.pin) {
+        for (let attempt = 0; attempt < 20; attempt++) {
+          const candidate = String(crypto.randomInt(1000, 10000));
+          const collision = existingEmployees.some((emp) =>
+            verifyOperationalPin(candidate, emp.pin_hash)
+          );
+          if (!collision) {
+            plainPin = candidate;
+            break;
+          }
+        }
+      } else {
+        const collision = existingEmployees.some((emp) =>
+          verifyOperationalPin(plainPin, emp.pin_hash)
+        );
+        if (collision) {
+          return reply.code(409).send({
+            status: "error",
+            code: "PIN_ALREADY_IN_USE",
+            message:
+              "Ese PIN de 4 dígitos ya está asignado a otro empleado de esta sucursal. Elige uno distinto."
+          });
+        }
+      }
+
+      const hashed = hashOperationalPin(plainPin);
+      const sucursal = await prisma.sucursal.findUnique({
+        where: { id: resolved.sucursalId },
+        select: { codigo_acceso: true }
+      });
+
+      const created = await prisma.empleadoPin.create({
+        data: {
+          organizacion_id: resolved.organizacionId,
+          sucursal_id: resolved.sucursalId,
+          nombre: d.nombre.trim(),
+          cargo: d.cargo?.trim() || null,
+          puesto: d.puesto,
+          pin_hash: hashed,
+          activo: true
+        }
+      });
+
+      return reply.code(201).send({
+        status: "ok",
+        empleado: {
+          id: created.id,
+          nombre: created.nombre,
+          cargo: created.cargo,
+          puesto: created.puesto,
+          activo: created.activo
+        },
+        pinPlainOneTime: plainPin,
+        codigoAcceso: sucursal?.codigo_acceso ?? "LOCAL-01"
+      });
+    }
+  );
+
+  // Dar de Baja (Inutilizar PIN por despido o salida) o Reactivar Empleado
+  app.patch(
+    "/operacion/configuracion/empleados-pin/:empleadoId/estado",
+    { preHandler: [requireTenantMember] },
+    async (request, reply) => {
+      const session = request.authSession;
+      const { empleadoId } = request.params as { empleadoId: string };
+      const body = z
+        .object({ activo: z.boolean() })
+        .safeParse(request.body);
+
+      if (!session || !body.success) {
+        return reply.code(400).send({ status: "error", code: "INVALID_BODY" });
+      }
+
+      const emp = await prisma.empleadoPin.findUnique({
+        where: { id: empleadoId }
+      });
+      if (!emp) {
+        return reply.code(404).send({ status: "error", code: "NOT_FOUND" });
+      }
+
+      const resolved = await resolveAuthorizedSucursal(
+        session,
+        emp.sucursal_id
+      );
+      if (!resolved) {
+        return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+      }
+
+      const updated = await prisma.empleadoPin.update({
+        where: { id: emp.id },
+        data: { activo: body.data.activo }
+      });
+
+      return reply.send({
+        status: "ok",
+        empleado: {
+          id: updated.id,
+          nombre: updated.nombre,
+          activo: updated.activo
+        }
+      });
+    }
+  );
+
+  // Regenerar PIN de 4 dígitos para un Empleado existente
+  app.post(
+    "/operacion/configuracion/empleados-pin/:empleadoId/regenerar-pin",
+    { preHandler: [requireTenantMember] },
+    async (request, reply) => {
+      const session = request.authSession;
+      const { empleadoId } = request.params as { empleadoId: string };
+      if (!session) return;
+
+      const emp = await prisma.empleadoPin.findUnique({
+        where: { id: empleadoId },
+        include: {
+          sucursal: { select: { codigo_acceso: true } }
+        }
+      });
+      if (!emp) {
+        return reply.code(404).send({ status: "error", code: "NOT_FOUND" });
+      }
+
+      const resolved = await resolveAuthorizedSucursal(
+        session,
+        emp.sucursal_id
+      );
+      if (!resolved) {
+        return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+      }
+
+      const plainPin = String(crypto.randomInt(1000, 10000));
+      const hashed = hashOperationalPin(plainPin);
+
+      await prisma.empleadoPin.update({
+        where: { id: emp.id },
+        data: {
+          pin_hash: hashed,
+          activo: true
+        }
+      });
+
+      return reply.send({
+        status: "ok",
+        empleadoNombre: emp.nombre,
+        puesto: emp.puesto,
+        pinPlainOneTime: plainPin,
+        codigoAcceso: emp.sucursal.codigo_acceso ?? "LOCAL-01"
+      });
+    }
+  );
+
+  // Eliminar Empleado con PIN
+  app.delete(
+    "/operacion/configuracion/empleados-pin/:empleadoId",
+    { preHandler: [requireTenantMember] },
+    async (request, reply) => {
+      const session = request.authSession;
+      const { empleadoId } = request.params as { empleadoId: string };
+      if (!session) return;
+
+      const emp = await prisma.empleadoPin.findUnique({
+        where: { id: empleadoId }
+      });
+      if (!emp) {
+        return reply.code(404).send({ status: "error", code: "NOT_FOUND" });
+      }
+
+      const resolved = await resolveAuthorizedSucursal(
+        session,
+        emp.sucursal_id
+      );
+      if (!resolved) {
+        return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+      }
+
+      await prisma.empleadoPin.delete({ where: { id: emp.id } });
+      return reply.send({ status: "ok" });
+    }
   );
 
   // Crear Zona de Delivery

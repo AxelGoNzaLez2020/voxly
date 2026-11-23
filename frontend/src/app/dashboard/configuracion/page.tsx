@@ -3,6 +3,7 @@
 import React, { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { formatGuaranies } from "@voxly/logica";
+import { GuaraniesAmountInput } from "../../../components/GuaraniesAmountInput";
 import { TenantNavSidebar } from "../../../components/TenantNavSidebar";
 import { API_BASE_URL } from "../../../lib/session";
 
@@ -11,6 +12,16 @@ interface ZonaDeliveryDto {
   readonly nombre: string;
   readonly tarifaGs: number;
   readonly activa: boolean;
+}
+
+interface EmpleadoPinDto {
+  readonly id: string;
+  readonly nombre: string;
+  readonly cargo: string | null;
+  readonly puesto: "CAJA" | "COCINA" | "AMBOS";
+  readonly activo: boolean;
+  readonly ultimoAccesoAt: string | null;
+  readonly createdAt: string;
 }
 
 interface ConfiguracionSucursalData {
@@ -25,6 +36,7 @@ interface ConfiguracionSucursalData {
   readonly minutosLimiteCancelacion: number;
   readonly hasPinCaja: boolean;
   readonly hasPinCocina: boolean;
+  readonly empleadosPin: readonly EmpleadoPinDto[];
   readonly zonasDelivery: readonly ZonaDeliveryDto[];
 }
 
@@ -70,6 +82,25 @@ function CopyLinkSvgIcon() {
   );
 }
 
+function UserBadgeSvgIcon() {
+  return (
+    <svg
+      className="h-4 w-4 text-[#007BFF]"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+      <circle cx="8.5" cy="7" r="4" />
+      <polyline points="17 11 19 13 23 9" />
+    </svg>
+  );
+}
+
 function ConfiguracionContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -89,11 +120,19 @@ function ConfiguracionContent() {
   const [minutosLimite, setMinutosLimite] = useState(5);
   const [telefonoEmergencia, setTelefonoEmergencia] = useState("");
 
-  // Generación / Cambio de PIN (Mostrado una sola vez en texto plano)
+  // Formulario de Nuevo Empleado con PIN Individual
+  const [empNombre, setEmpNombre] = useState("");
+  const [empCargo, setEmpCargo] = useState("");
+  const [empPuesto, setEmpPuesto] = useState<"CAJA" | "COCINA" | "AMBOS">(
+    "CAJA"
+  );
+  const [empCustomPin, setEmpCustomPin] = useState("");
+
+  // Generación / Cambio de PIN General de Puesto
   const [customPinCaja, setCustomPinCaja] = useState("");
   const [customPinCocina, setCustomPinCocina] = useState("");
   const [oneTimePinReveal, setOneTimePinReveal] = useState<{
-    rolOperativo: "CAJA" | "COCINA";
+    titulo: string;
     pinPlain: string;
     codigoAcceso: string;
   } | null>(null);
@@ -154,6 +193,144 @@ function ConfiguracionContent() {
     void loadConfig(selectedSucursalId || sucursalIdQuery || undefined);
   }, [loadConfig, selectedSucursalId, sucursalIdQuery]);
 
+  async function handleCreateEmpleadoPin(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedSucursalId || !empNombre.trim()) return;
+    setErrorMessage(null);
+    setStatusMessage(null);
+
+    if (empCustomPin.trim() && !/^\d{4}$/.test(empCustomPin.trim())) {
+      setErrorMessage("El PIN del empleado debe tener exactamente 4 dígitos.");
+      return;
+    }
+
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/operacion/configuracion/empleados-pin`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            sucursal_id: selectedSucursalId,
+            nombre: empNombre.trim(),
+            cargo: empCargo.trim() || null,
+            puesto: empPuesto,
+            pin: empCustomPin.trim() || undefined
+          })
+        }
+      );
+
+      const payload = (await res.json()) as {
+        status?: string;
+        message?: string;
+        empleado?: { nombre: string; puesto: string };
+        pinPlainOneTime?: string;
+        codigoAcceso?: string;
+      };
+
+      if (!res.ok) {
+        setErrorMessage(
+          payload.message ?? "No se pudo registrar el PIN del empleado."
+        );
+        return;
+      }
+
+      setOneTimePinReveal({
+        titulo: `PIN Individual asignado a ${
+          payload.empleado?.nombre ?? empNombre
+        } • ${payload.empleado?.puesto ?? empPuesto}`,
+        pinPlain: payload.pinPlainOneTime ?? "----",
+        codigoAcceso: payload.codigoAcceso ?? config?.codigoAcceso ?? "LOCAL-01"
+      });
+      setEmpNombre("");
+      setEmpCargo("");
+      setEmpCustomPin("");
+      await loadConfig(selectedSucursalId);
+    } catch {
+      setErrorMessage("Error de red al registrar el empleado.");
+    }
+  }
+
+  async function handleToggleEmpleadoActivo(emp: EmpleadoPinDto) {
+    setErrorMessage(null);
+    try {
+      const nextActivo = !emp.activo;
+      const res = await fetch(
+        `${API_BASE_URL}/operacion/configuracion/empleados-pin/${encodeURIComponent(
+          emp.id
+        )}/estado`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ activo: nextActivo })
+        }
+      );
+      if (res.ok) {
+        setStatusMessage(
+          nextActivo
+            ? `PIN de ${emp.nombre} reactivado para operar.`
+            : `Baja aplicada: el PIN individual de ${emp.nombre} quedó 100% inutilizado de inmediato.`
+        );
+        await loadConfig(selectedSucursalId);
+      }
+    } catch {
+      setErrorMessage("No se pudo cambiar el estado del empleado.");
+    }
+  }
+
+  async function handleRegenerarEmpleadoPin(emp: EmpleadoPinDto) {
+    setErrorMessage(null);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/operacion/configuracion/empleados-pin/${encodeURIComponent(
+          emp.id
+        )}/regenerar-pin`,
+        {
+          method: "POST",
+          credentials: "include"
+        }
+      );
+      if (res.ok) {
+        const data = (await res.json()) as {
+          empleadoNombre: string;
+          puesto: string;
+          pinPlainOneTime: string;
+          codigoAcceso: string;
+        };
+        setOneTimePinReveal({
+          titulo: `Nuevo PIN Individual para ${data.empleadoNombre} • ${data.puesto}`,
+          pinPlain: data.pinPlainOneTime,
+          codigoAcceso: data.codigoAcceso
+        });
+        await loadConfig(selectedSucursalId);
+      }
+    } catch {
+      setErrorMessage("No se pudo regenerar el PIN del empleado.");
+    }
+  }
+
+  async function handleDeleteEmpleadoPin(emp: EmpleadoPinDto) {
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/operacion/configuracion/empleados-pin/${encodeURIComponent(
+          emp.id
+        )}`,
+        {
+          method: "DELETE",
+          credentials: "include"
+        }
+      );
+      if (res.ok) {
+        setStatusMessage(`Registro de ${emp.nombre} eliminado.`);
+        await loadConfig(selectedSucursalId);
+      }
+    } catch {
+      setErrorMessage("No se pudo eliminar el registro del empleado.");
+    }
+  }
+
   async function handleSaveRules(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedSucursalId) return;
@@ -203,7 +380,9 @@ function ConfiguracionContent() {
     try {
       const cleanCustom = customPinValue?.trim();
       if (cleanCustom && !/^\d{4}$/.test(cleanCustom)) {
-        setErrorMessage("El PIN personalizado debe tener exactamente 4 dígitos.");
+        setErrorMessage(
+          "El PIN personalizado debe tener exactamente 4 dígitos."
+        );
         return;
       }
 
@@ -233,7 +412,7 @@ function ConfiguracionContent() {
       };
 
       setOneTimePinReveal({
-        rolOperativo: data.rolOperativo,
+        titulo: `PIN General de ${data.rolOperativo}`,
         pinPlain: data.pinPlainOneTime,
         codigoAcceso: data.codigoAcceso
       });
@@ -320,14 +499,15 @@ function ConfiguracionContent() {
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#007BFF]/15 px-3 py-1 text-xs font-bold text-[#007BFF]">
-              Seguridad de Planta • Hasheo Criptográfico
+              Seguridad de Planta • PIN Individual por Empleado
             </span>
             <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
               Configuración Operativa y PINs
             </h1>
             <p className="mt-1 text-xs text-voxly-muted">
-              Administra los PINs de 4 dígitos para tablets de Caja y Cocina,
-              políticas de cancelación IA y tarifas de delivery.
+              Asigna un PIN único a cada empleado de Caja o Cocina, revoca su
+              acceso en 1 clic si sale del restaurante y gestiona zonas de
+              delivery.
             </p>
           </div>
 
@@ -339,7 +519,8 @@ function ConfiguracionContent() {
             >
               <CopyLinkSvgIcon />
               <span>
-                Copiar enlace directo (/acceso-pin?local={config.codigoAcceso})
+                Copiar enlace de terminal /acceso-pin?local=
+                {config.codigoAcceso}
               </span>
             </button>
           )}
@@ -372,13 +553,13 @@ function ConfiguracionContent() {
                   Visualización Única de Seguridad
                 </span>
                 <h2 className="mt-2 text-lg font-bold text-voxly-text">
-                  Nuevo PIN de {oneTimePinReveal.rolOperativo} generado para{" "}
+                  {oneTimePinReveal.titulo} • Local{" "}
                   <code>{oneTimePinReveal.codigoAcceso}</code>
                 </h2>
                 <p className="mt-1 text-xs text-voxly-muted">
-                  Anótalo ahora. Por seguridad, en PostgreSQL solo se guarda el
-                  hash criptográfico irreversible y no volverá a mostrarse en
-                  texto plano.
+                  Entrégaselo al empleado ahora. En PostgreSQL solo se almacena
+                  el hash criptográfico irreversible y puedes darle de baja en
+                  cualquier momento.
                 </p>
               </div>
 
@@ -404,20 +585,212 @@ function ConfiguracionContent() {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            {/* 1. Tarjeta de PINs Operativos Caja y Cocina */}
+            {/* ================================================================
+                1. PERSONAL OPERATIVO CON PIN INDIVIDUAL (ALTA Y BAJA INSTANTÁNEA)
+                ================================================================ */}
+            <section className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-6 shadow-sm lg:col-span-2">
+              <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#007BFF]/15">
+                    <UserBadgeSvgIcon />
+                  </span>
+                  <div>
+                    <h2 className="text-base font-bold text-voxly-text">
+                      Personal Operativo con PIN Individual •{" "}
+                      {config.empleadosPin?.length ?? 0} registrados
+                    </h2>
+                    <p className="text-xs text-voxly-muted">
+                      Cada empleado ingresa con su propio PIN de 4 dígitos. Si
+                      sale o es despedido, dale de baja en 1 clic para
+                      inutilizar su PIN al instante.
+                    </p>
+                  </div>
+                </div>
+                <span className="self-start rounded-xl bg-[#007BFF]/15 px-3 py-1.5 font-mono text-xs font-bold text-[#007BFF] sm:self-center">
+                  Código Local: {config.codigoAcceso}
+                </span>
+              </div>
+
+              {/* Formulario de Alta de Empleado con PIN Propio */}
+              <form
+                onSubmit={(e) => void handleCreateEmpleadoPin(e)}
+                className="mt-5 grid grid-cols-1 gap-3 rounded-2xl border border-voxly-border bg-voxly-elevated p-4 sm:grid-cols-2 lg:grid-cols-5"
+              >
+                <div>
+                  <label className="block text-[11px] font-semibold text-voxly-text">
+                    Nombre y Apellido
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={empNombre}
+                    onChange={(e) => setEmpNombre(e.target.value)}
+                    placeholder="Ej. Lucas Benítez"
+                    className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-surface px-3 py-2 text-xs text-voxly-text"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-voxly-text">
+                    Cargo / Turno
+                  </label>
+                  <input
+                    type="text"
+                    value={empCargo}
+                    onChange={(e) => setEmpCargo(e.target.value)}
+                    placeholder="Ej. Cajero Turno Noche"
+                    className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-surface px-3 py-2 text-xs text-voxly-text"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-voxly-text">
+                    Terminal Autorizada
+                  </label>
+                  <select
+                    value={empPuesto}
+                    onChange={(e) =>
+                      setEmpPuesto(
+                        e.target.value as "CAJA" | "COCINA" | "AMBOS"
+                      )
+                    }
+                    className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-surface px-3 py-2 text-xs font-semibold text-voxly-text"
+                  >
+                    <option value="CAJA">Solo Terminal Caja</option>
+                    <option value="COCINA">Solo Monitor Cocina KDS</option>
+                    <option value="AMBOS">Caja y Cocina KDS</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-voxly-text">
+                    PIN 4 dígitos o Automático
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={4}
+                    value={empCustomPin}
+                    onChange={(e) =>
+                      setEmpCustomPin(e.target.value.replace(/\D/g, ""))
+                    }
+                    placeholder="Vacío = Aleatorio"
+                    className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-surface px-3 py-2 font-mono text-xs font-bold text-voxly-text"
+                  />
+                </div>
+
+                <div className="flex items-end">
+                  <button
+                    type="submit"
+                    className="min-h-[38px] w-full rounded-xl bg-[#007BFF] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#0069D9]"
+                  >
+                    + Registrar Empleado
+                  </button>
+                </div>
+              </form>
+
+              {/* Lista de Empleados y Control de Baja Instantánea */}
+              <div className="mt-4 space-y-2.5">
+                {!config.empleadosPin || config.empleadosPin.length === 0 ? (
+                  <p className="py-4 text-center text-xs text-voxly-muted">
+                    Aún no hay empleados registrados con PIN individual en esta
+                    sucursal.
+                  </p>
+                ) : (
+                  config.empleadosPin.map((emp) => (
+                    <div
+                      key={emp.id}
+                      className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 transition sm:flex-row sm:items-center ${
+                        emp.activo
+                          ? "border-voxly-border bg-voxly-elevated"
+                          : "border-rose-500/30 bg-rose-500/5 opacity-80"
+                      }`}
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-bold text-voxly-text">
+                            {emp.nombre}
+                          </span>
+                          {emp.cargo && (
+                            <span className="text-xs text-voxly-muted">
+                              • {emp.cargo}
+                            </span>
+                          )}
+                          <span className="rounded-md bg-[#007BFF]/15 px-2 py-0.5 text-[10px] font-bold text-[#007BFF]">
+                            Puesto: {emp.puesto}
+                          </span>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                              emp.activo
+                                ? "bg-emerald-500/15 text-emerald-400"
+                                : "bg-rose-500/20 text-rose-400"
+                            }`}
+                          >
+                            {emp.activo
+                              ? "ACTIVO"
+                              : "DADO DE BAJA • PIN INUTILIZADO"}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[11px] text-voxly-muted">
+                          {emp.ultimoAccesoAt
+                            ? `Último ingreso en terminal: ${new Date(
+                                emp.ultimoAccesoAt
+                              ).toLocaleString("es-PY")}`
+                            : "Sin ingresos registrados aún"}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {emp.activo && (
+                          <button
+                            type="button"
+                            onClick={() => void handleRegenerarEmpleadoPin(emp)}
+                            className="min-h-[36px] rounded-xl border border-voxly-border bg-voxly-surface px-3 py-1.5 text-xs font-semibold text-voxly-text hover:border-[#007BFF]"
+                          >
+                            Nuevo PIN
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleEmpleadoActivo(emp)}
+                          className={`min-h-[36px] rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
+                            emp.activo
+                              ? "border border-rose-500/40 bg-rose-500/10 text-rose-400 hover:bg-rose-500 hover:text-white"
+                              : "bg-[#007BFF] text-white hover:bg-[#0069D9]"
+                          }`}
+                        >
+                          {emp.activo
+                            ? "Dar de Baja / Inutilizar PIN"
+                            : "Reactivar Empleado"}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteEmpleadoPin(emp)}
+                          className="min-h-[36px] rounded-xl px-2.5 py-1.5 text-xs font-semibold text-voxly-muted hover:text-rose-400"
+                        >
+                          Eliminar
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </section>
+
+            {/* 2. Tarjeta de PINs Generales de Respaldo Caja y Cocina */}
             <section className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-6 shadow-sm">
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-bold text-voxly-text">
-                  PINs Operativos de 4 Dígitos
+                  PIN General de Puesto • Respaldo
                 </h2>
                 <span className="rounded-md bg-[#007BFF]/15 px-2.5 py-1 font-mono text-xs font-bold text-[#007BFF]">
                   Local: {config.codigoAcceso}
                 </span>
               </div>
               <p className="mt-1 text-xs text-voxly-muted">
-                Los operadores que ingresan con PIN solo pueden ver la pantalla
-                de Caja o Cocina de esta sucursal. Tienen bloqueado el acceso a
-                reportes, costos y otras sucursales.
+                PIN general opcional para la tablet fija de Caja o Cocina además
+                de los PINs individuales por empleado.
               </p>
 
               <div className="mt-5 space-y-4">
@@ -426,13 +799,13 @@ function ConfiguracionContent() {
                   <div className="flex items-center justify-between">
                     <div>
                       <h3 className="text-sm font-bold text-voxly-text">
-                        Terminal de Caja (/caja)
+                        Terminal de Caja
                       </h3>
                       <p className="text-xs text-voxly-muted">
                         Estado:{" "}
                         <strong className="text-[#007BFF]">
                           {config.hasPinCaja
-                            ? "PIN Configurado (Hasheado)"
+                            ? "PIN Configurado"
                             : "Sin configurar"}
                         </strong>
                       </p>
@@ -455,7 +828,7 @@ function ConfiguracionContent() {
                       onChange={(e) =>
                         setCustomPinCaja(e.target.value.replace(/\D/g, ""))
                       }
-                      placeholder="O define 4 dígitos (ej. 1234)"
+                      placeholder="O define 4 dígitos"
                       className="flex-1 rounded-xl border border-voxly-border bg-voxly-surface px-3 py-2 font-mono text-xs text-voxly-text"
                     />
                     <button
@@ -476,13 +849,13 @@ function ConfiguracionContent() {
                   <div className="flex items-center justify-between">
                     <div>
                       <h3 className="text-sm font-bold text-voxly-text">
-                        Monitor de Cocina KDS (/cocina)
+                        Monitor de Cocina KDS
                       </h3>
                       <p className="text-xs text-voxly-muted">
                         Estado:{" "}
                         <strong className="text-[#007BFF]">
                           {config.hasPinCocina
-                            ? "PIN Configurado (Hasheado)"
+                            ? "PIN Configurado"
                             : "Sin configurar"}
                         </strong>
                       </p>
@@ -505,7 +878,7 @@ function ConfiguracionContent() {
                       onChange={(e) =>
                         setCustomPinCocina(e.target.value.replace(/\D/g, ""))
                       }
-                      placeholder="O define 4 dígitos (ej. 5678)"
+                      placeholder="O define 4 dígitos"
                       className="flex-1 rounded-xl border border-voxly-border bg-voxly-surface px-3 py-2 font-mono text-xs text-voxly-text"
                     />
                     <button
@@ -523,7 +896,7 @@ function ConfiguracionContent() {
               </div>
             </section>
 
-            {/* 2. Reglas de Cancelación IA y Código de Sucursal */}
+            {/* 3. Reglas de Cancelación IA y Código de Sucursal */}
             <section className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-6 shadow-sm">
               <h2 className="text-base font-bold text-voxly-text">
                 Política de Cancelación y Código de Local
@@ -539,7 +912,7 @@ function ConfiguracionContent() {
               >
                 <div>
                   <label className="block text-xs font-semibold text-voxly-text">
-                    Código Corto de Sucursal (para /acceso-pin)
+                    Código Corto de Sucursal para /acceso-pin
                   </label>
                   <input
                     type="text"
@@ -554,7 +927,7 @@ function ConfiguracionContent() {
 
                 <div>
                   <label className="block text-xs font-semibold text-voxly-text">
-                    Teléfono de Emergencia / Desvío Humano
+                    Teléfono de Emergencia y Desvío Humano
                   </label>
                   <input
                     type="text"
@@ -586,8 +959,7 @@ function ConfiguracionContent() {
 
                   <div className="mt-3">
                     <label className="block text-xs font-semibold text-voxly-text">
-                      Minutos límite para cancelar una vez en cocina (0 a 120
-                      min)
+                      Minutos límite para cancelar una vez en cocina
                     </label>
                     <input
                       type="number"
@@ -613,10 +985,10 @@ function ConfiguracionContent() {
               </form>
             </section>
 
-            {/* 3. Zonas y Tarifas de Delivery por Sucursal */}
+            {/* 4. Zonas y Tarifas de Delivery por Sucursal (con input formateado en Gs. con puntos) */}
             <section className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-6 shadow-sm lg:col-span-2">
               <h2 className="text-base font-bold text-voxly-text">
-                Zonas y Tarifas de Delivery ({config.zonasDelivery.length})
+                Zonas y Tarifas de Delivery • {config.zonasDelivery.length}
               </h2>
               <p className="mt-1 text-xs text-voxly-muted">
                 Estas tarifas alimentan el motor determinista{" "}
@@ -633,22 +1005,14 @@ function ConfiguracionContent() {
                   required
                   value={nuevaZonaNombre}
                   onChange={(e) => setNuevaZonaNombre(e.target.value)}
-                  placeholder="Nombre de zona (ej. Villa Morra / Carmelitas / Hasta 5 km)"
+                  placeholder="Nombre de zona: Villa Morra, Carmelitas, Hasta 5 km..."
                   className="flex-1 rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2.5 text-xs text-voxly-text"
                 />
-                <input
-                  type="number"
+                <GuaraniesAmountInput
                   required
-                  min={0}
-                  step={1000}
                   value={nuevaZonaTarifa}
-                  onChange={(e) =>
-                    setNuevaZonaTarifa(
-                      Math.max(0, Math.trunc(Number(e.target.value) || 0))
-                    )
-                  }
-                  placeholder="Tarifa en Gs."
-                  className="w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2.5 font-mono text-xs font-bold text-voxly-text sm:w-44"
+                  onChange={(val) => setNuevaZonaTarifa(val)}
+                  className="w-full sm:w-52"
                 />
                 <button
                   type="submit"
@@ -684,7 +1048,7 @@ function ConfiguracionContent() {
               </div>
             </section>
 
-            {/* 4. Acceso Directo a Configuración de Reservas y Google Calendar */}
+            {/* 5. Acceso Directo a Configuración de Reservas y Google Calendar */}
             <section className="voxly-widget flex flex-col justify-between gap-4 rounded-2xl border border-[#007BFF]/40 bg-voxly-surface p-6 shadow-sm sm:flex-row sm:items-center lg:col-span-2">
               <div>
                 <h2 className="text-base font-bold text-voxly-text">

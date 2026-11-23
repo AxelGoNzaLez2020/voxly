@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatGuaranies } from "@voxly/logica";
+import { GuaraniesAmountInput } from "./GuaraniesAmountInput";
 import { VoxlyLogo } from "./VoxlyLogo";
 import { API_BASE_URL } from "../lib/session";
 
@@ -2036,17 +2037,16 @@ export function DeveloperHqApp({
                   <label className="font-medium text-voxly-muted">
                     Precio Mensual en Gs.
                   </label>
-                  <input
-                    type="number"
+                  <GuaraniesAmountInput
                     required
                     value={orgForm.precio_mensual}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       setOrgForm({
                         ...orgForm,
-                        precio_mensual: Number(e.target.value)
+                        precio_mensual: val
                       })
                     }
-                    className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                    className="mt-1"
                   />
                 </div>
                 <div>
@@ -2413,17 +2413,16 @@ export function DeveloperHqApp({
                 </div>
                 <div>
                   <label className="text-voxly-muted">Monto en Gs.</label>
-                  <input
-                    type="number"
+                  <GuaraniesAmountInput
                     required
                     value={newPagoForm.monto}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       setNewPagoForm({
                         ...newPagoForm,
-                        monto: Number(e.target.value)
+                        monto: val
                       })
                     }
-                    className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                    className="mt-1"
                   />
                 </div>
               </div>

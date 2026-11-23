@@ -333,6 +333,10 @@ export async function registerAuthRoutes(
             nombre: true,
             activo: true
           }
+        },
+        empleados_pin: {
+          where: { activo: true },
+          select: { id: true }
         }
       }
     });
@@ -348,16 +352,23 @@ export async function registerAuthRoutes(
     return reply.send({
       status: "ok",
       branch: {
+        id: sucursal.id,
         codigoAcceso: sucursal.codigo_acceso,
         sucursalNombre: sucursal.nombre,
+        ciudad: sucursal.ciudad,
+        organizacionNombre: sucursal.organizacion.nombre,
         restauranteNombre: sucursal.organizacion.nombre,
-        hasPinCaja: Boolean(sucursal.pin_caja_hash),
-        hasPinCocina: Boolean(sucursal.pin_cocina_hash)
+        hasPinCaja:
+          Boolean(sucursal.pin_caja_hash) || sucursal.empleados_pin.length > 0,
+        hasPinCocina:
+          Boolean(sucursal.pin_cocina_hash) ||
+          sucursal.empleados_pin.length > 0,
+        empleadosActivosCount: sucursal.empleados_pin.length
       }
     });
   });
 
-  // 5. POST /auth/pin/login — Autenticación Operativa por PIN con Rate Limiting (5 intentos / 15 min)
+  // 5. POST /auth/pin/login — Autenticación Operativa por PIN Individual de Empleado o PIN General de Puesto (Rate Limit 5 intentos / 15 min)
   app.post("/auth/pin/login", async (request, reply) => {
     const parsed = PinLoginSchema.safeParse(request.body);
     if (!parsed.success) {
@@ -392,7 +403,8 @@ export async function registerAuthRoutes(
         }
       },
       include: {
-        organizacion: true
+        organizacion: true,
+        empleados_pin: true
       }
     });
 
@@ -405,29 +417,69 @@ export async function registerAuthRoutes(
       });
     }
 
-    const targetHash =
-      rolOperativo === "CAJA"
-        ? sucursal.pin_caja_hash
-        : sucursal.pin_cocina_hash;
+    // 1. Verificar primero contra los PINs individuales registrados en EmpleadosOperativos (EmpleadoPin)
+    const matchedEmployee = sucursal.empleados_pin.find((emp) =>
+      verifyOperationalPin(pin, emp.pin_hash)
+    );
 
-    if (!targetHash) {
-      return reply.code(403).send({
-        status: "error",
-        code: "PIN_NOT_CONFIGURED",
-        message: `El PIN de ${rolOperativo} aún no fue generado en la configuración de esta sucursal.`
-      });
-    }
+    let operatorSub = `pin:${rolOperativo.toLowerCase()}:${sucursal.id}`;
+    let operatorName = `Terminal ${rolOperativo} • ${sucursal.nombre}`;
 
-    const isValid = verifyOperationalPin(pin, targetHash);
-    if (!isValid) {
-      recordPinFailedAttempt(clientIp, codigo);
-      const afterFail = checkPinRateLimit(clientIp, codigo);
-      return reply.code(401).send({
-        status: "error",
-        code: "INVALID_PIN",
-        remainingAttempts: afterFail.remainingAttempts,
-        message: `PIN incorrecto. Intentos restantes: ${afterFail.remainingAttempts}.`
+    if (matchedEmployee) {
+      // Si el empleado fue dado de baja / despedido (activo === false), su PIN queda 100% inutilizado de inmediato
+      if (!matchedEmployee.activo) {
+        recordPinFailedAttempt(clientIp, codigo);
+        return reply.code(403).send({
+          status: "error",
+          code: "EMPLOYEE_PIN_REVOKED",
+          message: `Acceso revocado: el PIN individual de ${matchedEmployee.nombre} fue dado de baja por administración.`
+        });
+      }
+
+      if (
+        matchedEmployee.puesto !== "AMBOS" &&
+        matchedEmployee.puesto !== rolOperativo
+      ) {
+        return reply.code(403).send({
+          status: "error",
+          code: "EMPLOYEE_ROLE_MISMATCH",
+          message: `El PIN individual de ${matchedEmployee.nombre} está autorizado únicamente para ${matchedEmployee.puesto}.`
+        });
+      }
+
+      await prisma.empleadoPin.update({
+        where: { id: matchedEmployee.id },
+        data: { ultimo_acceso_at: new Date() }
       });
+
+      operatorSub = `emp_pin:${matchedEmployee.id}`;
+      operatorName = `${matchedEmployee.nombre} • ${rolOperativo}`;
+    } else {
+      // 2. Fallback al PIN general del puesto de la sucursal
+      const targetHash =
+        rolOperativo === "CAJA"
+          ? sucursal.pin_caja_hash
+          : sucursal.pin_cocina_hash;
+
+      if (!targetHash) {
+        return reply.code(403).send({
+          status: "error",
+          code: "PIN_NOT_CONFIGURED",
+          message: `El PIN de ${rolOperativo} no está configurado en esta sucursal.`
+        });
+      }
+
+      const isValid = verifyOperationalPin(pin, targetHash);
+      if (!isValid) {
+        recordPinFailedAttempt(clientIp, codigo);
+        const afterFail = checkPinRateLimit(clientIp, codigo);
+        return reply.code(401).send({
+          status: "error",
+          code: "INVALID_PIN",
+          remainingAttempts: afterFail.remainingAttempts,
+          message: `PIN incorrecto. Intentos restantes: ${afterFail.remainingAttempts}.`
+        });
+      }
     }
 
     clearPinFailedAttempts(clientIp, codigo);
@@ -438,9 +490,9 @@ export async function registerAuthRoutes(
 
     const token = signSessionJwt(
       {
-        sub: `pin:${rolOperativo.toLowerCase()}:${sucursal.id}`,
+        sub: operatorSub,
         email: `${rolOperativo.toLowerCase()}@${sucursal.organizacion.slug}.local`,
-        nombre: `Terminal ${rolOperativo} • ${sucursal.nombre}`,
+        nombre: operatorName,
         rol: assignedRole,
         organizacionId: sucursal.organizacion_id,
         sucursalId: sucursal.id

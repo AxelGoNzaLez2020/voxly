@@ -98,6 +98,12 @@ enum EstadoReserva {
   NO_SHOW
 }
 
+enum PuestoEmpleadoPin {
+  CAJA
+  COCINA
+  AMBOS
+}
+
 /// 1. Organizacion (La Marca / Restaurante que paga la suscripción SaaS)
 model Organizacion {
   id                     String            @id @default(uuid()) @db.Uuid
@@ -134,6 +140,7 @@ model Organizacion {
   items_pedido   ItemPedido[]
   conversaciones Conversacion[]
   reservas       Reserva[]
+  empleados_pin  EmpleadoPin[]
 
   @@index([activo])
   @@index([plan, activo])
@@ -189,6 +196,7 @@ model Sucursal {
   items_pedido   ItemPedido[]
   conversaciones Conversacion[]
   reservas       Reserva[]
+  empleados_pin  EmpleadoPin[]
 
   @@index([organizacion_id])
   @@index([organizacion_id, activo])
@@ -486,4 +494,27 @@ model Reserva {
   @@index([organizacion_id, sucursal_id, fecha_hora_inicio])
   @@index([organizacion_id, sucursal_id, estado])
   @@map("reservas")
+}
+
+/// 13. EmpleadoPin (PIN individual por empleado operativo con baja/revocación instantánea por el Dueño)
+model EmpleadoPin {
+  id               String            @id @default(uuid()) @db.Uuid
+  organizacion_id  String            @db.Uuid
+  sucursal_id      String            @db.Uuid
+  nombre           String
+  cargo            String?
+  puesto           PuestoEmpleadoPin @default(CAJA)
+  pin_hash         String
+  activo           Boolean           @default(true)
+  ultimo_acceso_at DateTime?
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+
+  organizacion Organizacion @relation(fields: [organizacion_id], references: [id], onDelete: Restrict)
+  sucursal     Sucursal     @relation(fields: [sucursal_id], references: [id], onDelete: Restrict)
+
+  @@index([organizacion_id])
+  @@index([sucursal_id])
+  @@index([organizacion_id, sucursal_id, activo])
+  @@map("empleados_pin")
 }

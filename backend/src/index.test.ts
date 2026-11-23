@@ -538,6 +538,57 @@ describe("@voxly/backend — Seguridad JWT HttpOnly, Aislamiento Multi-Sucursal 
         );
         assert.equal(execDash.heatmapHorarios.celdas.length, 98);
 
+        // 8.7 PIN Individual por Empleado + Baja/Revocación Instantánea (inutiliza PIN al despedir o dar de baja)
+        const createEmpPinRes = await app.inject({
+          method: "POST",
+          url: "/operacion/configuracion/empleados-pin",
+          headers: { cookie: ownerCookie },
+          payload: {
+            sucursal_id: casaMatrizId,
+            nombre: "Lucas Cajero E2E",
+            cargo: "Cajero Turno Noche",
+            puesto: "CAJA",
+            pin: "2468"
+          }
+        });
+        assert.equal(createEmpPinRes.statusCode, 201);
+        const empId = (
+          JSON.parse(createEmpPinRes.body) as {
+            empleado: { id: string };
+          }
+        ).empleado.id;
+
+        const empLoginOk = await app.inject({
+          method: "POST",
+          url: "/auth/pin/login",
+          payload: {
+            codigo_acceso: testAccessCode,
+            rol_operativo: "CAJA",
+            pin: "2468"
+          }
+        });
+        assert.equal(empLoginOk.statusCode, 200);
+
+        // El dueño da de baja al empleado -> Su PIN 2468 queda inutilizado en el acto (403 EMPLOYEE_PIN_REVOKED)
+        const revokeEmpRes = await app.inject({
+          method: "PATCH",
+          url: `/operacion/configuracion/empleados-pin/${empId}/estado`,
+          headers: { cookie: ownerCookie },
+          payload: { activo: false }
+        });
+        assert.equal(revokeEmpRes.statusCode, 200);
+
+        const empLoginRevoked = await app.inject({
+          method: "POST",
+          url: "/auth/pin/login",
+          payload: {
+            codigo_acceso: testAccessCode,
+            rol_operativo: "CAJA",
+            pin: "2468"
+          }
+        });
+        assert.equal(empLoginRevoked.statusCode, 403);
+
         // 9. Kill Switch Global de Organización bloquea al DUENO en el acto
         await app.inject({
           method: "PATCH",
@@ -553,6 +604,9 @@ describe("@voxly/backend — Seguridad JWT HttpOnly, Aislamiento Multi-Sucursal 
         });
         assert.equal(ownerSuspended.statusCode, 403);
       } finally {
+        await prisma.empleadoPin.deleteMany({
+          where: { organizacion_id: organizacionId }
+        });
         await prisma.reserva.deleteMany({
           where: { organizacion_id: organizacionId }
         });
