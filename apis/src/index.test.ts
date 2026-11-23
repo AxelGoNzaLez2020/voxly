@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   EvolutionWhatsAppProvider,
+  GoogleCalendarClient,
   OpenAIMenuExtractorClient
 } from "./index.js";
 
@@ -58,5 +59,40 @@ describe("@voxly/apis — Adaptadores Privados Evolution API y OpenAI Menu Extra
     assert.equal(resCsv.ok, true);
     assert.equal(resCsv.platos.length, 2);
     assert.equal(resCsv.platos[0]?.precio_venta, 45000);
+  });
+
+  it("sincroniza reservas con GoogleCalendarClient en modo tolerante a fallos sin exponer tokens OAuth", async () => {
+    const gcal = new GoogleCalendarClient({
+      clientId: "placeholder_client_id",
+      clientSecret: "placeholder_client_secret",
+      redirectUri: "http://localhost:4000/reservas/google-calendar/callback"
+    });
+
+    const authInfo = gcal.buildBranchAuthUrl({
+      sucursalId: "suc_01",
+      stateToken: "state_123"
+    });
+    assert.equal(authInfo.mode, "local_simulated");
+
+    const tokens = await gcal.exchangeCodeForTokens("sim_gcal_suc_01");
+    assert.equal(tokens.mode, "local_simulated");
+
+    const createdEvt = await gcal.createCalendarEvent(tokens, "primary", {
+      reservaId: "8d3e4f5a-1111-2222-3333-444455556666",
+      sucursalNombre: "Casa Matriz Santa Teresa",
+      restauranteNombre: "La Cabrera Asunción",
+      nombreCliente: "Valeria Gómez",
+      telefonoCliente: "+595981444555",
+      cantidadPersonas: 4,
+      fechaHoraInicio: new Date("2026-11-23T23:00:00.000Z"),
+      fechaHoraFin: new Date("2026-11-24T00:30:00.000Z"),
+      zonaOMesa: "Terraza",
+      canal: "VOZ",
+      estado: "CONFIRMADA",
+      notas: "Aniversario"
+    });
+
+    assert.equal(createdEvt.ok, true);
+    assert.equal(createdEvt.googleEventId?.startsWith("gcal_evt_"), true);
   });
 });

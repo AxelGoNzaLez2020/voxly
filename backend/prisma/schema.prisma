@@ -1,5 +1,5 @@
 // ==============================================================================
-// VOXLY — PRISMA SCHEMA MULTI-SUCURSAL + OPERACIÓN FASE 2 (MENÚ, PIN, KDS, REPORTES)
+// VOXLY — PRISMA SCHEMA MULTI-SUCURSAL + FASE 2 & 2.5 (MENÚ, PIN, KDS, REPORTES, RESERVAS, GOOGLE CALENDAR)
 // ==============================================================================
 
 generator client {
@@ -63,6 +63,12 @@ enum CanalOperativo {
   MOSTRADOR
 }
 
+enum CanalReserva {
+  VOZ
+  WHATSAPP
+  MANUAL
+}
+
 enum EstadoPedido {
   NUEVO
   EN_COCINA
@@ -81,6 +87,15 @@ enum TipoEntrega {
 enum CanceladoPor {
   CLIENTE_IA
   LOCAL
+}
+
+enum EstadoReserva {
+  PENDIENTE
+  CONFIRMADA
+  SENTADA
+  COMPLETADA
+  CANCELADA
+  NO_SHOW
 }
 
 /// 1. Organizacion (La Marca / Restaurante que paga la suscripción SaaS)
@@ -118,6 +133,7 @@ model Organizacion {
   pedidos        Pedido[]
   items_pedido   ItemPedido[]
   conversaciones Conversacion[]
+  reservas       Reserva[]
 
   @@index([activo])
   @@index([plan, activo])
@@ -145,6 +161,15 @@ model Sucursal {
   pin_caja_hash               String?
   pin_cocina_hash             String?
 
+  // Configuración de Reservas y Sincronización con Google Calendar (Fase 2.5)
+  acepta_reservas             Boolean  @default(true)
+  capacidad_maxima_reservas   Int      @default(40)
+  duracion_reserva_min        Int      @default(90)
+  horarios_reserva_json       Json?
+  google_calendar_id          String?
+  google_calendar_token_enc   String?  @db.Text
+  google_calendar_conectado   Boolean  @default(false)
+
   // Canales y Credenciales por Sucursal
   evolution_instance          String?  @unique
   evolution_token_enc         String?  @db.Text
@@ -163,6 +188,7 @@ model Sucursal {
   pedidos        Pedido[]
   items_pedido   ItemPedido[]
   conversaciones Conversacion[]
+  reservas       Reserva[]
 
   @@index([organizacion_id])
   @@index([organizacion_id, activo])
@@ -325,6 +351,7 @@ model Cliente {
   organizacion   Organizacion   @relation(fields: [organizacion_id], references: [id], onDelete: Restrict)
   pedidos        Pedido[]
   conversaciones Conversacion[]
+  reservas       Reserva[]
 
   @@unique([organizacion_id, telefono])
   @@index([organizacion_id])
@@ -428,4 +455,35 @@ model Conversacion {
   @@index([sucursal_id])
   @@index([organizacion_id, sucursal_id, createdAt])
   @@map("conversaciones")
+}
+
+/// 12. Reserva (Aislada por organizacion_id y sucursal_id + Sincronización con Google Calendar)
+model Reserva {
+  id                String         @id @default(uuid()) @db.Uuid
+  organizacion_id   String         @db.Uuid
+  sucursal_id       String         @db.Uuid
+  cliente_id        String?        @db.Uuid
+  nombre_cliente    String
+  telefono_cliente  String
+  cantidad_personas Int
+  fecha_hora_inicio DateTime
+  fecha_hora_fin    DateTime
+  zona_o_mesa       String?
+  canal             CanalReserva   @default(MANUAL)
+  estado            EstadoReserva  @default(CONFIRMADA)
+  notas             String?
+  google_event_id   String?
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
+
+  organizacion Organizacion @relation(fields: [organizacion_id], references: [id], onDelete: Restrict)
+  sucursal     Sucursal     @relation(fields: [sucursal_id], references: [id], onDelete: Restrict)
+  cliente      Cliente?     @relation(fields: [cliente_id], references: [id], onDelete: SetNull)
+
+  @@index([organizacion_id])
+  @@index([sucursal_id])
+  @@index([fecha_hora_inicio])
+  @@index([organizacion_id, sucursal_id, fecha_hora_inicio])
+  @@index([organizacion_id, sucursal_id, estado])
+  @@map("reservas")
 }

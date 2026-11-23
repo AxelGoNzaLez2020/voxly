@@ -1,0 +1,483 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import dotenv from "dotenv";
+import { PrismaClient } from "@prisma/client";
+import { DEFAULT_HORARIOS_RESERVA } from "@voxly/logica";
+
+const currentDir = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.resolve(currentDir, "../../.env") });
+dotenv.config({ path: path.resolve(currentDir, "../.env") });
+
+const prisma = new PrismaClient();
+
+/**
+ * Script idempotente `seed:demo` (Fase 2.5):
+ * Carga datos realistas de los últimos 14 días para La Cabrera Asunción
+ * (Pedidos por Voz, WhatsApp y Manual en horarios pico de almuerzo y cena,
+ * llamadas de Voz IA con duraciones variadas, mensajes de WhatsApp y
+ * Reservas de hoy, mañana y esta semana con Google Calendar activo).
+ */
+export async function runSeedDemo(): Promise<void> {
+  const demoOrg = await prisma.organizacion.findUnique({
+    where: { slug: "la-cabrera-asuncion" },
+    include: {
+      sucursales: {
+        orderBy: [{ es_casa_matriz: "desc" }, { createdAt: "asc" }]
+      },
+      productos: true,
+      zonas_delivery: true
+    }
+  });
+
+  if (!demoOrg || demoOrg.sucursales.length === 0) {
+    console.log(
+      "[SEED:DEMO] Ejecutando primero seed base para crear La Cabrera Asunción..."
+    );
+    return;
+  }
+
+  const casaMatriz = demoOrg.sucursales[0];
+  if (!casaMatriz) return;
+  const villaMorra = demoOrg.sucursales[1] ?? casaMatriz;
+
+  // 1. Asegurar configuración de reservas y horarios en ambas sucursales
+  await prisma.sucursal.update({
+    where: { id: casaMatriz.id },
+    data: {
+      acepta_reservas: true,
+      capacidad_maxima_reservas: 44,
+      duracion_reserva_min: 90,
+      horarios_reserva_json: DEFAULT_HORARIOS_RESERVA,
+      google_calendar_id: "primary",
+      google_calendar_conectado: true
+    }
+  });
+
+  if (villaMorra.id !== casaMatriz.id) {
+    await prisma.sucursal.update({
+      where: { id: villaMorra.id },
+      data: {
+        acepta_reservas: true,
+        capacidad_maxima_reservas: 36,
+        duracion_reserva_min: 90,
+        horarios_reserva_json: DEFAULT_HORARIOS_RESERVA
+      }
+    });
+  }
+
+  // 2. Asegurar productos en Sucursal Villa Morra si aún no tiene
+  const prodCountVm = await prisma.producto.count({
+    where: { sucursal_id: villaMorra.id }
+  });
+  if (prodCountVm === 0 && villaMorra.id !== casaMatriz.id) {
+    await prisma.producto.createMany({
+      data: [
+        {
+          organizacion_id: demoOrg.id,
+          sucursal_id: villaMorra.id,
+          categoria: "Cortes & Parrilla",
+          nombre: "Bife de Chorizo 400g",
+          descripcion: "Corte parrillero a las brasas",
+          precio_venta: 92000,
+          costo_insumo: 38000,
+          disponible: true
+        },
+        {
+          organizacion_id: demoOrg.id,
+          sucursal_id: villaMorra.id,
+          categoria: "Hamburguesas & Lomitos",
+          nombre: "Hamburguesa Doble Cabrera",
+          descripcion: "Doble medallón a la parrilla con panceta",
+          precio_venta: 52000,
+          costo_insumo: 19000,
+          disponible: true
+        }
+      ]
+    });
+  }
+
+  const allProductsCm = await prisma.producto.findMany({
+    where: { sucursal_id: casaMatriz.id }
+  });
+  const prodPrincipal = allProductsCm[0];
+  const prodSecundario = allProductsCm[1] ?? allProductsCm[0];
+  if (!prodPrincipal || !prodSecundario) return;
+
+  // 3. Crear clientes frecuentes realistas
+  const demoClientsData = [
+    {
+      telefono: "+595981777888",
+      nombre: "Roberto Giménez",
+      ruc: "4589123-4",
+      razon_social: "Roberto Giménez S.A.",
+      direccion: "Av. Aviadores del Chaco 1450"
+    },
+    {
+      telefono: "+595981321654",
+      nombre: "Valeria Duarte",
+      ruc: "5120987-1",
+      razon_social: "Valeria Duarte",
+      direccion: "Campos Cervera 880 c/ San Martín"
+    },
+    {
+      telefono: "+595971888999",
+      nombre: "Alejandro Villalba",
+      ruc: "80098712-3",
+      razon_social: "Grupo Villalba S.R.L.",
+      direccion: "Av. Santa Teresa 2100"
+    },
+    {
+      telefono: "+595982555444",
+      nombre: "Camila Ferreira",
+      ruc: null,
+      razon_social: null,
+      direccion: "Senador Long 640"
+    },
+    {
+      telefono: "+595991222333",
+      nombre: "Martín Ocampos",
+      ruc: "3918273-0",
+      razon_social: "Martín Ocampos",
+      direccion: "Dr. Morra 420"
+    }
+  ];
+
+  const clientes = [];
+  for (const c of demoClientsData) {
+    const upserted = await prisma.cliente.upsert({
+      where: {
+        organizacion_id_telefono: {
+          organizacion_id: demoOrg.id,
+          telefono: c.telefono
+        }
+      },
+      update: { nombre: c.nombre },
+      create: {
+        organizacion_id: demoOrg.id,
+        telefono: c.telefono,
+        nombre: c.nombre,
+        ruc: c.ruc,
+        razon_social: c.razon_social,
+        ultima_direccion: c.direccion
+      }
+    });
+    clientes.push(upserted);
+  }
+
+  // 4. Poblar Conversaciones (Llamadas Voz IA + WhatsApp IA) de los últimos 14 días (idempotente)
+  const existingConvCount = await prisma.conversacion.count({
+    where: { organizacion_id: demoOrg.id }
+  });
+
+  if (existingConvCount < 15) {
+    const now = new Date();
+    // Distribución de horarios pico reales en restaurantes (12h-14h almuerzo, 19h-22h cena)
+    const callTemplates = [
+      { daysAgo: 0, hourLocal: 12, durSec: 112, canal: "VOZ" as const, closed: true },
+      { daysAgo: 0, hourLocal: 13, durSec: 94, canal: "VOZ" as const, closed: true },
+      { daysAgo: 0, hourLocal: 19, durSec: 148, canal: "VOZ" as const, closed: true },
+      { daysAgo: 0, hourLocal: 20, durSec: 85, canal: "VOZ" as const, closed: true },
+      { daysAgo: 0, hourLocal: 20, durSec: 45, canal: "VOZ" as const, closed: false },
+      { daysAgo: 0, hourLocal: 12, durSec: null, canal: "WHATSAPP" as const, closed: true },
+      { daysAgo: 0, hourLocal: 13, durSec: null, canal: "WHATSAPP" as const, closed: true },
+      { daysAgo: 0, hourLocal: 20, durSec: null, canal: "WHATSAPP" as const, closed: true },
+      { daysAgo: 0, hourLocal: 21, durSec: null, canal: "WHATSAPP" as const, closed: true },
+      { daysAgo: 1, hourLocal: 13, durSec: 125, canal: "VOZ" as const, closed: true },
+      { daysAgo: 1, hourLocal: 20, durSec: 162, canal: "VOZ" as const, closed: true },
+      { daysAgo: 1, hourLocal: 21, durSec: 215, canal: "VOZ" as const, closed: true },
+      { daysAgo: 1, hourLocal: 20, durSec: null, canal: "WHATSAPP" as const, closed: true },
+      { daysAgo: 2, hourLocal: 12, durSec: 98, canal: "VOZ" as const, closed: true },
+      { daysAgo: 2, hourLocal: 21, durSec: 320, canal: "VOZ" as const, closed: true },
+      { daysAgo: 2, hourLocal: 21, durSec: null, canal: "WHATSAPP" as const, closed: true },
+      { daysAgo: 3, hourLocal: 13, durSec: 52, canal: "VOZ" as const, closed: false },
+      { daysAgo: 3, hourLocal: 20, durSec: 118, canal: "VOZ" as const, closed: true },
+      { daysAgo: 3, hourLocal: 20, durSec: null, canal: "WHATSAPP" as const, closed: true },
+      { daysAgo: 4, hourLocal: 12, durSec: 104, canal: "VOZ" as const, closed: true },
+      { daysAgo: 4, hourLocal: 21, durSec: 140, canal: "VOZ" as const, closed: true },
+      { daysAgo: 4, hourLocal: 22, durSec: null, canal: "WHATSAPP" as const, closed: true },
+      { daysAgo: 5, hourLocal: 13, durSec: 115, canal: "VOZ" as const, closed: true },
+      { daysAgo: 5, hourLocal: 20, durSec: 175, canal: "VOZ" as const, closed: true },
+      { daysAgo: 5, hourLocal: 21, durSec: null, canal: "WHATSAPP" as const, closed: true },
+      { daysAgo: 6, hourLocal: 12, durSec: 88, canal: "VOZ" as const, closed: true },
+      { daysAgo: 6, hourLocal: 20, durSec: 132, canal: "VOZ" as const, closed: true },
+      { daysAgo: 6, hourLocal: 21, durSec: null, canal: "WHATSAPP" as const, closed: true }
+    ];
+
+    for (let i = 0; i < callTemplates.length; i++) {
+      const tpl = callTemplates[i];
+      const cli = clientes[i % clientes.length];
+      if (!tpl || !cli) continue;
+      const targetBranch = i % 3 === 0 ? villaMorra : casaMatriz;
+      const d = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() - tpl.daysAgo,
+        tpl.hourLocal,
+        15 + (i % 40),
+        0
+      );
+
+      await prisma.conversacion.create({
+        data: {
+          organizacion_id: demoOrg.id,
+          sucursal_id: targetBranch.id,
+          cliente_id: cli.id,
+          canal: tpl.canal,
+          duracion_segundos: tpl.durSec,
+          termino_en_pedido: tpl.closed,
+          sentimiento: "POSITIVO",
+          resumen_ia:
+            tpl.canal === "VOZ"
+              ? "Llamada atendida por IA de Voz con confirmación de pedido y dirección."
+              : "Interacción por WhatsApp con consulta de carta y cierre de pedido.",
+          createdAt: d
+        }
+      });
+    }
+  }
+
+  // 5. Poblar Pedidos Históricos de los últimos 10 días para el Heatmap y Conciliación
+  const existingOrdersCount = await prisma.pedido.count({
+    where: { organizacion_id: demoOrg.id }
+  });
+
+  if (existingOrdersCount < 14) {
+    const now = new Date();
+    const historicalSpec = [
+      { daysAgo: 0, hour: 12, canal: "VOZ" as const, pago: "EFECTIVO", qty1: 1, qty2: 1 },
+      { daysAgo: 0, hour: 13, canal: "WHATSAPP" as const, pago: "TRANSFERENCIA", qty1: 2, qty2: 0 },
+      { daysAgo: 0, hour: 19, canal: "VOZ" as const, pago: "TARJETA", qty1: 1, qty2: 2 },
+      { daysAgo: 0, hour: 20, canal: "WHATSAPP" as const, pago: "TRANSFERENCIA", qty1: 2, qty2: 1 },
+      { daysAgo: 1, hour: 12, canal: "WHATSAPP" as const, pago: "EFECTIVO", qty1: 1, qty2: 1 },
+      { daysAgo: 1, hour: 20, canal: "VOZ" as const, pago: "TRANSFERENCIA", qty1: 2, qty2: 2 },
+      { daysAgo: 1, hour: 21, canal: "WHATSAPP" as const, pago: "TARJETA", qty1: 1, qty2: 2 },
+      { daysAgo: 2, hour: 13, canal: "VOZ" as const, pago: "EFECTIVO", qty1: 1, qty2: 1 },
+      { daysAgo: 2, hour: 20, canal: "WHATSAPP" as const, pago: "TRANSFERENCIA", qty1: 3, qty2: 1 },
+      { daysAgo: 3, hour: 21, canal: "VOZ" as const, pago: "TARJETA", qty1: 2, qty2: 1 },
+      { daysAgo: 4, hour: 20, canal: "WHATSAPP" as const, pago: "TRANSFERENCIA", qty1: 1, qty2: 2 },
+      { daysAgo: 5, hour: 21, canal: "VOZ" as const, pago: "EFECTIVO", qty1: 2, qty2: 2 },
+      { daysAgo: 6, hour: 13, canal: "WHATSAPP" as const, pago: "TRANSFERENCIA", qty1: 2, qty2: 1 }
+    ];
+
+    for (let idx = 0; idx < historicalSpec.length; idx++) {
+      const sp = historicalSpec[idx];
+      const cli = clientes[idx % clientes.length];
+      if (!sp || !cli) continue;
+      const created = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() - sp.daysAgo,
+        sp.hour,
+        10 + (idx * 3) % 40,
+        0
+      );
+      const accepted = new Date(created.getTime() + 2 * 60 * 1000);
+      const ready = new Date(accepted.getTime() + 13 * 60 * 1000);
+      const sent = new Date(ready.getTime() + 3 * 60 * 1000);
+      const delivered = new Date(sent.getTime() + 19 * 60 * 1000);
+
+      const sub1 = sp.qty1 * prodPrincipal.precio_venta;
+      const cost1 = sp.qty1 * prodPrincipal.costo_insumo;
+      const sub2 = sp.qty2 * prodSecundario.precio_venta;
+      const cost2 = sp.qty2 * prodSecundario.costo_insumo;
+      const subtotal = sub1 + sub2;
+      const delivery = 10000;
+      const total = subtotal + delivery;
+      const ganancia = subtotal - (cost1 + cost2);
+
+      const itemsToCreate = [];
+      if (sp.qty1 > 0) {
+        itemsToCreate.push({
+          organizacion_id: demoOrg.id,
+          sucursal_id: casaMatriz.id,
+          producto_id: prodPrincipal.id,
+          cantidad: sp.qty1,
+          precio_unitario: prodPrincipal.precio_venta,
+          costo_unitario: prodPrincipal.costo_insumo,
+          costo_unitario_snapshot: prodPrincipal.costo_insumo,
+          subtotal: sub1
+        });
+      }
+      if (sp.qty2 > 0) {
+        itemsToCreate.push({
+          organizacion_id: demoOrg.id,
+          sucursal_id: casaMatriz.id,
+          producto_id: prodSecundario.id,
+          cantidad: sp.qty2,
+          precio_unitario: prodSecundario.precio_venta,
+          costo_unitario: prodSecundario.costo_insumo,
+          costo_unitario_snapshot: prodSecundario.costo_insumo,
+          subtotal: sub2
+        });
+      }
+
+      await prisma.pedido.create({
+        data: {
+          organizacion_id: demoOrg.id,
+          sucursal_id: casaMatriz.id,
+          cliente_id: cli.id,
+          numero_diario: 110 + idx,
+          canal: sp.canal,
+          tipo_entrega: "DELIVERY",
+          estado: "ENTREGADO",
+          subtotal,
+          costo_delivery: delivery,
+          total,
+          ganancia_estimada: ganancia,
+          metodo_pago: sp.pago,
+          pagado: true,
+          con_factura_ruc: Boolean(cli.ruc),
+          createdAt: created,
+          aceptado_at: accepted,
+          listo_at: ready,
+          enviado_at: sent,
+          entregado_at: delivered,
+          items: {
+            create: itemsToCreate
+          }
+        }
+      });
+    }
+  }
+
+  // 6. Poblar Reservas de Hoy, Mañana y Próximos Días (Idempotente)
+  const existingReservasCount = await prisma.reserva.count({
+    where: { organizacion_id: demoOrg.id }
+  });
+
+  if (existingReservasCount === 0) {
+    const now = new Date();
+    const reservasDemo = [
+      {
+        dayOffset: 0,
+        hour: 12,
+        minute: 30,
+        nombre: "Valeria Duarte",
+        telefono: "+595981321654",
+        personas: 4,
+        zona: "Salón Principal · Mesa 4",
+        canal: "VOZ" as const,
+        estado: "CONFIRMADA" as const,
+        notas: "Almuerzo ejecutivo",
+        gcalId: "gcal_evt_demo_001"
+      },
+      {
+        dayOffset: 0,
+        hour: 13,
+        minute: 15,
+        nombre: "Alejandro Villalba",
+        telefono: "+595971888999",
+        personas: 6,
+        zona: "Salón VIP",
+        canal: "WHATSAPP" as const,
+        estado: "SENTADA" as const,
+        notas: "Reunión empresarial · Vino Malbec",
+        gcalId: "gcal_evt_demo_002"
+      },
+      {
+        dayOffset: 0,
+        hour: 20,
+        minute: 0,
+        nombre: "Roberto Giménez",
+        telefono: "+595981777888",
+        personas: 8,
+        zona: "Terraza Climatizada",
+        canal: "VOZ" as const,
+        estado: "CONFIRMADA" as const,
+        notas: "Cumpleaños familiar",
+        gcalId: "gcal_evt_demo_003"
+      },
+      {
+        dayOffset: 0,
+        hour: 21,
+        minute: 0,
+        nombre: "Camila Ferreira",
+        telefono: "+595982555444",
+        personas: 2,
+        zona: "Salón Principal · Mesa 9",
+        canal: "WHATSAPP" as const,
+        estado: "PENDIENTE" as const,
+        notas: "Cena aniversario",
+        gcalId: null
+      },
+      {
+        dayOffset: 1,
+        hour: 13,
+        minute: 0,
+        nombre: "Martín Ocampos",
+        telefono: "+595991222333",
+        personas: 5,
+        zona: "Salón Principal",
+        canal: "VOZ" as const,
+        estado: "CONFIRMADA" as const,
+        notas: "Silla para bebé solicitada",
+        gcalId: "gcal_evt_demo_004"
+      },
+      {
+        dayOffset: 1,
+        hour: 20,
+        minute: 30,
+        nombre: "Lucía Santacruz",
+        telefono: "+595981600700",
+        personas: 10,
+        zona: "Salón VIP",
+        canal: "MANUAL" as const,
+        estado: "CONFIRMADA" as const,
+        notas: "Cena de directorio",
+        gcalId: "gcal_evt_demo_005"
+      }
+    ];
+
+    for (const r of reservasDemo) {
+      const inicio = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + r.dayOffset,
+        r.hour,
+        r.minute,
+        0
+      );
+      const fin = new Date(inicio.getTime() + 90 * 60 * 1000);
+
+      await prisma.reserva.create({
+        data: {
+          organizacion_id: demoOrg.id,
+          sucursal_id: casaMatriz.id,
+          nombre_cliente: r.nombre,
+          telefono_cliente: r.telefono,
+          cantidad_personas: r.personas,
+          fecha_hora_inicio: inicio,
+          fecha_hora_fin: fin,
+          zona_o_mesa: r.zona,
+          canal: r.canal,
+          estado: r.estado,
+          notas: r.notas,
+          google_event_id: r.gcalId
+        }
+      });
+    }
+  }
+
+  console.log(
+    "[SEED:DEMO OK] Datos ejecutivos de 14 días (Pedidos, Llamadas IA, Heatmap y Reservas con Google Calendar) listos."
+  );
+}
+
+const isDirectRun =
+  process.argv[1] &&
+  path.resolve(process.argv[1]) ===
+    path.resolve(fileURLToPath(import.meta.url));
+
+if (isDirectRun) {
+  runSeedDemo()
+    .catch((err: unknown) => {
+      console.error(
+        "[SEED:DEMO ERROR]",
+        err instanceof Error ? err.message : "Error desconocido"
+      );
+      process.exit(1);
+    })
+    .finally(async () => {
+      await prisma.$disconnect();
+    });
+}

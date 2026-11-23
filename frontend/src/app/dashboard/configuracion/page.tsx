@@ -683,6 +683,28 @@ function ConfiguracionContent() {
                 ))}
               </div>
             </section>
+
+            {/* 4. Acceso Directo a Configuración de Reservas y Google Calendar */}
+            <section className="voxly-widget flex flex-col justify-between gap-4 rounded-2xl border border-[#007BFF]/40 bg-voxly-surface p-6 shadow-sm sm:flex-row sm:items-center lg:col-span-2">
+              <div>
+                <h2 className="text-base font-bold text-voxly-text">
+                  Cupos de Reservas y Sincronización con Google Calendar
+                </h2>
+                <p className="mt-1 text-xs text-voxly-muted">
+                  Configura la capacidad máxima de personas por franja, horarios
+                  de reserva y la vinculación OAuth con Google Calendar de esta
+                  sucursal.
+                </p>
+              </div>
+              <a
+                href={`/dashboard/reservas?sucursalId=${encodeURIComponent(
+                  selectedSucursalId
+                )}&tab=ajustes`}
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl bg-[#007BFF] px-5 py-2.5 text-xs font-bold text-white transition hover:bg-[#0069D9]"
+              >
+                Configurar Reservas y Google Calendar
+              </a>
+            </section>
           </div>
         )}
       </div>

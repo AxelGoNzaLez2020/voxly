@@ -4,6 +4,7 @@ import dotenv from "dotenv";
 import { PrismaClient } from "@prisma/client";
 import { normalizeEmail } from "@voxly/logica";
 import { hashOperationalPin } from "../src/lib/pin-crypto.js";
+import { runSeedDemo } from "./seed-demo.js";
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(currentDir, "../../.env") });
@@ -420,6 +421,8 @@ async function main(): Promise<void> {
       }
     });
   }
+
+  await runSeedDemo();
 
   console.log(
     `[SEED OK] DUENO: ${duenoDemo.email} | ENCARGADO: ${encargadoDemo.email} | PINs: CABRERA-01 (Caja: 1234 / Cocina: 5678)`

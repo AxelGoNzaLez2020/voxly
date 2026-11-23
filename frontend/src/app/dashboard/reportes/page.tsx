@@ -287,14 +287,15 @@ function ReportesContent() {
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#007BFF]/15 px-3 py-1 text-xs font-bold text-[#007BFF]">
-              Arqueo Financiero • Costo Snapshot Congelado
+              Conciliación Digital • Costo Snapshot Congelado
             </span>
             <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
-              Reportes de Ventas y Cierre de Caja
+              Reportes y Conciliación
             </h1>
             <p className="mt-1 text-xs text-voxly-muted">
-              Control exacto en Guaraníes por método de pago, canal IA,
-              liquidación de motoboys y ganancia bruta real.
+              Resumen automático de solo lectura para rendir cuentas con
+              motoboys y cruzar lo vendido por la IA contra tu sistema POS
+              local.
             </p>
           </div>
 
@@ -306,7 +307,7 @@ function ReportesContent() {
               className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#007BFF] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#0069D9] active:scale-[0.98] disabled:opacity-50"
             >
               <DownloadSvgIcon />
-              <span>Exportar CSV (Excel)</span>
+              <span>Exportar CSV Excel</span>
             </button>
 
             <button
@@ -315,7 +316,7 @@ function ReportesContent() {
               className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-voxly-border bg-voxly-surface px-4 py-2 text-xs font-semibold text-voxly-text transition hover:border-[#007BFF]"
             >
               <PrintSvgIcon />
-              <span>Imprimir / Guardar PDF</span>
+              <span>Imprimir o Guardar PDF</span>
             </button>
           </div>
         </div>
@@ -418,7 +419,7 @@ function ReportesContent() {
             <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
               <div className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-5 shadow-sm">
                 <p className="text-xs font-medium text-voxly-muted">
-                  Ventas Totales (Gs.)
+                  Ventas Totales en Gs.
                 </p>
                 <p className="mt-2 font-mono text-xl font-bold text-[#007BFF]">
                   {formatGuaranies(report.kpis.ventasTotalesGs)}
@@ -471,7 +472,7 @@ function ReportesContent() {
 
               <div className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-5 shadow-sm">
                 <p className="text-xs font-medium text-voxly-muted">
-                  Retorno IA (WhatsApp + Voz)
+                  Retorno IA WhatsApp y Voz
                 </p>
                 <p className="mt-2 font-mono text-xl font-bold text-[#007BFF]">
                   {formatGuaranies(
@@ -487,26 +488,28 @@ function ReportesContent() {
               </div>
             </section>
 
-            {/* 2. Cierre de Caja (Arqueo por Método de Pago) + Rendimiento Operativo */}
+            {/* 2. Conciliación de Pedidos Digitales Voxly + Rendimiento Operativo */}
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
               <section className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-6 shadow-sm lg:col-span-2">
                 <h2 className="text-base font-bold text-voxly-text">
-                  Cierre de Caja y Arqueo por Método de Pago
+                  Conciliación de Pedidos Digitales Voxly
                 </h2>
                 <p className="mt-1 text-xs text-voxly-muted">
-                  Desglose exacto para cuadrar el cajón de efectivo, extractos
-                  bancarios, vouchers POS y liquidación de motoboys.
+                  Resumen automático de solo lectura para rendir cuentas rápido
+                  con los motoboys y cruzar lo vendido por la IA contra tu
+                  sistema POS local como control antifraude, sin exigir apertura
+                  ni cierre manual de billetes.
                 </p>
 
                 <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {(
                     [
-                      { key: "EFECTIVO", label: "Efectivo en Caja" },
+                      { key: "EFECTIVO", label: "Efectivo Cobrado" },
                       {
                         key: "TRANSFERENCIA",
-                        label: "Transferencia Bancaria / SIPAP"
+                        label: "Transferencia Bancaria y SIPAP"
                       },
-                      { key: "POS_TARJETA", label: "POS / Tarjeta" },
+                      { key: "POS_TARJETA", label: "POS y Tarjeta" },
                       { key: "QR", label: "Pago QR" }
                     ] as const
                   ).map((m) => {
@@ -524,7 +527,7 @@ function ReportesContent() {
                             {m.label}
                           </p>
                           <p className="text-[11px] text-voxly-muted">
-                            {row.count} pedidos cobrados
+                            {row.count} pedidos conciliados
                           </p>
                         </div>
                         <p className="font-mono text-sm font-bold text-[#007BFF]">
@@ -538,7 +541,7 @@ function ReportesContent() {
                 <div className="mt-4 grid grid-cols-1 gap-3 border-t border-voxly-border pt-4 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#007BFF]/35 bg-[#007BFF]/10 p-3.5">
                     <p className="text-xs font-semibold text-voxly-text">
-                      Recaudación por Costo de Delivery (Liquidación Motoboys)
+                      Recaudación por Delivery para Liquidar a Motoboys
                     </p>
                     <p className="mt-1 font-mono text-base font-bold text-[#007BFF]">
                       {formatGuaranies(
@@ -554,11 +557,10 @@ function ReportesContent() {
                     <p className="mt-1 text-xs text-voxly-muted">
                       Con RUC:{" "}
                       <strong className="font-mono text-voxly-text">
-                        {report.cierreCaja.facturacionRuc.conRucCount} (
+                        {report.cierreCaja.facturacionRuc.conRucCount} ·{" "}
                         {formatGuaranies(
                           report.cierreCaja.facturacionRuc.conRucGs
                         )}
-                        )
                       </strong>{" "}
                       • Sin RUC:{" "}
                       <strong className="font-mono text-voxly-text">

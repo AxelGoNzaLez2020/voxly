@@ -32,7 +32,7 @@ services:
       - TZ=America/Asuncion
 
   # ============================================================================
-  # 2. EVOLUTION API — Motor de Mensajería WhatsApp (Conectado a Redis)
+  # 2. EVOLUTION API — Motor de Mensajería WhatsApp que conecte con redis
   # ============================================================================
   evolution-api:
     image: atendai/evolution-api:v1.8.2

@@ -433,6 +433,111 @@ describe("@voxly/backend — Seguridad JWT HttpOnly, Aislamiento Multi-Sucursal 
         assert.equal(reportesData.kpis.ventasTotalesGs, 200000);
         assert.equal(reportesData.kpis.gananciaBrutaRealGs, 116000);
 
+        // 8.6 FASE 2.5 E2E: Dashboard Ejecutivo + Heatmap + Reservas + Google Calendar AES-256-GCM
+        const gcalConnectRes = await app.inject({
+          method: "POST",
+          url: "/reservas/google-calendar/connect",
+          headers: { cookie: ownerCookie },
+          payload: {
+            sucursal_id: casaMatrizId,
+            calendar_id: "primary"
+          }
+        });
+        assert.equal(gcalConnectRes.statusCode, 200);
+        const gcalData = JSON.parse(gcalConnectRes.body) as {
+          googleCalendarConectado: boolean;
+          maskedGoogleToken: string;
+        };
+        assert.equal(gcalData.googleCalendarConectado, true);
+        assert.equal(gcalData.maskedGoogleToken.startsWith("••••••••"), true);
+
+        const dbBranchGcal = await prisma.sucursal.findUnique({
+          where: { id: casaMatrizId }
+        });
+        assert.equal(
+          dbBranchGcal?.google_calendar_token_enc?.startsWith("v1:"),
+          true
+        );
+
+        // PIN_CAJA tiene bloqueado el acceso a /reservas (403)
+        const pinCajaBlockedReservas = await app.inject({
+          method: "GET",
+          url: `/reservas?sucursalId=${casaMatrizId}`,
+          headers: { cookie: pinCajaCookie }
+        });
+        assert.equal(pinCajaBlockedReservas.statusCode, 403);
+
+        // Crear reserva dentro de horario válido (Viernes 20:30 Asunción = 23:30 UTC) y verificar sincronización Google Calendar
+        const reservaRes = await app.inject({
+          method: "POST",
+          url: "/reservas",
+          headers: { cookie: ownerCookie },
+          payload: {
+            sucursal_id: casaMatrizId,
+            nombre_cliente: "Valeria E2E",
+            telefono_cliente: "+595981555666",
+            cantidad_personas: 30,
+            fecha_hora_inicio: "2026-11-20T23:30:00.000Z",
+            zona_o_mesa: "Terraza",
+            canal: "VOZ"
+          }
+        });
+        assert.equal(reservaRes.statusCode, 201);
+        const createdReserva = (
+          JSON.parse(reservaRes.body) as {
+            reserva: {
+              id: string;
+              googleEventId: string | null;
+              sincronizadoGoogleCalendar: boolean;
+            };
+          }
+        ).reserva;
+        assert.equal(createdReserva.sincronizadoGoogleCalendar, true);
+        assert.equal(
+          createdReserva.googleEventId?.startsWith("gcal_evt_"),
+          true
+        );
+
+        // Intentar otra reserva de 15 personas en la misma franja (30 + 15 = 45 > 40 capacidad máxima) -> 409 CAPACIDAD_EXCEDIDA
+        const overCapacityRes = await app.inject({
+          method: "POST",
+          url: "/reservas",
+          headers: { cookie: ownerCookie },
+          payload: {
+            sucursal_id: casaMatrizId,
+            nombre_cliente: "Grupo Excedido",
+            telefono_cliente: "+595981999000",
+            cantidad_personas: 15,
+            fecha_hora_inicio: "2026-11-20T23:45:00.000Z",
+            zona_o_mesa: "Salón Principal",
+            canal: "WHATSAPP"
+          }
+        });
+        assert.equal(overCapacityRes.statusCode, 409);
+
+        // Verificar que /tenant/dashboard-summary devuelve executiveKpis, heatmapHorarios y conciliacionRapidaHoy
+        const execDashRes = await app.inject({
+          method: "GET",
+          url: `/tenant/dashboard-summary?sucursalId=${casaMatrizId}&periodo=7D`,
+          headers: { cookie: ownerCookie }
+        });
+        assert.equal(execDashRes.statusCode, 200);
+        const execDash = (
+          JSON.parse(execDashRes.body) as {
+            dashboard: {
+              executiveKpis: {
+                dineroRecaudado: { totalFacturadoGs: number };
+              };
+              heatmapHorarios: { celdas: unknown[] };
+            };
+          }
+        ).dashboard;
+        assert.equal(
+          execDash.executiveKpis.dineroRecaudado.totalFacturadoGs,
+          200000
+        );
+        assert.equal(execDash.heatmapHorarios.celdas.length, 98);
+
         // 9. Kill Switch Global de Organización bloquea al DUENO en el acto
         await app.inject({
           method: "PATCH",
@@ -448,6 +553,9 @@ describe("@voxly/backend — Seguridad JWT HttpOnly, Aislamiento Multi-Sucursal 
         });
         assert.equal(ownerSuspended.statusCode, 403);
       } finally {
+        await prisma.reserva.deleteMany({
+          where: { organizacion_id: organizacionId }
+        });
         await prisma.itemPedido.deleteMany({
           where: { organizacion_id: organizacionId }
         });

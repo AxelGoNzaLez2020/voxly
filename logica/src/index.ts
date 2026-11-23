@@ -23,6 +23,26 @@ export {
   type TipoEntregaPedido
 } from "./pedidos.js";
 
+export {
+  construirMatrizCalorHorarios,
+  DEFAULT_HORARIOS_RESERVA,
+  extractLocalDayAndTime,
+  verificarDisponibilidadReserva,
+  type BloqueOcupadoExternoInput,
+  type CanalReservaOperativo,
+  type CeldaCalorHorario,
+  type ConfigReservasSucursalInput,
+  type EstadoReservaOperativo,
+  type EventoActividadInput,
+  type FranjaHorariaReserva,
+  type HorariosReservaConfig,
+  type MatrizCalorHorariosResult,
+  type ReservaExistenteInput,
+  type ResultadoDisponibilidadReserva,
+  type SolicitudReservaInput,
+  type TipoEventoCalor
+} from "./reservas-analytics.js";
+
 /**
  * Devuelve una máscara segura (`••••••••9f3a`) a partir de un payload cifrado v1:iv:tag:cipher
  * sin desencriptar ni requerir `node:crypto`.

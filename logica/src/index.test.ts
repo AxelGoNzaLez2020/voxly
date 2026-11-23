@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import {
   calcularResumenPedido,
   calculateVoiceQuotaStatus,
+  construirMatrizCalorHorarios,
   createTenantContext,
+  DEFAULT_HORARIOS_RESERVA,
   DEFAULT_PARAGUAY_CURRENCY,
   DEFAULT_PARAGUAY_LOCALE,
   DEFAULT_PARAGUAY_TIMEZONE,
@@ -12,7 +14,8 @@ import {
   maskEncryptedSecret,
   normalizeEmail,
   slugifyTenantName,
-  validarTransicionPedido
+  validarTransicionPedido,
+  verificarDisponibilidadReserva
 } from "./index.js";
 import {
   decryptSecretAes256Gcm,
@@ -282,6 +285,139 @@ describe("@voxly/logica — Motor Determinista Fase 0, 1 y 2", () => {
 
       assert.equal(ev.permitido, false);
       assert.equal(ev.requiereAtencionHumana, true);
+    });
+  });
+
+  describe("Fase 2.5: verificarDisponibilidadReserva()", () => {
+    const baseConfig = {
+      acepta_reservas: true,
+      capacidad_maxima_reservas: 40,
+      duracion_reserva_min: 90,
+      horarios_reserva_json: DEFAULT_HORARIOS_RESERVA,
+      zona_horaria: "America/Asuncion"
+    };
+
+    it("aprueba una reserva dentro del horario habilitado y calcula cupos ocupados y restantes", () => {
+      // Viernes 20:30 en Asunción (UTC-3 => 23:30 UTC)
+      const inicio = new Date("2026-11-20T23:30:00.000Z");
+      const existentes = [
+        {
+          id: "res_1",
+          fecha_hora_inicio: new Date("2026-11-20T23:00:00.000Z"),
+          fecha_hora_fin: new Date("2026-11-21T00:30:00.000Z"),
+          cantidad_personas: 18,
+          estado: "CONFIRMADA" as const
+        },
+        {
+          id: "res_cancelada",
+          fecha_hora_inicio: new Date("2026-11-20T23:00:00.000Z"),
+          fecha_hora_fin: new Date("2026-11-21T00:30:00.000Z"),
+          cantidad_personas: 20,
+          estado: "CANCELADA" as const
+        }
+      ];
+
+      const res = verificarDisponibilidadReserva(
+        existentes,
+        [],
+        {
+          fecha_hora_inicio: inicio,
+          cantidad_personas: 6
+        },
+        baseConfig
+      );
+
+      assert.equal(res.disponible, true);
+      assert.equal(res.cuposOcupados, 18);
+      assert.equal(res.cuposRestantesAntes, 22);
+      assert.equal(res.cuposRestantesDespues, 16);
+      assert.equal(res.porcentajeOcupacionResultante, 60);
+    });
+
+    it("rechaza una reserva si supera capacidad_maxima_reservas o si choca con un bloqueo de Google Calendar", () => {
+      const inicio = new Date("2026-11-20T23:30:00.000Z");
+      const existentes = [
+        {
+          id: "res_1",
+          fecha_hora_inicio: new Date("2026-11-20T23:00:00.000Z"),
+          fecha_hora_fin: new Date("2026-11-21T00:30:00.000Z"),
+          cantidad_personas: 36,
+          estado: "SENTADA" as const
+        }
+      ];
+
+      const excedida = verificarDisponibilidadReserva(
+        existentes,
+        [],
+        {
+          fecha_hora_inicio: inicio,
+          cantidad_personas: 8
+        },
+        baseConfig
+      );
+      assert.equal(excedida.disponible, false);
+      assert.equal(excedida.codigo, "CAPACIDAD_EXCEDIDA");
+
+      const bloqueadoExt = verificarDisponibilidadReserva(
+        [],
+        [
+          {
+            id: "gcal_busy_1",
+            titulo: "Evento Privado Corporativo",
+            fecha_hora_inicio: new Date("2026-11-20T23:00:00.000Z"),
+            fecha_hora_fin: new Date("2026-11-21T02:00:00.000Z"),
+            bloquea_local_completo: true
+          }
+        ],
+        {
+          fecha_hora_inicio: inicio,
+          cantidad_personas: 4
+        },
+        baseConfig
+      );
+      assert.equal(bloqueadoExt.disponible, false);
+      assert.equal(bloqueadoExt.codigo, "BLOQUEADO_GOOGLE_CALENDAR");
+    });
+
+    it("rechaza reservas fuera del horario habilitado en horarios_reserva_json", () => {
+      // Viernes 16:30 en Asunción (UTC-3 => 19:30 UTC), fuera de 11:30-15:30 y 18:30-23:45
+      const fueraHorario = verificarDisponibilidadReserva(
+        [],
+        [],
+        {
+          fecha_hora_inicio: new Date("2026-11-20T19:30:00.000Z"),
+          cantidad_personas: 4
+        },
+        baseConfig
+      );
+      assert.equal(fueraHorario.disponible, false);
+      assert.equal(fueraHorario.codigo, "FUERA_DE_HORARIO");
+    });
+  });
+
+  describe("Fase 2.5: construirMatrizCalorHorarios()", () => {
+    it("construye la matriz 7 días x 14 franjas horarias en America/Asuncion y detecta el pico máximo", () => {
+      // Viernes 20:15 Asunción (23:15 UTC)
+      const viernes20h = "2026-11-20T23:15:00.000Z";
+      const matriz = construirMatrizCalorHorarios(
+        [
+          { timestamp: viernes20h, tipo: "PEDIDO", cantidad: 14 },
+          { timestamp: viernes20h, tipo: "LLAMADA", cantidad: 9 },
+          { timestamp: viernes20h, tipo: "WHATSAPP", cantidad: 22 }
+        ],
+        "America/Asuncion"
+      );
+
+      assert.equal(matriz.dias.length, 7);
+      assert.equal(matriz.horas.length, 14);
+      assert.equal(matriz.celdas.length, 98);
+      assert.notEqual(matriz.picoMaximo, null);
+      assert.equal(matriz.picoMaximo?.diaNombre, "Viernes");
+      assert.equal(matriz.picoMaximo?.franjaEtiqueta, "20:00–21:00");
+      assert.equal(matriz.picoMaximo?.pedidos, 14);
+      assert.equal(matriz.picoMaximo?.llamadas, 9);
+      assert.equal(matriz.picoMaximo?.whatsapp, 22);
+      assert.equal(matriz.picoMaximo?.totalEventos, 45);
     });
   });
 });

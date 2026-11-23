@@ -52,3 +52,12 @@ export type {
   TextToSpeechResult,
   VoiceProvider
 } from "./voz/index.js";
+
+export {
+  GoogleCalendarClient,
+  type ExternalBusySlot,
+  type GoogleCalendarAdapterConfig,
+  type GoogleCalendarReservationPayload,
+  type GoogleCalendarStoredTokens,
+  type GoogleCalendarSyncResult
+} from "./google-calendar/google-calendar.client.js";
