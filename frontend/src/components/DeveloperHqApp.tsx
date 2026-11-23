@@ -1423,15 +1423,25 @@ export function DeveloperHqApp({
                                   : "DESCONECTADO"}
                               </strong>
                             </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void handleOpenBranchQrModal(selectedOrg, suc)
-                              }
-                              className="rounded-xl bg-[#007BFF]/15 px-3.5 py-1.5 text-xs font-semibold text-[#007BFF] transition hover:bg-[#007BFF] hover:text-white"
-                            >
-                              Vincular WhatsApp
-                            </button>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <a
+                                href={`/dashboard/menu?sucursalId=${encodeURIComponent(
+                                  suc.id
+                                )}`}
+                                className="rounded-xl border border-[#007BFF]/40 bg-[#007BFF]/10 px-3 py-1.5 text-xs font-semibold text-[#007BFF] transition hover:bg-[#007BFF] hover:text-white"
+                              >
+                                Catálogo e Importador IA
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleOpenBranchQrModal(selectedOrg, suc)
+                                }
+                                className="rounded-xl bg-[#007BFF]/15 px-3.5 py-1.5 text-xs font-semibold text-[#007BFF] transition hover:bg-[#007BFF] hover:text-white"
+                              >
+                                Vincular WhatsApp
+                              </button>
+                            </div>
                           </div>
                         </div>
                       ))}

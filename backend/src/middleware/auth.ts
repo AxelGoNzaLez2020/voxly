@@ -27,10 +27,6 @@ declare module "fastify" {
   }
 }
 
-/**
- * Detecta si un request intenta inyectar maliciosamente un `organizacion_id` o `restaurante_id`
- * distinto al de la sesión verificada en la cookie JWT.
- */
 export function detectCrossTenantAttempt(
   sessionOrganizacionId: string | null,
   candidatePayload: unknown
@@ -58,18 +54,20 @@ export function detectCrossTenantAttempt(
   return injectedId !== null && injectedId !== sessionOrganizacionId;
 }
 
-/**
- * Extrae cualquier `sucursal_id` / `sucursalId` solicitado en query, params o body
- * para validar en servidor que pertenezca estrictamente a la `organizacion_id` del usuario.
- */
 function extractRequestedSucursalId(request: FastifyRequest): string | null {
   for (const source of [request.params, request.query, request.body]) {
     if (source && typeof source === "object") {
       const rec = source as Record<string, unknown>;
-      if (typeof rec["sucursal_id"] === "string" && rec["sucursal_id"].length > 0) {
+      if (
+        typeof rec["sucursal_id"] === "string" &&
+        rec["sucursal_id"].length > 0
+      ) {
         return rec["sucursal_id"];
       }
-      if (typeof rec["sucursalId"] === "string" && rec["sucursalId"].length > 0) {
+      if (
+        typeof rec["sucursalId"] === "string" &&
+        rec["sucursalId"].length > 0
+      ) {
         return rec["sucursalId"];
       }
     }
@@ -78,11 +76,10 @@ function extractRequestedSucursalId(request: FastifyRequest): string | null {
 }
 
 /**
- * Middleware Zero-Trust Multi-Sucursal:
- * 1. Extrae `rol`, `organizacion_id` y `sucursal_id` EXCLUSIVAMENTE desde la cookie JWT verificada.
- * 2. Verifica Kill Switch Global (`organizacion.activo`) y Kill Switch de Sucursal (`sucursal.activo`).
- * 3. Verifica que cualquier `sucursalId` consultada pertenezca a la `organizacion_id` del usuario
- *    (y si es ENCARGADO, que coincida con su única sucursal asignada); de lo contrario devuelve 403 Forbidden.
+ * Middleware Zero-Trust Multi-Sucursal (Fase 1 + Fase 2 PINs Operativos):
+ * - Extrae `rol`, `organizacion_id` y `sucursal_id` EXCLUSIVAMENTE de la cookie JWT verificada.
+ * - Soporta sesiones Google Whitelist (`SUPER_ADMIN`, `DUENO`, `ENCARGADO`) y sesiones PIN (`PIN_CAJA`, `PIN_COCINA`).
+ * - Aplica bloqueo duro (`403 Forbidden`) si un operador PIN intenta acceder a `/dashboard`, `/reportes`, `/admin` o a otra sucursal.
  */
 export function createAuthMiddleware(env: AppEnv) {
   const prisma = getPrismaClient();
@@ -112,6 +109,87 @@ export function createAuthMiddleware(env: AppEnv) {
       return null;
     }
 
+    // ========================================================================
+    // CASO A: SESIÓN OPERATIVA POR PIN (PIN_CAJA / PIN_COCINA)
+    // ========================================================================
+    if (payload.rol === "PIN_CAJA" || payload.rol === "PIN_COCINA") {
+      if (!payload.organizacionId || !payload.sucursalId) {
+        await reply.code(403).send({
+          status: "error",
+          code: "INVALID_PIN_SCOPE",
+          message: "Sesión PIN sin sucursal asignada."
+        });
+        return null;
+      }
+
+      const sucursal = await prisma.sucursal.findFirst({
+        where: {
+          id: payload.sucursalId,
+          organizacion_id: payload.organizacionId
+        },
+        include: { organizacion: true }
+      });
+
+      if (!sucursal || !sucursal.activo || !sucursal.organizacion.activo) {
+        await reply.code(403).send({
+          status: "error",
+          code: "BRANCH_OR_ORG_SUSPENDED",
+          message: "La sucursal o el restaurante se encuentra suspendido."
+        });
+        return null;
+      }
+
+      if (
+        detectCrossTenantAttempt(payload.organizacionId, request.body) ||
+        detectCrossTenantAttempt(payload.organizacionId, request.query) ||
+        detectCrossTenantAttempt(payload.organizacionId, request.params)
+      ) {
+        await reply.code(403).send({
+          status: "error",
+          code: "CROSS_TENANT_FORBIDDEN",
+          message: "VIOLACIÓN ZERO-TRUST: Acceso cruzado bloqueado."
+        });
+        return null;
+      }
+
+      const requestedBranch = extractRequestedSucursalId(request);
+      if (requestedBranch && requestedBranch !== payload.sucursalId) {
+        await reply.code(403).send({
+          status: "error",
+          code: "CROSS_BRANCH_FORBIDDEN",
+          message:
+            "VIOLACIÓN ZERO-TRUST: Una sesión por PIN está bloqueada exclusivamente a su sucursal."
+        });
+        return null;
+      }
+
+      const tenantContext = createTenantContext({
+        organizacionId: sucursal.organizacion.id,
+        sucursalId: sucursal.id,
+        slug: sucursal.organizacion.slug,
+        rubro: sucursal.organizacion.rubro as TenantRubro,
+        timezone: sucursal.organizacion.zona_horaria,
+        currency: (sucursal.organizacion.moneda as CurrencyCode) ?? "PYG"
+      });
+
+      const pinSession: AuthenticatedSession = {
+        userId: payload.sub,
+        email: payload.email,
+        nombre: payload.nombre,
+        avatarUrl: null,
+        rol: payload.rol,
+        organizacionId: sucursal.organizacion.id,
+        sucursalId: sucursal.id,
+        tenantContext
+      };
+
+      request.authSession = pinSession;
+      return pinSession;
+    }
+
+    // ========================================================================
+    // CASO B: SESIÓN GOOGLE WHITELIST (SUPER_ADMIN / DUENO / ENCARGADO)
+    // ========================================================================
     const usuario = await prisma.usuario.findUnique({
       where: { id: payload.sub },
       include: {
@@ -141,7 +219,6 @@ export function createAuthMiddleware(env: AppEnv) {
         return null;
       }
 
-      // Kill Switch Global de la Organización
       if (!usuario.organizacion.activo) {
         await reply.code(403).send({
           status: "error",
@@ -152,7 +229,6 @@ export function createAuthMiddleware(env: AppEnv) {
         return null;
       }
 
-      // Si es ENCARGADO, debe tener sucursal asignada y activa (Kill Switch por Sucursal)
       if (usuario.rol === "ENCARGADO") {
         if (!usuario.sucursal_id || !usuario.sucursal) {
           await reply.code(403).send({
@@ -172,7 +248,6 @@ export function createAuthMiddleware(env: AppEnv) {
         }
       }
 
-      // Bloquea cualquier intento de enviar otro organizacion_id en body, query o params
       if (
         detectCrossTenantAttempt(usuario.organizacion_id, request.body) ||
         detectCrossTenantAttempt(usuario.organizacion_id, request.query) ||
@@ -187,7 +262,6 @@ export function createAuthMiddleware(env: AppEnv) {
         return null;
       }
 
-      // Si el request solicita una sucursal específica (y no es "ALL"), validamos propiedad
       const requestedSucursalId = extractRequestedSucursalId(request);
       if (requestedSucursalId && requestedSucursalId !== "ALL") {
         if (
@@ -263,11 +337,16 @@ export function createAuthMiddleware(env: AppEnv) {
       await reply.code(403).send({
         status: "error",
         code: "FORBIDDEN_SUPER_ADMIN_ONLY",
-        message: "Acceso restringido exclusivamente a desarrolladores SUPER_ADMIN."
+        message:
+          "Acceso restringido exclusivamente a desarrolladores SUPER_ADMIN."
       });
     }
   }
 
+  /**
+   * Exclusivo para DUENO y ENCARGADO (/dashboard, /reportes, /configuracion, /menu).
+   * BLOQUEO ABSOLUTO (403 Forbidden) para sesiones PIN_CAJA y PIN_COCINA.
+   */
   async function requireTenantMember(
     request: FastifyRequest,
     reply: FastifyReply
@@ -281,8 +360,83 @@ export function createAuthMiddleware(env: AppEnv) {
     ) {
       await reply.code(403).send({
         status: "error",
-        code: "FORBIDDEN_TENANT_ONLY",
-        message: "Acceso restringido a miembros autorizados de una organización activa."
+        code: "FORBIDDEN_PIN_OR_ROLE",
+        message:
+          "Acceso denegado: Las terminales por PIN no tienen permiso para acceder al Dashboard ni a Reportes."
+      });
+    }
+  }
+
+  /**
+   * Permite gestionar catálogo/menú tanto a DUENO y ENCARGADO como a SUPER_ADMIN (durante onboarding en /admin),
+   * bloqueando estrictamente a PIN_CAJA y PIN_COCINA.
+   */
+  async function requireCatalogManager(
+    request: FastifyRequest,
+    reply: FastifyReply
+  ): Promise<void> {
+    const session = await authenticateRequest(request, reply);
+    if (!session) return;
+
+    if (
+      session.rol !== "DUENO" &&
+      session.rol !== "ENCARGADO" &&
+      session.rol !== "SUPER_ADMIN"
+    ) {
+      await reply.code(403).send({
+        status: "error",
+        code: "FORBIDDEN_CATALOG_ACCESS",
+        message: "Las terminales por PIN no pueden modificar el catálogo."
+      });
+    }
+  }
+
+  /**
+   * Acceso a terminal /caja: permitido a PIN_CAJA, ENCARGADO (de su sucursal), DUENO y SUPER_ADMIN.
+   * Bloqueado para PIN_COCINA.
+   */
+  async function requireCajaAccess(
+    request: FastifyRequest,
+    reply: FastifyReply
+  ): Promise<void> {
+    const session = await authenticateRequest(request, reply);
+    if (!session) return;
+
+    if (
+      session.rol !== "PIN_CAJA" &&
+      session.rol !== "ENCARGADO" &&
+      session.rol !== "DUENO" &&
+      session.rol !== "SUPER_ADMIN"
+    ) {
+      await reply.code(403).send({
+        status: "error",
+        code: "FORBIDDEN_CAJA_ACCESS",
+        message: "La terminal de Cocina no tiene permiso para operar Caja."
+      });
+    }
+  }
+
+  /**
+   * Acceso a terminal /cocina (KDS): permitido a PIN_COCINA, ENCARGADO, DUENO y SUPER_ADMIN.
+   */
+  async function requireCocinaAccess(
+    request: FastifyRequest,
+    reply: FastifyReply
+  ): Promise<void> {
+    const session = await authenticateRequest(request, reply);
+    if (!session) return;
+
+    if (
+      session.rol !== "PIN_COCINA" &&
+      session.rol !== "PIN_CAJA" &&
+      session.rol !== "ENCARGADO" &&
+      session.rol !== "DUENO" &&
+      session.rol !== "SUPER_ADMIN"
+    ) {
+      await reply.code(403).send({
+        status: "error",
+        code: "FORBIDDEN_COCINA_ACCESS",
+        message: "No autorizado para acceder a la pantalla de Cocina."
       });
     }
   }
@@ -290,6 +444,9 @@ export function createAuthMiddleware(env: AppEnv) {
   return {
     authenticateRequest,
     requireSuperAdmin,
-    requireTenantMember
+    requireTenantMember,
+    requireCatalogManager,
+    requireCajaAccess,
+    requireCocinaAccess
   };
 }

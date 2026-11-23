@@ -1,11 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { decodeJwtPayloadForRouting } from "./lib/session";
+import {
+  decodeJwtPayloadForRouting,
+  resolveDefaultRouteForRole
+} from "./lib/session";
 
 /**
- * Middleware de Protección de Rutas y Ruteo Invisible por Rol (Opción A):
- * - SUPER_ADMIN -> /admin
- * - DUENO / ENCARGADO -> /dashboard
- * - Sin sesión -> /login
+ * Middleware de Protección de Rutas y Ruteo Invisible por Rol:
+ * - SUPER_ADMIN -> /admin (con permiso de asistir onboarding en /dashboard/menu)
+ * - DUENO / ENCARGADO -> /dashboard, /caja, /cocina
+ * - PIN_CAJA -> exclusivamente /caja (bloqueado de /dashboard, /admin y /cocina)
+ * - PIN_COCINA -> exclusivamente /cocina (bloqueado de /dashboard, /admin y /caja)
+ * - Sin sesión -> /login o /acceso-pin
  */
 export function middleware(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
@@ -16,15 +21,21 @@ export function middleware(request: NextRequest) {
     if (!session) {
       return NextResponse.redirect(new URL("/login", request.url));
     }
-    const target = session.rol === "SUPER_ADMIN" ? "/admin" : "/dashboard";
-    return NextResponse.redirect(new URL(target, request.url));
+    return NextResponse.redirect(
+      new URL(resolveDefaultRouteForRole(session.rol), request.url)
+    );
   }
 
   if (pathname.startsWith("/login")) {
     if (session && !searchParams.get("error")) {
-      const target = session.rol === "SUPER_ADMIN" ? "/admin" : "/dashboard";
-      return NextResponse.redirect(new URL(target, request.url));
+      return NextResponse.redirect(
+        new URL(resolveDefaultRouteForRole(session.rol), request.url)
+      );
     }
+    return NextResponse.next();
+  }
+
+  if (pathname.startsWith("/acceso-pin")) {
     return NextResponse.next();
   }
 
@@ -34,18 +45,49 @@ export function middleware(request: NextRequest) {
       return NextResponse.redirect(new URL("/login", request.url));
     }
     if (session.rol !== "SUPER_ADMIN") {
-      return NextResponse.redirect(new URL("/dashboard", request.url));
+      return NextResponse.redirect(
+        new URL(resolveDefaultRouteForRole(session.rol), request.url)
+      );
     }
     return NextResponse.next();
   }
 
-  // Protección estricta de /dashboard (Exclusivo DUENO y ENCARGADO)
+  // Protección estricta de /dashboard y submódulos (Bloqueado para PIN_CAJA y PIN_COCINA)
   if (pathname.startsWith("/dashboard")) {
     if (!session) {
       return NextResponse.redirect(new URL("/login", request.url));
     }
-    if (session.rol === "SUPER_ADMIN") {
+    if (session.rol === "PIN_CAJA" || session.rol === "PIN_COCINA") {
+      return NextResponse.redirect(
+        new URL(resolveDefaultRouteForRole(session.rol), request.url)
+      );
+    }
+    if (session.rol === "SUPER_ADMIN" && pathname === "/dashboard") {
       return NextResponse.redirect(new URL("/admin", request.url));
+    }
+    return NextResponse.next();
+  }
+
+  // Protección de /caja
+  if (pathname.startsWith("/caja")) {
+    if (!session) {
+      return NextResponse.redirect(new URL("/acceso-pin?rol=CAJA", request.url));
+    }
+    if (session.rol === "PIN_COCINA") {
+      return NextResponse.redirect(new URL("/cocina", request.url));
+    }
+    return NextResponse.next();
+  }
+
+  // Protección de /cocina
+  if (pathname.startsWith("/cocina")) {
+    if (!session) {
+      return NextResponse.redirect(
+        new URL("/acceso-pin?rol=COCINA", request.url)
+      );
+    }
+    if (session.rol === "PIN_CAJA") {
+      return NextResponse.redirect(new URL("/caja", request.url));
     }
     return NextResponse.next();
   }
@@ -54,5 +96,13 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/login", "/admin/:path*", "/dashboard/:path*"]
+  matcher: [
+    "/",
+    "/login",
+    "/acceso-pin",
+    "/admin/:path*",
+    "/dashboard/:path*",
+    "/caja/:path*",
+    "/cocina/:path*"
+  ]
 };

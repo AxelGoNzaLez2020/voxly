@@ -29,6 +29,14 @@ function base64UrlDecode(input: string): Buffer {
   return Buffer.from(base64, "base64");
 }
 
+const VALID_ROLES = new Set<UserRole>([
+  "SUPER_ADMIN",
+  "DUENO",
+  "ENCARGADO",
+  "PIN_CAJA",
+  "PIN_COCINA"
+]);
+
 /**
  * Firma un token JWT con HMAC-SHA256 usando el SESSION_SECRET del servidor.
  */
@@ -102,9 +110,7 @@ export function verifySessionJwt(
     if (
       typeof decoded.sub !== "string" ||
       typeof decoded.email !== "string" ||
-      (decoded.rol !== "SUPER_ADMIN" &&
-        decoded.rol !== "DUENO" &&
-        decoded.rol !== "ENCARGADO")
+      !VALID_ROLES.has(decoded.rol)
     ) {
       return null;
     }

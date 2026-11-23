@@ -4,19 +4,45 @@
  */
 export const API_BASE_URL = "/api";
 
+export type ClientUserRole =
+  | "SUPER_ADMIN"
+  | "DUENO"
+  | "ENCARGADO"
+  | "PIN_CAJA"
+  | "PIN_COCINA";
+
 export interface DecodedClientJwt {
   readonly sub: string;
   readonly email: string;
   readonly nombre: string;
-  readonly rol: "SUPER_ADMIN" | "DUENO" | "ENCARGADO";
+  readonly rol: ClientUserRole;
   readonly organizacionId: string | null;
   readonly sucursalId: string | null;
   readonly exp: number;
 }
 
 /**
+ * Resolves the default home route for any authenticated role.
+ */
+export function resolveDefaultRouteForRole(rol: ClientUserRole): string {
+  switch (rol) {
+    case "SUPER_ADMIN":
+      return "/admin";
+    case "PIN_CAJA":
+      return "/caja";
+    case "PIN_COCINA":
+      return "/cocina";
+    case "DUENO":
+    case "ENCARGADO":
+    default:
+      return "/dashboard";
+  }
+}
+
+/**
  * Decodifica el segmento de payload de un JWT en el Edge Middleware de Next.js
- * para enrutamiento invisible por rol (Opción A: SUPER_ADMIN -> /admin, DUENO/ENCARGADO -> /dashboard).
+ * para enrutamiento invisible por rol (SUPER_ADMIN -> /admin, DUENO/ENCARGADO -> /dashboard,
+ * PIN_CAJA -> /caja, PIN_COCINA -> /cocina).
  */
 export function decodeJwtPayloadForRouting(
   token: string | undefined | null
@@ -39,7 +65,9 @@ export function decodeJwtPayloadForRouting(
     if (
       data.rol !== "SUPER_ADMIN" &&
       data.rol !== "DUENO" &&
-      data.rol !== "ENCARGADO"
+      data.rol !== "ENCARGADO" &&
+      data.rol !== "PIN_CAJA" &&
+      data.rol !== "PIN_COCINA"
     ) {
       return null;
     }

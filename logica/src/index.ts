@@ -6,6 +6,23 @@
  * PROHIBIDO importar clientes HTTP, React, Prisma, node:crypto o /apis aquí.
  */
 
+export {
+  calcularResumenPedido,
+  evaluarCancelacionPedido,
+  validarTransicionPedido,
+  type CalculoResumenPedidoInput,
+  type CanceladoPorActor,
+  type ConfigCancelacionSucursal,
+  type EstadoPedidoOperativo,
+  type ItemCalculoPedidoInput,
+  type ItemPedidoCalculado,
+  type ModificadorSeleccionadoInput,
+  type PedidoParaCancelacion,
+  type ResultadoEvaluacionCancelacion,
+  type ResumenPedidoCalculado,
+  type TipoEntregaPedido
+} from "./pedidos.js";
+
 /**
  * Devuelve una máscara segura (`••••••••9f3a`) a partir de un payload cifrado v1:iv:tag:cipher
  * sin desencriptar ni requerir `node:crypto`.
@@ -33,7 +50,12 @@ export type TenantRubro =
   | "COMERCIO_MINORISTA"
   | "OTRO";
 
-export type UserRole = "SUPER_ADMIN" | "DUENO" | "ENCARGADO";
+export type UserRole =
+  | "SUPER_ADMIN"
+  | "DUENO"
+  | "ENCARGADO"
+  | "PIN_CAJA"
+  | "PIN_COCINA";
 
 export type PlanSaaS = "ESENCIAL" | "PRO" | "ENTERPRISE";
 
@@ -66,17 +88,10 @@ export interface FormatGuaraniesOptions {
   readonly includeSymbol?: boolean;
 }
 
-/**
- * Normaliza un correo electrónico de forma determinista (trim + lowercase)
- * para comparaciones seguras en la Lista Blanca Google OAuth.
- */
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-/**
- * Genera un slug URL-safe determinista a partir del nombre comercial de la Organización.
- */
 export function slugifyTenantName(nombre: string): string {
   const cleaned = nombre
     .normalize("NFD")
@@ -88,9 +103,6 @@ export function slugifyTenantName(nombre: string): string {
   return cleaned.length > 0 ? cleaned : "org-voxly";
 }
 
-/**
- * Calcula el porcentaje de uso de minutos de voz y su nivel de alerta ("NORMAL" | "ALERTA_80" | "LIMITE_100").
- */
 export function calculateVoiceQuotaStatus(
   usedMinutes: number,
   limitMinutes: number
@@ -111,11 +123,6 @@ export function calculateVoiceQuotaStatus(
   return { percentage: pct, level: "NORMAL" };
 }
 
-/**
- * Formatea de manera 100% determinista un monto numérico en Guaraníes Paraguayos (PYG).
- * No depende de la implementación de ICU del sistema operativo para evitar variaciones
- * de espacios no separables (NBSP) entre distintos servidores Linux/Windows.
- */
 export function formatGuaranies(
   amount: number | bigint,
   options?: FormatGuaraniesOptions
@@ -148,9 +155,6 @@ export function formatGuaranies(
     : `${prefix}${formattedDigits}`;
 }
 
-/**
- * Construye un TenantContext validado Multi-Sucursal con los valores base de Paraguay (`America/Asuncion`, `PYG`).
- */
 export function createTenantContext(input: {
   readonly organizacionId?: string;
   readonly restauranteId?: string;

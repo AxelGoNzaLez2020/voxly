@@ -56,8 +56,10 @@ Desktop.ini
 *.swo
 *~
 
-# 8. Volúmenes locales de Docker (si llegaran a mapearse a disco)
+# 8. Volúmenes locales de Docker y archivos subidos locales (/uploads)
 .docker-data/
 redis-data/
 evolution-data/
 postgres-data/
+uploads/
+backend/uploads/

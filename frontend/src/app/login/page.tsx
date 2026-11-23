@@ -263,8 +263,8 @@ function LoginContent() {
           <div className="mt-5 flex w-full justify-center">
             <button
               type="button"
-              onClick={() => setShowPinModal(true)}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-400 transition-colors hover:text-[#2CEAA3] active:scale-[0.98]"
+              onClick={() => router.push("/acceso-pin")}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-400 transition-colors hover:text-[#007BFF] active:scale-[0.98]"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-[#007BFF]" />
               <span>Acceso rápido Caja / Cocina</span>

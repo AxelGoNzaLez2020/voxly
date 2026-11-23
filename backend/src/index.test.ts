@@ -241,7 +241,7 @@ describe("@voxly/backend — Seguridad JWT HttpOnly, Aislamiento Multi-Sucursal 
         });
         assert.equal(managerCrossBranch.statusCode, 403);
 
-        // 8. Kill Switch Global de Organización bloquea al DUENO en el acto
+        // 8. FASE 2 E2E: Importador IA + Caché Redis + PIN Caja/Cocina + KDS Cero Precios + Reportes
         const ownerLogin = await app.inject({
           method: "POST",
           url: "/auth/google/login",
@@ -251,6 +251,189 @@ describe("@voxly/backend — Seguridad JWT HttpOnly, Aislamiento Multi-Sucursal 
         const ownerCookie =
           String(ownerLogin.headers["set-cookie"] ?? "").split(";")[0] ?? "";
 
+        // 8.1 Confirmar importación de platos con modificadores y costos -> reconstruye caché Redis
+        const importConfirmRes = await app.inject({
+          method: "POST",
+          url: "/operacion/menu/import-confirm",
+          headers: { cookie: ownerCookie },
+          payload: {
+            sucursal_id: casaMatrizId,
+            reemplazar_catalogo: true,
+            platos: [
+              {
+                nombre: "Bife de Chorizo 400g",
+                descripcion: "Corte premium a las brasas",
+                categoria: "Cortes a la Parrilla",
+                precio_gs: 95000,
+                costo_insumo_gs: 42000,
+                modificadores: [
+                  {
+                    nombre: "Extra Chimichurri",
+                    precio_extra: 5000,
+                    obligatorio: false
+                  }
+                ]
+              }
+            ]
+          }
+        });
+        assert.equal(importConfirmRes.statusCode, 201);
+
+        // 8.2 Configurar código de acceso y PIN de Caja (1234) y Cocina (5678)
+        const testAccessCode = `E2E-${Date.now().toString().slice(-5)}`;
+        await app.inject({
+          method: "PUT",
+          url: "/operacion/configuracion/reglas",
+          headers: { cookie: ownerCookie },
+          payload: {
+            sucursal_id: casaMatrizId,
+            codigo_acceso: testAccessCode,
+            permite_cancelacion_cliente: true,
+            minutos_limite_cancelacion: 5
+          }
+        });
+
+        const pinCajaGen = await app.inject({
+          method: "POST",
+          url: "/operacion/configuracion/pins",
+          headers: { cookie: ownerCookie },
+          payload: {
+            sucursal_id: casaMatrizId,
+            rol_operativo: "CAJA",
+            pin: "1234"
+          }
+        });
+        assert.equal(pinCajaGen.statusCode, 200);
+
+        const pinCocinaGen = await app.inject({
+          method: "POST",
+          url: "/operacion/configuracion/pins",
+          headers: { cookie: ownerCookie },
+          payload: {
+            sucursal_id: casaMatrizId,
+            rol_operativo: "COCINA",
+            pin: "5678"
+          }
+        });
+        assert.equal(pinCocinaGen.statusCode, 200);
+
+        // 8.3 Login por PIN de Caja y verificación de bloqueo 403 hacia /operacion/reportes y /tenant/dashboard-summary
+        const pinCajaLogin = await app.inject({
+          method: "POST",
+          url: "/auth/pin/login",
+          payload: {
+            codigo_acceso: testAccessCode,
+            rol_operativo: "CAJA",
+            pin: "1234"
+          }
+        });
+        assert.equal(pinCajaLogin.statusCode, 200);
+        const pinCajaCookie =
+          String(pinCajaLogin.headers["set-cookie"] ?? "").split(";")[0] ?? "";
+
+        const pinCajaBlockedReports = await app.inject({
+          method: "GET",
+          url: "/operacion/reportes",
+          headers: { cookie: pinCajaCookie }
+        });
+        assert.equal(pinCajaBlockedReports.statusCode, 403);
+
+        const pinCajaBlockedDash = await app.inject({
+          method: "GET",
+          url: "/tenant/dashboard-summary",
+          headers: { cookie: pinCajaCookie }
+        });
+        assert.equal(pinCajaBlockedDash.statusCode, 403);
+
+        // 8.4 Crear pedido manual desde Caja y verificar privacidad CERO PRECIOS en Cocina KDS
+        const menuRes = await app.inject({
+          method: "GET",
+          url: `/operacion/menu?sucursalId=${casaMatrizId}`,
+          headers: { cookie: ownerCookie }
+        });
+        assert.equal(menuRes.statusCode, 200);
+        const firstProdId =
+          (
+            JSON.parse(menuRes.body) as {
+              productos: Array<{ id: string }>;
+            }
+          ).productos[0]?.id ?? "";
+        assert.ok(firstProdId);
+
+        const manualOrderRes = await app.inject({
+          method: "POST",
+          url: "/operacion/caja/pedidos-manual",
+          headers: { cookie: pinCajaCookie },
+          payload: {
+            sucursal_id: casaMatrizId,
+            tipo_entrega: "MOSTRADOR",
+            metodo_pago: "EFECTIVO",
+            pagado: true,
+            cliente_nombre: "Cliente E2E",
+            ruc_factura: "80012345-6",
+            razon_social: "Cliente E2E S.A.",
+            enviar_directo_a_cocina: true,
+            items: [
+              {
+                producto_id: firstProdId,
+                cantidad: 2,
+                notas_item: "Termino medio",
+                modificadores: [
+                  { nombre: "Extra Chimichurri", precio_extra: 5000 }
+                ]
+              }
+            ]
+          }
+        });
+        assert.equal(manualOrderRes.statusCode, 201);
+
+        // Login por PIN de Cocina y consulta de comandas KDS -> CERO PRECIOS en el payload JSON
+        const pinCocinaLogin = await app.inject({
+          method: "POST",
+          url: "/auth/pin/login",
+          payload: {
+            codigo_acceso: testAccessCode,
+            rol_operativo: "COCINA",
+            pin: "5678"
+          }
+        });
+        assert.equal(pinCocinaLogin.statusCode, 200);
+        const pinCocinaCookie =
+          String(pinCocinaLogin.headers["set-cookie"] ?? "").split(";")[0] ??
+          "";
+
+        const kdsRes = await app.inject({
+          method: "GET",
+          url: "/operacion/cocina/pedidos",
+          headers: { cookie: pinCocinaCookie }
+        });
+        assert.equal(kdsRes.statusCode, 200);
+        assert.equal(kdsRes.body.includes("precioUnitario"), false);
+        assert.equal(kdsRes.body.includes("subtotal"), false);
+        assert.equal(kdsRes.body.includes("costoDelivery"), false);
+        assert.equal(kdsRes.body.includes("95000"), false);
+
+        // 8.5 Reportes de Ventas y Cierre de Caja para el Dueño
+        const reportesRes = await app.inject({
+          method: "GET",
+          url: `/operacion/reportes?sucursalId=${casaMatrizId}&preset=HOY`,
+          headers: { cookie: ownerCookie }
+        });
+        assert.equal(reportesRes.statusCode, 200);
+        const reportesData = (
+          JSON.parse(reportesRes.body) as {
+            reportes: {
+              kpis: {
+                ventasTotalesGs: number;
+                gananciaBrutaRealGs: number | null;
+              };
+            };
+          }
+        ).reportes;
+        assert.equal(reportesData.kpis.ventasTotalesGs, 200000);
+        assert.equal(reportesData.kpis.gananciaBrutaRealGs, 116000);
+
+        // 9. Kill Switch Global de Organización bloquea al DUENO en el acto
         await app.inject({
           method: "PATCH",
           url: `/admin/organizaciones/${organizacionId}/kill-switch`,
@@ -265,6 +448,24 @@ describe("@voxly/backend — Seguridad JWT HttpOnly, Aislamiento Multi-Sucursal 
         });
         assert.equal(ownerSuspended.statusCode, 403);
       } finally {
+        await prisma.itemPedido.deleteMany({
+          where: { organizacion_id: organizacionId }
+        });
+        await prisma.pedido.deleteMany({
+          where: { organizacion_id: organizacionId }
+        });
+        await prisma.cliente.deleteMany({
+          where: { organizacion_id: organizacionId }
+        });
+        await prisma.modificadorProducto.deleteMany({
+          where: { organizacion_id: organizacionId }
+        });
+        await prisma.producto.deleteMany({
+          where: { organizacion_id: organizacionId }
+        });
+        await prisma.zonaDelivery.deleteMany({
+          where: { organizacion_id: organizacionId }
+        });
         await prisma.auditLog.deleteMany({
           where: { organizacion_id: organizacionId }
         });

@@ -5,6 +5,7 @@ import rateLimit from "@fastify/rate-limit";
 import { DEFAULT_PARAGUAY_TIMEZONE } from "@voxly/logica";
 import {
   EvolutionWhatsAppProvider,
+  OpenAIMenuExtractorClient,
   type LLMProvider,
   type VoiceProvider,
   type WhatsAppProvider
@@ -13,12 +14,9 @@ import type { AppEnv } from "./config/env.js";
 import { registerAdminRoutes } from "./routes/admin.js";
 import { registerAuthRoutes } from "./routes/auth.js";
 import { registerHealthRoutes } from "./routes/health.js";
+import { registerOperacionRoutes } from "./routes/operacion.js";
 import { registerTenantRoutes } from "./routes/tenant.js";
 
-/**
- * Registro de tipos de la capa privada /apis exclusivamente dentro de /backend.
- * Garantiza en tiempo de compilación que /backend puede orquestar los contratos de /apis.
- */
 export interface BackendPrivateProviders {
   readonly whatsapp?: WhatsAppProvider;
   readonly voice?: VoiceProvider;
@@ -32,9 +30,9 @@ export async function buildServer(env: AppEnv): Promise<FastifyInstance> {
   process.env.TZ = env.TZ || DEFAULT_PARAGUAY_TIMEZONE;
 
   const app = Fastify({
+    bodyLimit: 15 * 1024 * 1024, // 15MB para subida de PDFs o imágenes de carta al Importador IA
     logger: {
       level: env.NODE_ENV === "production" ? "info" : "debug",
-      // Sanitización obligatoria de logs (AGENT_SECURITY_DB.md Sección 4)
       redact: {
         paths: [
           "req.headers.authorization",
@@ -42,6 +40,8 @@ export async function buildServer(env: AppEnv): Promise<FastifyInstance> {
           "req.headers['x-api-key']",
           "*.password",
           "*.pin",
+          "*.pin_caja_hash",
+          "*.pin_cocina_hash",
           "*.token",
           "*.apiKey",
           "*.secret",
@@ -58,13 +58,11 @@ export async function buildServer(env: AppEnv): Promise<FastifyInstance> {
     trustProxy: true
   });
 
-  // 1. Helmet: Cabeceras de seguridad HTTP estrictas
   await app.register(helmet, {
     global: true,
     contentSecurityPolicy: false
   });
 
-  // 2. CORS Estricto: Solo permite el origen explícito configurado en .env con cookies HttpOnly
   const allowedOrigins = env.CORS_ORIGIN.split(",").map((o) => o.trim());
   await app.register(cors, {
     origin: allowedOrigins,
@@ -72,14 +70,11 @@ export async function buildServer(env: AppEnv): Promise<FastifyInstance> {
     credentials: true
   });
 
-  // 3. Rate Limiting Global contra abuso y fuerza bruta
   await app.register(rateLimit, {
-    max: 150,
+    max: 300,
     timeWindow: "1 minute"
   });
 
-  // 4. Manejador Global de Errores Opaco:
-  // PROHIBIDO exponer stack traces, headers, tokens ni URLs internas provenientes de /apis o BD.
   app.setErrorHandler((error, request, reply) => {
     request.log.error(
       {
@@ -106,17 +101,21 @@ export async function buildServer(env: AppEnv): Promise<FastifyInstance> {
     });
   });
 
-  // 5. Instancia del Adaptador Privado de Evolution API (@voxly/apis)
+  // Adaptadores Privados 100% Server-Side (@voxly/apis)
   const whatsappProvider = new EvolutionWhatsAppProvider({
     baseUrl: env.EVOLUTION_API_URL,
     apiKey: env.EVOLUTION_API_KEY
   });
 
-  // 6. Registro de Rutas de Fase 0 y Fase 1
+  const menuExtractor = new OpenAIMenuExtractorClient({
+    apiKey: env.OPENAI_API_KEY
+  });
+
   await registerHealthRoutes(app, env);
   await registerAuthRoutes(app, env);
   await registerAdminRoutes(app, env, whatsappProvider);
   await registerTenantRoutes(app, env, whatsappProvider);
+  await registerOperacionRoutes(app, env, menuExtractor);
 
   return app;
 }

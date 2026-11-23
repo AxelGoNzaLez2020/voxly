@@ -1,10 +1,8 @@
 /**
  * @voxly/apis — CAPA PRIVADA (100% SERVER-SIDE ONLY)
  *
- * ⚠️ REGLA INQUEBRANTABLE DE SEGURIDAD:
+ * REGLA INQUEBRANTABLE DE SEGURIDAD:
  * Este paquete jamás puede ser importado por /frontend ni ejecutado en un navegador.
- * Además del bloqueo estático en ESLint, tsconfig.json y Webpack, esta guardia en tiempo de
- * ejecución aborta inmediatamente si detecta un entorno de cliente web.
  */
 
 const globalScope = globalThis as Record<string, unknown>;
@@ -20,6 +18,14 @@ export type {
   LLMMessage,
   LLMProvider
 } from "./openai/index.js";
+
+export {
+  OpenAIMenuExtractorClient,
+  type MenuExtractionRequest,
+  type MenuExtractionResult,
+  type ModificadorExtraidoIA,
+  type PlatoExtraidoIA
+} from "./openai/menu-extractor.client.js";
 
 export type {
   WhatsAppConnectionState,

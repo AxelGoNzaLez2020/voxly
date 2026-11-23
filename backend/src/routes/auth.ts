@@ -9,12 +9,27 @@ import {
   signSessionJwt,
   verifySessionJwt
 } from "../lib/jwt.js";
+import {
+  checkPinRateLimit,
+  clearPinFailedAttempts,
+  recordPinFailedAttempt,
+  verifyOperationalPin
+} from "../lib/pin-crypto.js";
 import { getPrismaClient } from "../lib/prisma.js";
 
 const DirectGoogleLoginSchema = z.object({
   email: z.string().email("Formato de correo inválido"),
   nombre: z.string().optional(),
   avatarUrl: z.string().url().optional()
+});
+
+const PinLoginSchema = z.object({
+  codigo_acceso: z
+    .string()
+    .min(2, "Ingresa el código corto de la sucursal")
+    .max(40),
+  rol_operativo: z.enum(["CAJA", "COCINA"]),
+  pin: z.string().regex(/^\d{4,6}$/, "El PIN debe tener 4 dígitos numéricos")
 });
 
 function isRealGoogleOAuthConfigured(env: AppEnv): boolean {
@@ -27,12 +42,9 @@ function isRealGoogleOAuthConfigured(env: AppEnv): boolean {
 }
 
 /**
- * Rutas de Autenticación Google OAuth con Ruteo Invisible (Opción A):
- * - Sin registro público y sin botón "Soy Admin".
- * - SUPER_ADMIN -> /admin
- * - DUENO / ENCARGADO (activos) -> /dashboard
- * - Suspendido -> /login?error=suspended
- * - No registrado -> /login?error=unauthorized
+ * Rutas de Autenticación:
+ * 1. Google OAuth Whitelist con Ruteo Invisible (SUPER_ADMIN -> /admin, DUENO/ENCARGADO -> /dashboard)
+ * 2. Acceso Operativo por PIN (/acceso-pin) con Rate Limiting estricto (5 intentos / 15 min) y alcance mínimo (PIN_CAJA -> /caja, PIN_COCINA -> /cocina)
  */
 export async function registerAuthRoutes(
   app: FastifyInstance,
@@ -74,12 +86,10 @@ export async function registerAuthRoutes(
       }
     });
 
-    // 1. Si no existe en la Lista Blanca o está desactivado -> Bloqueo inmediato sin crear usuario
     if (!usuario || !usuario.activo) {
       return { ok: false, reason: "unauthorized" };
     }
 
-    // 2. Si es DUENO o ENCARGADO, verificamos Kill Switch Global y Kill Switch por Sucursal
     if (usuario.rol === "DUENO" || usuario.rol === "ENCARGADO") {
       if (!usuario.organizacion || !usuario.organizacion.activo) {
         return { ok: false, reason: "suspended" };
@@ -92,13 +102,14 @@ export async function registerAuthRoutes(
       }
     }
 
-    // 3. Actualiza ultimo_acceso_at y metadatos de Google
     await prisma.usuario.update({
       where: { id: usuario.id },
       data: {
         ultimo_acceso_at: new Date(),
         ...(input.avatarUrl ? { avatar_url: input.avatarUrl } : {}),
-        ...(input.nombre && input.nombre.trim().length > 0 && usuario.nombre === email
+        ...(input.nombre &&
+        input.nombre.trim().length > 0 &&
+        usuario.nombre === email
           ? { nombre: input.nombre.trim() }
           : {})
       }
@@ -134,7 +145,7 @@ export async function registerAuthRoutes(
     };
   }
 
-  // 1. GET /auth/google — Inicia flujo OAuth 2.0 con Google (o handshake local de desarrollo)
+  // 1. GET /auth/google
   app.get("/auth/google", async (request, reply) => {
     const query = request.query as { email?: string };
 
@@ -166,9 +177,13 @@ export async function registerAuthRoutes(
       .redirect(`${env.FRONTEND_URL}${result.redirectPath}`);
   });
 
-  // 2. GET /auth/google/callback — Callback oficial OAuth 2.0 de Google
+  // 2. GET /auth/google/callback
   app.get("/auth/google/callback", async (request, reply) => {
-    const query = request.query as { code?: string; error?: string; email?: string };
+    const query = request.query as {
+      code?: string;
+      error?: string;
+      email?: string;
+    };
 
     if (query.error) {
       return reply.redirect(`${env.FRONTEND_URL}/login?error=unauthorized`);
@@ -193,7 +208,9 @@ export async function registerAuthRoutes(
         });
 
         if (tokenRes.ok) {
-          const tokenData = (await tokenRes.json()) as { access_token?: string };
+          const tokenData = (await tokenRes.json()) as {
+            access_token?: string;
+          };
           if (tokenData.access_token) {
             const profileRes = await fetch(
               "https://www.googleapis.com/oauth2/v3/userinfo",
@@ -244,7 +261,7 @@ export async function registerAuthRoutes(
       .redirect(`${env.FRONTEND_URL}${result.redirectPath}`);
   });
 
-  // 3. POST /auth/google/login — Autenticación JSON para el botón "Continuar con Google"
+  // 3. POST /auth/google/login
   app.post("/auth/google/login", async (request, reply) => {
     const parsed = DirectGoogleLoginSchema.safeParse(request.body);
     if (!parsed.success) {
@@ -275,7 +292,7 @@ export async function registerAuthRoutes(
           redirectUrl: `/login?error=${result.reason}`,
           message:
             result.reason === "suspended"
-              ? "El acceso de tu organización o sucursal se encuentra suspendido temporalmente (Kill Switch activo)."
+              ? "El acceso de tu organización o sucursal se encuentra suspendido temporalmente."
               : "Tu cuenta de Google no figura en la Lista Blanca autorizada de Voxly."
         });
     }
@@ -290,7 +307,165 @@ export async function registerAuthRoutes(
       });
   });
 
-  // 4. GET /auth/whitelist-preview (Solo en desarrollo local para el selector de cuentas Google)
+  // 4. GET /auth/pin/branch-info?local=CODIGO — Consulta pública segura de nombre de sucursal para /acceso-pin
+  app.get("/auth/pin/branch-info", async (request, reply) => {
+    const query = request.query as { local?: string };
+    const code = (query.local ?? "").trim().toUpperCase();
+
+    if (!code) {
+      return reply.code(400).send({
+        status: "error",
+        code: "MISSING_BRANCH_CODE",
+        message: "Ingresa el código de acceso del local."
+      });
+    }
+
+    const sucursal = await prisma.sucursal.findFirst({
+      where: {
+        codigo_acceso: {
+          equals: code,
+          mode: "insensitive"
+        }
+      },
+      include: {
+        organizacion: {
+          select: {
+            nombre: true,
+            activo: true
+          }
+        }
+      }
+    });
+
+    if (!sucursal || !sucursal.activo || !sucursal.organizacion.activo) {
+      return reply.code(404).send({
+        status: "error",
+        code: "BRANCH_NOT_FOUND_OR_INACTIVE",
+        message: "Código de local no encontrado o sucursal inactiva."
+      });
+    }
+
+    return reply.send({
+      status: "ok",
+      branch: {
+        codigoAcceso: sucursal.codigo_acceso,
+        sucursalNombre: sucursal.nombre,
+        restauranteNombre: sucursal.organizacion.nombre,
+        hasPinCaja: Boolean(sucursal.pin_caja_hash),
+        hasPinCocina: Boolean(sucursal.pin_cocina_hash)
+      }
+    });
+  });
+
+  // 5. POST /auth/pin/login — Autenticación Operativa por PIN con Rate Limiting (5 intentos / 15 min)
+  app.post("/auth/pin/login", async (request, reply) => {
+    const parsed = PinLoginSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        status: "error",
+        code: "INVALID_PIN_PAYLOAD",
+        message:
+          parsed.error.issues[0]?.message ?? "Datos de acceso PIN inválidos."
+      });
+    }
+
+    const codigo = parsed.data.codigo_acceso.trim().toUpperCase();
+    const rolOperativo = parsed.data.rol_operativo;
+    const pin = parsed.data.pin.trim();
+    const clientIp = request.ip || "127.0.0.1";
+
+    const rateCheck = checkPinRateLimit(clientIp, codigo);
+    if (!rateCheck.allowed) {
+      return reply.code(429).send({
+        status: "error",
+        code: "PIN_RATE_LIMIT_EXCEEDED",
+        message:
+          "Demasiados intentos de PIN fallidos. El acceso para este local se bloqueó temporalmente por 15 minutos."
+      });
+    }
+
+    const sucursal = await prisma.sucursal.findFirst({
+      where: {
+        codigo_acceso: {
+          equals: codigo,
+          mode: "insensitive"
+        }
+      },
+      include: {
+        organizacion: true
+      }
+    });
+
+    if (!sucursal || !sucursal.activo || !sucursal.organizacion.activo) {
+      recordPinFailedAttempt(clientIp, codigo);
+      return reply.code(403).send({
+        status: "error",
+        code: "BRANCH_INVALID_OR_SUSPENDED",
+        message: "Código de local inválido o restaurante suspendido."
+      });
+    }
+
+    const targetHash =
+      rolOperativo === "CAJA"
+        ? sucursal.pin_caja_hash
+        : sucursal.pin_cocina_hash;
+
+    if (!targetHash) {
+      return reply.code(403).send({
+        status: "error",
+        code: "PIN_NOT_CONFIGURED",
+        message: `El PIN de ${rolOperativo} aún no fue generado en la configuración de esta sucursal.`
+      });
+    }
+
+    const isValid = verifyOperationalPin(pin, targetHash);
+    if (!isValid) {
+      recordPinFailedAttempt(clientIp, codigo);
+      const afterFail = checkPinRateLimit(clientIp, codigo);
+      return reply.code(401).send({
+        status: "error",
+        code: "INVALID_PIN",
+        remainingAttempts: afterFail.remainingAttempts,
+        message: `PIN incorrecto. Intentos restantes: ${afterFail.remainingAttempts}.`
+      });
+    }
+
+    clearPinFailedAttempts(clientIp, codigo);
+
+    const assignedRole: UserRole =
+      rolOperativo === "CAJA" ? "PIN_CAJA" : "PIN_COCINA";
+    const redirectUrl = rolOperativo === "CAJA" ? "/caja" : "/cocina";
+
+    const token = signSessionJwt(
+      {
+        sub: `pin:${rolOperativo.toLowerCase()}:${sucursal.id}`,
+        email: `${rolOperativo.toLowerCase()}@${sucursal.organizacion.slug}.local`,
+        nombre: `Terminal ${rolOperativo} • ${sucursal.nombre}`,
+        rol: assignedRole,
+        organizacionId: sucursal.organizacion_id,
+        sucursalId: sucursal.id
+      },
+      env.SESSION_SECRET,
+      60 * 60 * 14 // Turno operativo de 14 horas
+    );
+
+    return reply
+      .code(200)
+      .header("Set-Cookie", serializeSessionCookie(token, isProd, 60 * 60 * 14))
+      .send({
+        status: "ok",
+        redirectUrl,
+        session: {
+          rol: assignedRole,
+          organizacionId: sucursal.organizacion_id,
+          sucursalId: sucursal.id,
+          sucursalNombre: sucursal.nombre,
+          restauranteNombre: sucursal.organizacion.nombre
+        }
+      });
+  });
+
+  // 6. GET /auth/whitelist-preview (Solo en desarrollo local)
   app.get("/auth/whitelist-preview", async (_request, reply) => {
     if (env.NODE_ENV === "production") {
       return reply.code(404).send({ status: "error" });
@@ -335,7 +510,7 @@ export async function registerAuthRoutes(
     });
   });
 
-  // 5. GET /auth/me — Verifica la sesión actual desde la cookie HttpOnly y valida Kill Switch en vivo
+  // 7. GET /auth/me — Verifica la sesión actual (Google o PIN)
   app.get("/auth/me", async (request, reply) => {
     const token = extractCookieValue(request.headers.cookie);
     if (!token) {
@@ -356,6 +531,65 @@ export async function registerAuthRoutes(
           code: "INVALID_SESSION",
           message: "Sesión inválida o expirada."
         });
+    }
+
+    if (payload.rol === "PIN_CAJA" || payload.rol === "PIN_COCINA") {
+      if (!payload.organizacionId || !payload.sucursalId) {
+        return reply.code(403).send({ status: "error" });
+      }
+      const sucursal = await prisma.sucursal.findFirst({
+        where: {
+          id: payload.sucursalId,
+          organizacion_id: payload.organizacionId
+        },
+        include: { organizacion: true }
+      });
+
+      if (!sucursal || !sucursal.activo || !sucursal.organizacion.activo) {
+        return reply
+          .code(403)
+          .header("Set-Cookie", serializeClearSessionCookie(isProd))
+          .send({
+            status: "error",
+            code: "BRANCH_SUSPENDED",
+            reason: "suspended"
+          });
+      }
+
+      return reply.send({
+        status: "ok",
+        user: {
+          id: payload.sub,
+          email: payload.email,
+          nombre: payload.nombre,
+          avatarUrl: null,
+          rol: payload.rol,
+          organizacionId: sucursal.organizacion.id,
+          sucursalId: sucursal.id,
+          organizacion: {
+            id: sucursal.organizacion.id,
+            nombre: sucursal.organizacion.nombre,
+            slug: sucursal.organizacion.slug,
+            rubro: sucursal.organizacion.rubro,
+            plan: sucursal.organizacion.plan,
+            moneda: sucursal.organizacion.moneda,
+            zonaHoraria: sucursal.organizacion.zona_horaria,
+            activo: sucursal.organizacion.activo,
+            sucursales: [
+              {
+                id: sucursal.id,
+                nombre: sucursal.nombre,
+                ciudad: sucursal.ciudad,
+                esCasaMatriz: sucursal.es_casa_matriz,
+                activo: sucursal.activo,
+                whatsappConectado: sucursal.whatsapp_conectado,
+                evolutionInstance: sucursal.evolution_instance,
+                codigoAcceso: sucursal.codigo_acceso
+              }
+            ]
+          }
+        }
+      });
     }
 
     const usuario = await prisma.usuario.findUnique({
@@ -436,7 +670,8 @@ export async function registerAuthRoutes(
                 esCasaMatriz: s.es_casa_matriz,
                 activo: s.activo,
                 whatsappConectado: s.whatsapp_conectado,
-                evolutionInstance: s.evolution_instance
+                evolutionInstance: s.evolution_instance,
+                codigoAcceso: s.codigo_acceso
               }))
             }
           : null
@@ -444,7 +679,7 @@ export async function registerAuthRoutes(
     });
   });
 
-  // 6. POST /auth/logout — Destruye la cookie HttpOnly
+  // 8. POST /auth/logout
   app.post("/auth/logout", async (_request, reply) => {
     return reply
       .header("Set-Cookie", serializeClearSessionCookie(isProd))

@@ -1,0 +1,2531 @@
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import { z } from "zod";
+import {
+  calcularResumenPedido,
+  evaluarCancelacionPedido,
+  validarTransicionPedido,
+  type EstadoPedidoOperativo,
+  type TipoEntregaPedido
+} from "@voxly/logica";
+import type { OpenAIMenuExtractorClient } from "@voxly/apis";
+import type { AppEnv } from "../config/env.js";
+import {
+  getCachedBranchMenu,
+  invalidateAndRebuildBranchMenuCache
+} from "../lib/menu-cache.js";
+import { hashOperationalPin } from "../lib/pin-crypto.js";
+import { getPrismaClient } from "../lib/prisma.js";
+import {
+  emitBranchRealtimeEvent,
+  subscribeToBranchRoom
+} from "../lib/realtime.js";
+import {
+  createAuthMiddleware,
+  type AuthenticatedSession
+} from "../middleware/auth.js";
+
+const currentDir = path.dirname(fileURLToPath(import.meta.url));
+const UPLOADS_ROOT = path.resolve(currentDir, "../../uploads/menus");
+
+const CreateProductoSchema = z.object({
+  sucursal_id: z.string().uuid(),
+  nombre: z.string().min(2).max(140),
+  descripcion: z.string().max(400).optional(),
+  categoria: z.string().min(2).max(80),
+  precio_venta: z.coerce.number().int().min(0).optional(),
+  precio_gs: z.coerce.number().int().min(0).optional(),
+  costo_insumo: z.coerce.number().int().min(0).optional(),
+  costo_insumo_gs: z.coerce.number().int().min(0).optional(),
+  disponible: z.boolean().default(true),
+  modificadores: z
+    .array(
+      z.object({
+        nombre: z.string().min(1).max(80),
+        precio_extra: z.coerce.number().int().min(0).default(0),
+        obligatorio: z.boolean().default(false),
+        disponible: z.boolean().optional()
+      })
+    )
+    .default([])
+});
+
+const ExtractAiMenuSchema = z.object({
+  sucursal_id: z.string().uuid(),
+  fileName: z.string().min(1).max(180).optional(),
+  file_name: z.string().min(1).max(180).optional(),
+  mimeType: z.string().optional(),
+  mime_type: z.string().optional(),
+  fileBase64: z.string().optional(),
+  base64_data: z.string().optional(),
+  rawTextOrCsv: z.string().optional(),
+  raw_text: z.string().optional()
+});
+
+const ConfirmImportAiMenuSchema = z.object({
+  sucursal_id: z.string().uuid(),
+  reemplazar_catalogo: z.boolean().optional().default(false),
+  platos: z
+    .array(
+      z.object({
+        categoria: z.string().min(1),
+        nombre: z.string().min(1),
+        descripcion: z.string().optional(),
+        precio_venta: z.coerce.number().int().min(0).optional(),
+        precio_gs: z.coerce.number().int().min(0).optional(),
+        costo_insumo: z.coerce.number().int().min(0).optional(),
+        costo_insumo_gs: z.coerce.number().int().min(0).optional(),
+        confianza_baja: z.boolean().optional(),
+        modificadores: z
+          .array(
+            z.object({
+              nombre: z.string().min(1),
+              precio_extra: z.coerce.number().int().min(0).default(0),
+              obligatorio: z.boolean().default(false)
+            })
+          )
+          .default([])
+      })
+    )
+    .min(1)
+});
+
+const CloneBranchMenuSchema = z.object({
+  source_sucursal_id: z.string().uuid(),
+  target_sucursal_id: z.string().uuid(),
+  reemplazar_destino: z.boolean().optional().default(false)
+});
+
+const UpdateBranchConfigSchema = z.object({
+  sucursal_id: z.string().uuid(),
+  codigo_acceso: z
+    .string()
+    .min(3)
+    .max(30)
+    .regex(/^[A-Za-z0-9_-]+$/, "Solo letras, números y guiones")
+    .optional(),
+  permite_cancelacion_cliente: z.boolean().optional(),
+  minutos_limite_cancelacion: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(120)
+    .optional(),
+  telefono_emergencia: z.string().max(40).nullable().optional()
+});
+
+const GeneratePinSchema = z.object({
+  sucursal_id: z.string().uuid(),
+  rol_operativo: z.enum(["CAJA", "COCINA"]),
+  custom_pin: z
+    .string()
+    .regex(/^\d{4}$/, "El PIN debe ser de 4 dígitos numéricos")
+    .optional(),
+  pin: z
+    .string()
+    .regex(/^\d{4}$/, "El PIN debe ser de 4 dígitos numéricos")
+    .optional()
+});
+
+const CreateZonaDeliverySchema = z.object({
+  sucursal_id: z.string().uuid(),
+  nombre_zona: z.string().min(2).max(100).optional(),
+  nombre: z.string().min(2).max(100).optional(),
+  costo_envio: z.coerce.number().int().min(0).optional(),
+  tarifa_gs: z.coerce.number().int().min(0).optional(),
+  radio_km: z.coerce.number().min(0).nullable().optional(),
+  activa: z.boolean().optional()
+});
+
+const CreateManualPedidoSchema = z.object({
+  sucursal_id: z.string().uuid(),
+  canal: z
+    .enum(["VOZ", "WHATSAPP", "MOSTRADOR", "MANUAL"])
+    .default("MOSTRADOR"),
+  tipo_entrega: z
+    .enum(["DELIVERY", "RETIRO", "MOSTRADOR"])
+    .default("MOSTRADOR"),
+  zona_delivery_id: z.string().uuid().nullable().optional(),
+  metodo_pago: z
+    .enum(["EFECTIVO", "TRANSFERENCIA", "TARJETA", "POS_TARJETA", "QR"])
+    .default("EFECTIVO"),
+  pagado: z.boolean().default(false),
+  con_factura_ruc: z.boolean().default(false),
+  enviar_directo_a_cocina: z.boolean().optional().default(false),
+  cliente_nombre: z.string().max(120).optional(),
+  cliente_telefono: z.string().max(40).optional(),
+  cliente_direccion: z.string().max(240).nullable().optional(),
+  direccion_entrega: z.string().max(240).nullable().optional(),
+  cliente_ruc: z.string().max(40).nullable().optional(),
+  ruc_factura: z.string().max(40).nullable().optional(),
+  cliente_razon_social: z.string().max(140).nullable().optional(),
+  razon_social: z.string().max(140).nullable().optional(),
+  notas_generales: z.string().max(300).nullable().optional(),
+  items: z
+    .array(
+      z.object({
+        producto_id: z.string().uuid(),
+        cantidad: z.coerce.number().int().min(1),
+        notas: z.string().max(160).nullable().optional(),
+        notas_item: z.string().max(160).nullable().optional(),
+        modificadores_ids: z.array(z.string().uuid()).optional(),
+        modificadores: z
+          .array(
+            z.object({
+              id: z.string().uuid().optional(),
+              nombre: z.string(),
+              precio_extra: z.coerce.number().int().min(0)
+            })
+          )
+          .optional()
+      })
+    )
+    .min(1)
+});
+
+const UpdateEstadoPedidoSchema = z.object({
+  nuevo_estado: z
+    .enum(["NUEVO", "EN_COCINA", "LISTO", "EN_CAMINO", "ENTREGADO"])
+    .optional(),
+  estado: z
+    .enum(["NUEVO", "EN_COCINA", "LISTO", "EN_CAMINO", "ENTREGADO"])
+    .optional(),
+  pagado: z.boolean().optional()
+});
+
+const CancelarPedidoSchema = z.object({
+  motivo: z.string().min(2).max(240).optional(),
+  motivo_cancelacion: z.string().min(2).max(240).optional(),
+  actor: z.enum(["CLIENTE_IA", "LOCAL"]).optional(),
+  cancelado_por: z.enum(["CLIENTE_IA", "LOCAL"]).optional(),
+  forzar_local: z.boolean().default(true)
+});
+
+/**
+ * Resuelve y valida qué `sucursalId` tiene permitido operar la sesión actual.
+ */
+async function resolveAuthorizedSucursal(
+  session: AuthenticatedSession,
+  requestedSucursalId: string | undefined | null
+): Promise<{
+  readonly sucursalId: string;
+  readonly organizacionId: string;
+} | null> {
+  const prisma = getPrismaClient();
+
+  if (
+    session.rol === "PIN_CAJA" ||
+    session.rol === "PIN_COCINA" ||
+    session.rol === "ENCARGADO"
+  ) {
+    if (!session.sucursalId || !session.organizacionId) return null;
+    if (requestedSucursalId && requestedSucursalId !== session.sucursalId) {
+      return null;
+    }
+    return {
+      sucursalId: session.sucursalId,
+      organizacionId: session.organizacionId
+    };
+  }
+
+  if (session.rol === "DUENO") {
+    if (!session.organizacionId) return null;
+    if (requestedSucursalId && requestedSucursalId !== "ALL") {
+      const suc = await prisma.sucursal.findFirst({
+        where: {
+          id: requestedSucursalId,
+          organizacion_id: session.organizacionId
+        }
+      });
+      if (!suc) return null;
+      return { sucursalId: suc.id, organizacionId: suc.organizacion_id };
+    }
+
+    const defaultSuc = await prisma.sucursal.findFirst({
+      where: { organizacion_id: session.organizacionId },
+      orderBy: [{ es_casa_matriz: "desc" }, { createdAt: "asc" }]
+    });
+    if (!defaultSuc) return null;
+    return {
+      sucursalId: defaultSuc.id,
+      organizacionId: defaultSuc.organizacion_id
+    };
+  }
+
+  if (session.rol === "SUPER_ADMIN") {
+    if (requestedSucursalId && requestedSucursalId !== "ALL") {
+      const suc = await prisma.sucursal.findUnique({
+        where: { id: requestedSucursalId }
+      });
+      if (!suc) return null;
+      return { sucursalId: suc.id, organizacionId: suc.organizacion_id };
+    }
+    const firstSuc = await prisma.sucursal.findFirst({
+      orderBy: [{ es_casa_matriz: "desc" }, { createdAt: "asc" }]
+    });
+    if (!firstSuc) return null;
+    return {
+      sucursalId: firstSuc.id,
+      organizacionId: firstSuc.organizacion_id
+    };
+  }
+
+  return null;
+}
+
+export async function registerOperacionRoutes(
+  app: FastifyInstance,
+  env: AppEnv,
+  menuExtractor: OpenAIMenuExtractorClient
+): Promise<void> {
+  const prisma = getPrismaClient();
+  const {
+    authenticateRequest,
+    requireCatalogManager,
+    requireTenantMember,
+    requireCajaAccess,
+    requireCocinaAccess
+  } = createAuthMiddleware(env);
+
+  // ==========================================================================
+  // 1. STREAM EN TIEMPO REAL POR SALA DE SUCURSAL (SSE / WEBSOCKET)
+  // ==========================================================================
+  app.get("/operacion/realtime/stream", async (request, reply) => {
+    const session = await authenticateRequest(request, reply);
+    if (!session) return;
+
+    const query = request.query as { sucursalId?: string };
+    const resolved = await resolveAuthorizedSucursal(session, query.sucursalId);
+    if (!resolved) {
+      return reply.code(403).send({
+        status: "error",
+        code: "FORBIDDEN_BRANCH_ROOM",
+        message: "No tienes acceso a la sala en tiempo real de esta sucursal."
+      });
+    }
+
+    reply.raw.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no"
+    });
+
+    reply.raw.write(
+      `event: connected\ndata: ${JSON.stringify({
+        room: `sucursal:${resolved.sucursalId}`,
+        timestamp: new Date().toISOString()
+      })}\n\n`
+    );
+
+    const unsubscribe = subscribeToBranchRoom(resolved.sucursalId, reply.raw);
+    const heartbeat = setInterval(() => {
+      try {
+        reply.raw.write(": ping\n\n");
+      } catch {
+        clearInterval(heartbeat);
+      }
+    }, 20000);
+
+    request.raw.on("close", () => {
+      clearInterval(heartbeat);
+      unsubscribe();
+    });
+  });
+
+  // ==========================================================================
+  // 2. CATÁLOGO, STOCK EN VIVO, IMPORTADOR IA Y CLONADO MULTI-SUCURSAL
+  // ==========================================================================
+  app.get(
+    "/operacion/menu",
+    { preHandler: [requireCatalogManager] },
+    async (request, reply) => {
+      const session = request.authSession;
+      if (!session) return;
+
+      const query = request.query as { sucursalId?: string };
+      const resolved = await resolveAuthorizedSucursal(
+        session,
+        query.sucursalId
+      );
+      if (!resolved) {
+        return reply.code(403).send({
+          status: "error",
+          code: "FORBIDDEN_BRANCH",
+          message: "Sucursal no autorizada."
+        });
+      }
+
+      const [sucursal, allOrgBranches, productos, cachedMenu] =
+        await Promise.all([
+          prisma.sucursal.findUnique({
+            where: { id: resolved.sucursalId },
+            include: { organizacion: true }
+          }),
+          prisma.sucursal.findMany({
+            where: { organizacion_id: resolved.organizacionId },
+            orderBy: [{ es_casa_matriz: "desc" }, { createdAt: "asc" }]
+          }),
+          prisma.producto.findMany({
+            where: {
+              organizacion_id: resolved.organizacionId,
+              sucursal_id: resolved.sucursalId
+            },
+            orderBy: [{ categoria: "asc" }, { nombre: "asc" }],
+            include: {
+              modificadores: {
+                orderBy: { nombre: "asc" }
+              }
+            }
+          }),
+          getCachedBranchMenu(env, resolved.sucursalId)
+        ]);
+
+      if (!sucursal) {
+        return reply.code(404).send({ status: "error", code: "NOT_FOUND" });
+      }
+
+      const mappedBranches = (
+        session.rol === "ENCARGADO"
+          ? allOrgBranches.filter((b) => b.id === session.sucursalId)
+          : allOrgBranches
+      ).map((b) => ({
+        id: b.id,
+        nombre: b.nombre,
+        ciudad: b.ciudad,
+        codigoAcceso: b.codigo_acceso,
+        menuPdfUrl: b.menu_pdf_url,
+        esCasaMatriz: b.es_casa_matriz
+      }));
+
+      return reply.send({
+        status: "ok",
+        sucursal: {
+          id: sucursal.id,
+          nombre: sucursal.nombre,
+          ciudad: sucursal.ciudad,
+          codigoAcceso: sucursal.codigo_acceso,
+          esCasaMatriz: sucursal.es_casa_matriz,
+          menuPdfUrl: sucursal.menu_pdf_url,
+          restauranteNombre: sucursal.organizacion.nombre
+        },
+        sucursales: mappedBranches,
+        sucursalesOrganizacion: mappedBranches,
+        redisCacheStatus: {
+          key: `menu:sucursal:${sucursal.id}`,
+          updatedAt: cachedMenu?.updatedAt ?? null,
+          categoriasActivas: cachedMenu?.categorias.length ?? 0
+        },
+        productos: productos.map((p) => ({
+          id: p.id,
+          nombre: p.nombre,
+          descripcion: p.descripcion,
+          categoria: p.categoria,
+          precioGs: p.precio_venta,
+          precioVenta: p.precio_venta,
+          costoInsumoGs: p.costo_insumo,
+          costoInsumo: p.costo_insumo,
+          disponible: p.disponible,
+          imagenUrl: null,
+          modificadores: p.modificadores.map((m) => ({
+            id: m.id,
+            nombre: m.nombre,
+            precioExtra: m.precio_extra,
+            obligatorio: m.obligatorio,
+            disponible: m.disponible
+          }))
+        }))
+      });
+    }
+  );
+
+  // Crear Producto + Modificadores e invalidar caché Redis
+  app.post(
+    "/operacion/menu/productos",
+    { preHandler: [requireCatalogManager] },
+    async (request, reply) => {
+      const session = request.authSession;
+      const parsed = CreateProductoSchema.safeParse(request.body);
+      if (!session || !parsed.success) {
+        return reply.code(400).send({
+          status: "error",
+          code: "VALIDATION_ERROR",
+          message:
+            parsed.error?.issues[0]?.message ?? "Datos de producto inválidos."
+        });
+      }
+
+      const d = parsed.data;
+      const resolved = await resolveAuthorizedSucursal(session, d.sucursal_id);
+      if (!resolved) {
+        return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+      }
+
+      const precioVenta = d.precio_gs ?? d.precio_venta ?? 0;
+      const costoInsumo = d.costo_insumo_gs ?? d.costo_insumo ?? 0;
+
+      const created = await prisma.$transaction(async (tx) => {
+        const prod = await tx.producto.create({
+          data: {
+            organizacion_id: resolved.organizacionId,
+            sucursal_id: resolved.sucursalId,
+            nombre: d.nombre.trim(),
+            descripcion: d.descripcion?.trim() || null,
+            categoria: d.categoria.trim(),
+            precio_venta: precioVenta,
+            costo_insumo: costoInsumo,
+            disponible: d.disponible
+          }
+        });
+
+        if (d.modificadores.length > 0) {
+          await tx.modificadorProducto.createMany({
+            data: d.modificadores
+              .filter((m) => m.nombre.trim().length > 0)
+              .map((m) => ({
+                organizacion_id: resolved.organizacionId,
+                sucursal_id: resolved.sucursalId,
+                producto_id: prod.id,
+                nombre: m.nombre.trim(),
+                precio_extra: m.precio_extra,
+                obligatorio: m.obligatorio,
+                disponible: m.disponible ?? true
+              }))
+          });
+        }
+
+        return prod;
+      });
+
+      await invalidateAndRebuildBranchMenuCache(env, resolved.sucursalId);
+      emitBranchRealtimeEvent({
+        event: "menu:actualizado",
+        sucursalId: resolved.sucursalId,
+        organizacionId: resolved.organizacionId,
+        data: { productoId: created.id }
+      });
+
+      return reply.code(201).send({
+        status: "ok",
+        productoId: created.id
+      });
+    }
+  );
+
+  // Switch Rápido de Stock en 1 toque (<1s) + regeneración de caché Redis
+  app.patch(
+    "/operacion/menu/productos/:productoId/stock",
+    { preHandler: [requireCatalogManager] },
+    async (request, reply) => {
+      const session = request.authSession;
+      const { productoId } = request.params as { productoId: string };
+      const body = z
+        .object({ disponible: z.boolean() })
+        .safeParse(request.body);
+
+      if (!session || !body.success) {
+        return reply.code(400).send({ status: "error", code: "INVALID_BODY" });
+      }
+
+      const prod = await prisma.producto.findUnique({
+        where: { id: productoId }
+      });
+      if (!prod) {
+        return reply.code(404).send({ status: "error", code: "NOT_FOUND" });
+      }
+
+      const resolved = await resolveAuthorizedSucursal(
+        session,
+        prod.sucursal_id
+      );
+      if (!resolved) {
+        return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+      }
+
+      const updated = await prisma.producto.update({
+        where: { id: prod.id },
+        data: { disponible: body.data.disponible }
+      });
+
+      const rebuilt = await invalidateAndRebuildBranchMenuCache(
+        env,
+        resolved.sucursalId
+      );
+      emitBranchRealtimeEvent({
+        event: "menu:actualizado",
+        sucursalId: resolved.sucursalId,
+        organizacionId: resolved.organizacionId,
+        data: { productoId: updated.id, disponible: updated.disponible }
+      });
+
+      return reply.send({
+        status: "ok",
+        producto: {
+          id: updated.id,
+          disponible: updated.disponible
+        },
+        redisUpdatedAt: rebuilt?.updatedAt ?? null
+      });
+    }
+  );
+
+  // Editar Producto + Modificadores (soporta PUT y PATCH)
+  const updateProductoHandler = async (
+    request: FastifyRequest,
+    reply: import("fastify").FastifyReply
+  ) => {
+    const session = request.authSession;
+    const { productoId } = request.params as { productoId: string };
+    const body = z
+      .object({
+        nombre: z.string().min(2).max(140).optional(),
+        descripcion: z.string().max(400).nullable().optional(),
+        categoria: z.string().min(2).max(80).optional(),
+        precio_venta: z.coerce.number().int().min(0).optional(),
+        precio_gs: z.coerce.number().int().min(0).optional(),
+        costo_insumo: z.coerce.number().int().min(0).optional(),
+        costo_insumo_gs: z.coerce.number().int().min(0).optional(),
+        disponible: z.boolean().optional(),
+        modificadores: z
+          .array(
+            z.object({
+              nombre: z.string().min(1).max(80),
+              precio_extra: z.coerce.number().int().min(0).default(0),
+              obligatorio: z.boolean().default(false),
+              disponible: z.boolean().optional()
+            })
+          )
+          .optional()
+      })
+      .safeParse(request.body);
+
+    if (!session || !body.success) {
+      return reply.code(400).send({ status: "error", code: "INVALID_BODY" });
+    }
+
+    const prod = await prisma.producto.findUnique({
+      where: { id: productoId }
+    });
+    if (!prod) {
+      return reply.code(404).send({ status: "error", code: "NOT_FOUND" });
+    }
+
+    const resolved = await resolveAuthorizedSucursal(session, prod.sucursal_id);
+    if (!resolved) {
+      return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+    }
+
+    const d = body.data;
+    const precioVenta = d.precio_gs ?? d.precio_venta;
+    const costoInsumo = d.costo_insumo_gs ?? d.costo_insumo;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.producto.update({
+        where: { id: prod.id },
+        data: {
+          ...(d.nombre ? { nombre: d.nombre.trim() } : {}),
+          ...(d.descripcion !== undefined
+            ? { descripcion: d.descripcion?.trim() || null }
+            : {}),
+          ...(d.categoria ? { categoria: d.categoria.trim() } : {}),
+          ...(precioVenta !== undefined ? { precio_venta: precioVenta } : {}),
+          ...(costoInsumo !== undefined ? { costo_insumo: costoInsumo } : {}),
+          ...(d.disponible !== undefined ? { disponible: d.disponible } : {})
+        }
+      });
+
+      if (d.modificadores) {
+        await tx.modificadorProducto.deleteMany({
+          where: { producto_id: prod.id }
+        });
+        const validMods = d.modificadores.filter(
+          (m) => m.nombre.trim().length > 0
+        );
+        if (validMods.length > 0) {
+          await tx.modificadorProducto.createMany({
+            data: validMods.map((m) => ({
+              organizacion_id: resolved.organizacionId,
+              sucursal_id: resolved.sucursalId,
+              producto_id: prod.id,
+              nombre: m.nombre.trim(),
+              precio_extra: m.precio_extra,
+              obligatorio: m.obligatorio,
+              disponible: m.disponible ?? true
+            }))
+          });
+        }
+      }
+    });
+
+    await invalidateAndRebuildBranchMenuCache(env, resolved.sucursalId);
+    return reply.send({ status: "ok" });
+  };
+
+  app.patch(
+    "/operacion/menu/productos/:productoId",
+    { preHandler: [requireCatalogManager] },
+    updateProductoHandler
+  );
+  app.put(
+    "/operacion/menu/productos/:productoId",
+    { preHandler: [requireCatalogManager] },
+    updateProductoHandler
+  );
+
+  // Eliminar Producto
+  app.delete(
+    "/operacion/menu/productos/:productoId",
+    { preHandler: [requireCatalogManager] },
+    async (request, reply) => {
+      const session = request.authSession;
+      const { productoId } = request.params as { productoId: string };
+      if (!session) return;
+
+      const prod = await prisma.producto.findUnique({
+        where: { id: productoId }
+      });
+      if (!prod) {
+        return reply.code(404).send({ status: "error", code: "NOT_FOUND" });
+      }
+
+      const resolved = await resolveAuthorizedSucursal(
+        session,
+        prod.sucursal_id
+      );
+      if (!resolved) {
+        return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+      }
+
+      await prisma.producto.delete({ where: { id: prod.id } });
+      await invalidateAndRebuildBranchMenuCache(env, resolved.sucursalId);
+
+      return reply.send({ status: "ok" });
+    }
+  );
+
+  // Importador IA Paso 1: Subir PDF / Imagen / CSV, guardar PDF oficial y extraer tabla editable
+  const extractAiMenuHandler = async (
+    request: FastifyRequest,
+    reply: import("fastify").FastifyReply
+  ) => {
+    const session = request.authSession;
+    const parsed = ExtractAiMenuSchema.safeParse(request.body);
+    if (!session || !parsed.success) {
+      return reply.code(400).send({
+        status: "error",
+        code: "INVALID_UPLOAD",
+        message: "Datos de archivo de carta inválidos."
+      });
+    }
+
+    const d = parsed.data;
+    const resolved = await resolveAuthorizedSucursal(session, d.sucursal_id);
+    if (!resolved) {
+      return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+    }
+
+    const fileName = d.file_name ?? d.fileName ?? "carta_oficial.pdf";
+    const mimeType = d.mime_type ?? d.mimeType ?? "application/pdf";
+    const fileBase64 = d.base64_data ?? d.fileBase64;
+    const rawTextOrCsv = d.raw_text ?? d.rawTextOrCsv;
+
+    let menuPdfUrl: string | null = null;
+
+    if (
+      mimeType === "application/pdf" ||
+      fileName.toLowerCase().endsWith(".pdf")
+    ) {
+      const branchDir = path.join(
+        UPLOADS_ROOT,
+        resolved.organizacionId,
+        resolved.sucursalId
+      );
+      await fs.mkdir(branchDir, { recursive: true });
+      const pdfPath = path.join(branchDir, "carta_oficial.pdf");
+
+      const rawBase64 = fileBase64
+        ? fileBase64.replace(/^data:[^;]+;base64,/, "")
+        : Buffer.from(`%PDF-1.4 Carta Oficial ${fileName}`, "utf8").toString(
+            "base64"
+          );
+
+      await fs.writeFile(pdfPath, Buffer.from(rawBase64, "base64"));
+      menuPdfUrl = `/operacion/menu-pdf/${resolved.sucursalId}`;
+
+      await prisma.sucursal.update({
+        where: { id: resolved.sucursalId },
+        data: { menu_pdf_url: menuPdfUrl }
+      });
+    }
+
+    const rawExtraction = await menuExtractor.extractMenuFromUpload({
+      fileName,
+      mimeType,
+      ...(fileBase64 ? { fileBase64 } : {}),
+      ...(rawTextOrCsv ? { rawTextOrCsv } : {})
+    });
+
+    await invalidateAndRebuildBranchMenuCache(env, resolved.sucursalId);
+
+    return reply.send({
+      status: "ok",
+      menuPdfUrl,
+      extraction: {
+        sourceMode: rawExtraction.usedOpenAI ? "OPENAI_VISION" : "FALLBACK_ASSISTED",
+        warnings: rawExtraction.warningMessage
+          ? [rawExtraction.warningMessage]
+          : [],
+        platos: rawExtraction.platos.map((p) => ({
+          nombre: p.nombre,
+          descripcion: p.descripcion,
+          categoria: p.categoria,
+          precio_gs: p.precio_venta,
+          precio_venta: p.precio_venta,
+          costo_insumo_gs: p.costo_insumo,
+          costo_insumo: p.costo_insumo,
+          confianza_baja: p.confianza_baja,
+          modificadores: p.modificadores
+        }))
+      }
+    });
+  };
+
+  app.post(
+    "/operacion/menu/import-preview",
+    { preHandler: [requireCatalogManager] },
+    extractAiMenuHandler
+  );
+  app.post(
+    "/operacion/menu/importar-ia/extraer",
+    { preHandler: [requireCatalogManager] },
+    extractAiMenuHandler
+  );
+
+  // Servir PDF Oficial de la Carta de la Sucursal
+  app.get(
+    "/operacion/menu-pdf/:sucursalId",
+    { preHandler: [requireCatalogManager] },
+    async (request, reply) => {
+      const session = request.authSession;
+      const { sucursalId } = request.params as { sucursalId: string };
+      if (!session) return;
+
+      const resolved = await resolveAuthorizedSucursal(session, sucursalId);
+      if (!resolved) {
+        return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+      }
+
+      const pdfPath = path.join(
+        UPLOADS_ROOT,
+        resolved.organizacionId,
+        resolved.sucursalId,
+        "carta_oficial.pdf"
+      );
+
+      try {
+        const buf = await fs.readFile(pdfPath);
+        return reply
+          .header("Content-Type", "application/pdf")
+          .header("Content-Disposition", 'inline; filename="carta_oficial.pdf"')
+          .send(buf);
+      } catch {
+        return reply.code(404).send({
+          status: "error",
+          code: "PDF_NOT_FOUND",
+          message: "El archivo PDF de la carta no se encuentra en el servidor."
+        });
+      }
+    }
+  );
+
+  // Importador IA Paso 2: Confirmar e Importar X platos revisados en transacción atómica
+  const confirmImportHandler = async (
+    request: FastifyRequest,
+    reply: import("fastify").FastifyReply
+  ) => {
+    const session = request.authSession;
+    const parsed = ConfirmImportAiMenuSchema.safeParse(request.body);
+    if (!session || !parsed.success) {
+      return reply.code(400).send({
+        status: "error",
+        code: "INVALID_IMPORT_PAYLOAD",
+        message: "Revisa los platos a importar."
+      });
+    }
+
+    const d = parsed.data;
+    const resolved = await resolveAuthorizedSucursal(session, d.sucursal_id);
+    if (!resolved) {
+      return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+    }
+
+    let importedCount = 0;
+
+    await prisma.$transaction(async (tx) => {
+      if (d.reemplazar_catalogo) {
+        await tx.modificadorProducto.deleteMany({
+          where: {
+            organizacion_id: resolved.organizacionId,
+            sucursal_id: resolved.sucursalId
+          }
+        });
+      }
+
+      for (const plato of d.platos) {
+        const precioVenta = plato.precio_gs ?? plato.precio_venta ?? 0;
+        const costoInsumo = plato.costo_insumo_gs ?? plato.costo_insumo ?? 0;
+
+        const createdProd = await tx.producto.create({
+          data: {
+            organizacion_id: resolved.organizacionId,
+            sucursal_id: resolved.sucursalId,
+            categoria: plato.categoria.trim(),
+            nombre: plato.nombre.trim(),
+            descripcion: plato.descripcion?.trim() || null,
+            precio_venta: precioVenta,
+            costo_insumo: costoInsumo,
+            disponible: true
+          }
+        });
+
+        if (plato.modificadores.length > 0) {
+          await tx.modificadorProducto.createMany({
+            data: plato.modificadores
+              .filter((m) => m.nombre.trim().length > 0)
+              .map((m) => ({
+                organizacion_id: resolved.organizacionId,
+                sucursal_id: resolved.sucursalId,
+                producto_id: createdProd.id,
+                nombre: m.nombre.trim(),
+                precio_extra: m.precio_extra,
+                obligatorio: m.obligatorio,
+                disponible: true
+              }))
+          });
+        }
+
+        importedCount++;
+      }
+    });
+
+    const rebuilt = await invalidateAndRebuildBranchMenuCache(
+      env,
+      resolved.sucursalId
+    );
+
+    return reply.code(201).send({
+      status: "ok",
+      importedCount,
+      redisUpdatedAt: rebuilt?.updatedAt ?? null
+    });
+  };
+
+  app.post(
+    "/operacion/menu/import-confirm",
+    { preHandler: [requireCatalogManager] },
+    confirmImportHandler
+  );
+  app.post(
+    "/operacion/menu/importar-ia/confirmar",
+    { preHandler: [requireCatalogManager] },
+    confirmImportHandler
+  );
+
+  // Clonar Menú entre Sucursales de la misma Organización
+  const cloneMenuHandler = async (
+    request: FastifyRequest,
+    reply: import("fastify").FastifyReply
+  ) => {
+    const session = request.authSession;
+    const parsed = CloneBranchMenuSchema.safeParse(request.body);
+    if (!session || !parsed.success) {
+      return reply.code(400).send({ status: "error", code: "INVALID_BODY" });
+    }
+
+    if (session.rol === "ENCARGADO") {
+      return reply.code(403).send({
+        status: "error",
+        code: "FORBIDDEN_CLONE",
+        message:
+          "Solo el DUEÑO o SUPER_ADMIN puede clonar menús entre sucursales."
+      });
+    }
+
+    const { source_sucursal_id, target_sucursal_id } = parsed.data;
+    if (source_sucursal_id === target_sucursal_id) {
+      return reply.code(400).send({
+        status: "error",
+        code: "SAME_BRANCH",
+        message: "La sucursal origen y destino deben ser distintas."
+      });
+    }
+
+    const [sourceBranch, targetBranch] = await Promise.all([
+      prisma.sucursal.findUnique({
+        where: { id: source_sucursal_id },
+        include: {
+          productos: {
+            include: { modificadores: true }
+          }
+        }
+      }),
+      prisma.sucursal.findUnique({
+        where: { id: target_sucursal_id }
+      })
+    ]);
+
+    if (
+      !sourceBranch ||
+      !targetBranch ||
+      sourceBranch.organizacion_id !== targetBranch.organizacion_id
+    ) {
+      return reply.code(403).send({
+        status: "error",
+        code: "CROSS_ORG_CLONE_FORBIDDEN",
+        message: "Ambas sucursales deben pertenecer al mismo restaurante."
+      });
+    }
+
+    if (
+      session.rol === "DUENO" &&
+      sourceBranch.organizacion_id !== session.organizacionId
+    ) {
+      return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+    }
+
+    let clonedCount = 0;
+
+    await prisma.$transaction(async (tx) => {
+      for (const prod of sourceBranch.productos) {
+        const newProd = await tx.producto.create({
+          data: {
+            organizacion_id: targetBranch.organizacion_id,
+            sucursal_id: targetBranch.id,
+            nombre: prod.nombre,
+            descripcion: prod.descripcion,
+            categoria: prod.categoria,
+            precio_venta: prod.precio_venta,
+            costo_insumo: prod.costo_insumo,
+            disponible: true
+          }
+        });
+
+        if (prod.modificadores.length > 0) {
+          await tx.modificadorProducto.createMany({
+            data: prod.modificadores.map((m) => ({
+              organizacion_id: targetBranch.organizacion_id,
+              sucursal_id: targetBranch.id,
+              producto_id: newProd.id,
+              nombre: m.nombre,
+              precio_extra: m.precio_extra,
+              obligatorio: m.obligatorio,
+              disponible: true
+            }))
+          });
+        }
+
+        clonedCount++;
+      }
+    });
+
+    await invalidateAndRebuildBranchMenuCache(env, targetBranch.id);
+
+    return reply.send({
+      status: "ok",
+      clonedCount
+    });
+  };
+
+  app.post(
+    "/operacion/menu/clone",
+    { preHandler: [requireCatalogManager] },
+    cloneMenuHandler
+  );
+  app.post(
+    "/operacion/menu/clonar",
+    { preHandler: [requireCatalogManager] },
+    cloneMenuHandler
+  );
+
+  // ==========================================================================
+  // 3. CONFIGURACIÓN OPERATIVA, ACCESOS POR PIN Y ZONAS DE DELIVERY
+  // ==========================================================================
+  app.get(
+    "/operacion/configuracion",
+    { preHandler: [requireTenantMember] },
+    async (request, reply) => {
+      const session = request.authSession;
+      if (!session) return;
+
+      const query = request.query as { sucursalId?: string };
+      const resolved = await resolveAuthorizedSucursal(
+        session,
+        query.sucursalId
+      );
+      if (!resolved) {
+        return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+      }
+
+      const [sucursal, allBranches, zonas] = await Promise.all([
+        prisma.sucursal.findUnique({
+          where: { id: resolved.sucursalId },
+          include: { organizacion: true }
+        }),
+        prisma.sucursal.findMany({
+          where: { organizacion_id: resolved.organizacionId },
+          orderBy: [{ es_casa_matriz: "desc" }, { createdAt: "asc" }]
+        }),
+        prisma.zonaDelivery.findMany({
+          where: {
+            organizacion_id: resolved.organizacionId,
+            sucursal_id: resolved.sucursalId
+          },
+          orderBy: { costo_envio: "asc" }
+        })
+      ]);
+
+      if (!sucursal) {
+        return reply.code(404).send({ status: "error", code: "NOT_FOUND" });
+      }
+
+      const mappedBranches = (
+        session.rol === "ENCARGADO"
+          ? allBranches.filter((b) => b.id === session.sucursalId)
+          : allBranches
+      ).map((b) => ({
+        id: b.id,
+        nombre: b.nombre,
+        ciudad: b.ciudad,
+        codigoAcceso: b.codigo_acceso
+      }));
+
+      return reply.send({
+        status: "ok",
+        configuracion: {
+          id: sucursal.id,
+          sucursalId: sucursal.id,
+          nombre: sucursal.nombre,
+          sucursalNombre: sucursal.nombre,
+          ciudad: sucursal.ciudad,
+          direccion: sucursal.direccion,
+          telefonoLocal: sucursal.telefono_local,
+          telefonoEmergencia: sucursal.telefono_emergencia,
+          restauranteNombre: sucursal.organizacion.nombre,
+          codigoAcceso: sucursal.codigo_acceso ?? "LOCAL-01",
+          permiteCancelacionCliente: sucursal.permite_cancelacion_cliente,
+          minutosLimiteCancelacion: sucursal.minutos_limite_cancelacion,
+          hasPinCaja: Boolean(sucursal.pin_caja_hash),
+          hasPinCocina: Boolean(sucursal.pin_cocina_hash),
+          zonasDelivery: zonas.map((z) => ({
+            id: z.id,
+            nombre: z.nombre_zona,
+            nombreZona: z.nombre_zona,
+            tarifaGs: z.costo_envio,
+            costoEnvio: z.costo_envio,
+            radioKm: z.radio_km,
+            activa: true
+          }))
+        },
+        sucursales: mappedBranches,
+        sucursalesDisponibles: mappedBranches
+      });
+    }
+  );
+
+  const updateReglasHandler = async (
+    request: FastifyRequest,
+    reply: import("fastify").FastifyReply
+  ) => {
+    const session = request.authSession;
+    const parsed = UpdateBranchConfigSchema.safeParse(request.body);
+    if (!session || !parsed.success) {
+      return reply.code(400).send({
+        status: "error",
+        code: "INVALID_CONFIG",
+        message: parsed.error?.issues[0]?.message ?? "Configuración inválida."
+      });
+    }
+
+    const d = parsed.data;
+    const resolved = await resolveAuthorizedSucursal(session, d.sucursal_id);
+    if (!resolved) {
+      return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+    }
+
+    const updated = await prisma.sucursal.update({
+      where: { id: resolved.sucursalId },
+      data: {
+        ...(d.codigo_acceso
+          ? { codigo_acceso: d.codigo_acceso.trim().toUpperCase() }
+          : {}),
+        ...(d.permite_cancelacion_cliente !== undefined
+          ? { permite_cancelacion_cliente: d.permite_cancelacion_cliente }
+          : {}),
+        ...(d.minutos_limite_cancelacion !== undefined
+          ? { minutos_limite_cancelacion: d.minutos_limite_cancelacion }
+          : {}),
+        ...(d.telefono_emergencia !== undefined
+          ? { telefono_emergencia: d.telefono_emergencia }
+          : {})
+      }
+    });
+
+    return reply.send({
+      status: "ok",
+      configuracion: {
+        codigoAcceso: updated.codigo_acceso,
+        permiteCancelacionCliente: updated.permite_cancelacion_cliente,
+        minutosLimiteCancelacion: updated.minutos_limite_cancelacion
+      }
+    });
+  };
+
+  app.patch(
+    "/operacion/configuracion/reglas",
+    { preHandler: [requireTenantMember] },
+    updateReglasHandler
+  );
+  app.put(
+    "/operacion/configuracion/reglas",
+    { preHandler: [requireTenantMember] },
+    updateReglasHandler
+  );
+
+  // Generar o Regenerar PIN de 4 dígitos para Caja o Cocina (se devuelve 1 sola vez en claro, en BD solo hash)
+  const generatePinHandler = async (
+    request: FastifyRequest,
+    reply: import("fastify").FastifyReply
+  ) => {
+    const session = request.authSession;
+    const parsed = GeneratePinSchema.safeParse(request.body);
+    if (!session || !parsed.success) {
+      return reply.code(400).send({ status: "error", code: "INVALID_BODY" });
+    }
+
+    const d = parsed.data;
+    const resolved = await resolveAuthorizedSucursal(session, d.sucursal_id);
+    if (!resolved) {
+      return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+    }
+
+    const plainPin =
+      d.pin ?? d.custom_pin ?? String(crypto.randomInt(1000, 10000));
+    const hashed = hashOperationalPin(plainPin);
+
+    const updated = await prisma.sucursal.update({
+      where: { id: resolved.sucursalId },
+      data:
+        d.rol_operativo === "CAJA"
+          ? { pin_caja_hash: hashed }
+          : { pin_cocina_hash: hashed }
+    });
+
+    return reply.send({
+      status: "ok",
+      rolOperativo: d.rol_operativo,
+      pinPlainOneTime: plainPin,
+      plainPinOnce: plainPin,
+      codigoAcceso: updated.codigo_acceso ?? "LOCAL-01"
+    });
+  };
+
+  app.post(
+    "/operacion/configuracion/pins",
+    { preHandler: [requireTenantMember] },
+    generatePinHandler
+  );
+  app.post(
+    "/operacion/configuracion/generar-pin",
+    { preHandler: [requireTenantMember] },
+    generatePinHandler
+  );
+
+  // Crear Zona de Delivery
+  app.post(
+    "/operacion/configuracion/zonas",
+    { preHandler: [requireTenantMember] },
+    async (request, reply) => {
+      const session = request.authSession;
+      const parsed = CreateZonaDeliverySchema.safeParse(request.body);
+      if (!session || !parsed.success) {
+        return reply.code(400).send({ status: "error", code: "INVALID_ZONA" });
+      }
+
+      const d = parsed.data;
+      const resolved = await resolveAuthorizedSucursal(session, d.sucursal_id);
+      if (!resolved) {
+        return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+      }
+
+      const nombreZona = (d.nombre ?? d.nombre_zona ?? "Zona").trim();
+      const costoEnvio = d.tarifa_gs ?? d.costo_envio ?? 0;
+
+      const zona = await prisma.zonaDelivery.create({
+        data: {
+          organizacion_id: resolved.organizacionId,
+          sucursal_id: resolved.sucursalId,
+          nombre_zona: nombreZona,
+          costo_envio: costoEnvio,
+          radio_km: d.radio_km ?? null
+        }
+      });
+
+      return reply.code(201).send({
+        status: "ok",
+        zona: {
+          id: zona.id,
+          nombre: zona.nombre_zona,
+          nombreZona: zona.nombre_zona,
+          tarifaGs: zona.costo_envio,
+          costoEnvio: zona.costo_envio,
+          radioKm: zona.radio_km,
+          activa: true
+        }
+      });
+    }
+  );
+
+  app.delete(
+    "/operacion/configuracion/zonas/:zonaId",
+    { preHandler: [requireTenantMember] },
+    async (request, reply) => {
+      const session = request.authSession;
+      const { zonaId } = request.params as { zonaId: string };
+      if (!session) return;
+
+      const zona = await prisma.zonaDelivery.findUnique({
+        where: { id: zonaId }
+      });
+      if (!zona) {
+        return reply.code(404).send({ status: "error", code: "NOT_FOUND" });
+      }
+
+      const resolved = await resolveAuthorizedSucursal(
+        session,
+        zona.sucursal_id
+      );
+      if (!resolved) {
+        return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+      }
+
+      await prisma.zonaDelivery.delete({ where: { id: zona.id } });
+      return reply.send({ status: "ok" });
+    }
+  );
+
+  // ==========================================================================
+  // 4. PANTALLA DE RECEPCIÓN / CAJA (/caja)
+  // ==========================================================================
+  app.get(
+    "/operacion/caja/pedidos",
+    { preHandler: [requireCajaAccess] },
+    async (request, reply) => {
+      const session = request.authSession;
+      if (!session) return;
+
+      const query = request.query as { sucursalId?: string };
+      const resolved = await resolveAuthorizedSucursal(
+        session,
+        query.sucursalId
+      );
+      if (!resolved) {
+        return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+      }
+
+      const [sucursal, pedidos, productosDisponibles, zonas] =
+        await Promise.all([
+          prisma.sucursal.findUnique({
+            where: { id: resolved.sucursalId },
+            include: { organizacion: true }
+          }),
+          prisma.pedido.findMany({
+            where: {
+              organizacion_id: resolved.organizacionId,
+              sucursal_id: resolved.sucursalId
+            },
+            orderBy: { createdAt: "desc" },
+            take: 60,
+            include: {
+              cliente: true,
+              zona_delivery: true,
+              items: {
+                include: {
+                  producto: {
+                    select: { id: true, nombre: true, categoria: true }
+                  }
+                }
+              }
+            }
+          }),
+          prisma.producto.findMany({
+            where: {
+              organizacion_id: resolved.organizacionId,
+              sucursal_id: resolved.sucursalId,
+              disponible: true
+            },
+            orderBy: [{ categoria: "asc" }, { nombre: "asc" }],
+            include: {
+              modificadores: {
+                where: { disponible: true }
+              }
+            }
+          }),
+          prisma.zonaDelivery.findMany({
+            where: {
+              organizacion_id: resolved.organizacionId,
+              sucursal_id: resolved.sucursalId
+            },
+            orderBy: { costo_envio: "asc" }
+          })
+        ]);
+
+      return reply.send({
+        status: "ok",
+        sucursal: {
+          id: sucursal?.id ?? resolved.sucursalId,
+          nombre: sucursal?.nombre ?? "Sucursal",
+          restauranteNombre: sucursal?.organizacion.nombre ?? "Restaurante",
+          codigoAcceso: sucursal?.codigo_acceso ?? "LOCAL-01"
+        },
+        pedidos: pedidos.map((p) => ({
+          id: p.id,
+          numeroDiario: p.numero_diario,
+          canal: p.canal === "MOSTRADOR" ? "MANUAL" : p.canal,
+          tipoEntrega: p.tipo_entrega,
+          estado: p.estado,
+          subtotal: p.subtotal,
+          costoDelivery: p.costo_delivery,
+          total: p.total,
+          metodoPago: p.metodo_pago,
+          pagado: p.pagado,
+          conFacturaRuc: p.con_factura_ruc,
+          rucFactura: p.cliente.ruc,
+          razonSocial: p.cliente.razon_social,
+          direccionEntrega: p.cliente.ultima_direccion,
+          latitud: p.cliente.ultima_lat,
+          longitud: p.cliente.ultima_lng,
+          notasGenerales: p.notas_generales,
+          motivoCancelacion: p.motivo_cancelacion,
+          canceladoPor: p.cancelado_por,
+          requiereDevolucionPago: p.requiere_devolucion_pago,
+          zonaNombre: p.zona_delivery?.nombre_zona ?? null,
+          zonaDelivery: p.zona_delivery
+            ? {
+                id: p.zona_delivery.id,
+                nombre: p.zona_delivery.nombre_zona,
+                tarifaGs: p.zona_delivery.costo_envio
+              }
+            : null,
+          cliente: {
+            id: p.cliente.id,
+            nombre: p.cliente.nombre ?? "Cliente Mostrador",
+            telefono: p.cliente.telefono,
+            direccion: p.cliente.ultima_direccion,
+            lat: p.cliente.ultima_lat,
+            lng: p.cliente.ultima_lng,
+            ruc: p.cliente.ruc,
+            razonSocial: p.cliente.razon_social
+          },
+          items: p.items.map((it) => {
+            const rawMods = Array.isArray(it.modificadores_json)
+              ? (it.modificadores_json as Array<{
+                  nombre: string;
+                  precio_extra?: number;
+                  precioExtra?: number;
+                }>)
+              : [];
+            return {
+              id: it.id,
+              productoId: it.producto.id,
+              nombreSnapshot: it.producto.nombre,
+              productoNombre: it.producto.nombre,
+              cantidad: it.cantidad,
+              precioUnitario: it.precio_unitario,
+              subtotal: it.subtotal,
+              notasItem: it.notas,
+              notas: it.notas,
+              modificadores: rawMods.map((m) => ({
+                nombre: m.nombre,
+                precioExtra: m.precioExtra ?? m.precio_extra ?? 0,
+                precio_extra: m.precio_extra ?? m.precioExtra ?? 0
+              }))
+            };
+          }),
+          createdAt: p.createdAt.toISOString(),
+          aceptadoCocinaAt: p.aceptado_at?.toISOString() ?? null,
+          aceptadoAt: p.aceptado_at?.toISOString() ?? null,
+          listoAt: p.listo_at?.toISOString() ?? null,
+          enviadoAt: p.enviado_at?.toISOString() ?? null,
+          entregadoAt: p.entregado_at?.toISOString() ?? null,
+          canceladoAt: p.cancelado_at?.toISOString() ?? null
+        })),
+        catalogoManual: productosDisponibles.map((pr) => ({
+          id: pr.id,
+          nombre: pr.nombre,
+          categoria: pr.categoria,
+          precioVenta: pr.precio_venta,
+          modificadores: pr.modificadores.map((m) => ({
+            id: m.id,
+            nombre: m.nombre,
+            precioExtra: m.precio_extra
+          }))
+        })),
+        zonasDelivery: zonas.map((z) => ({
+          id: z.id,
+          nombreZona: z.nombre_zona,
+          costoEnvio: z.costo_envio
+        }))
+      });
+    }
+  );
+
+  // Crear Pedido Manual desde /caja usando calcularResumenPedido de /logica + emisión WebSocket/SSE
+  const createManualPedidoHandler = async (
+    request: FastifyRequest,
+    reply: import("fastify").FastifyReply
+  ) => {
+    const session = request.authSession;
+    const parsed = CreateManualPedidoSchema.safeParse(request.body);
+    if (!session || !parsed.success) {
+      return reply.code(400).send({
+        status: "error",
+        code: "INVALID_ORDER_PAYLOAD",
+        message:
+          parsed.error?.issues[0]?.message ?? "Datos del pedido inválidos."
+      });
+    }
+
+    const d = parsed.data;
+    const resolved = await resolveAuthorizedSucursal(session, d.sucursal_id);
+    if (!resolved) {
+      return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+    }
+
+    const productIds = d.items.map((i) => i.producto_id);
+    const dbProductos = await prisma.producto.findMany({
+      where: {
+        id: { in: productIds },
+        organizacion_id: resolved.organizacionId,
+        sucursal_id: resolved.sucursalId
+      },
+      include: { modificadores: true }
+    });
+
+    const prodMap = new Map(dbProductos.map((p) => [p.id, p]));
+
+    let costoEnvioZona = 0;
+    if (d.tipo_entrega === "DELIVERY" && d.zona_delivery_id) {
+      const zona = await prisma.zonaDelivery.findFirst({
+        where: {
+          id: d.zona_delivery_id,
+          organizacion_id: resolved.organizacionId,
+          sucursal_id: resolved.sucursalId
+        }
+      });
+      if (zona) {
+        costoEnvioZona = zona.costo_envio;
+      }
+    }
+
+    const itemsParaCalculo = d.items.map((itemReq) => {
+      const prod = prodMap.get(itemReq.producto_id);
+      if (!prod) {
+        throw new Error("Producto no encontrado en esta sucursal.");
+      }
+
+      const selectedMods =
+        itemReq.modificadores && itemReq.modificadores.length > 0
+          ? itemReq.modificadores.map((m) => ({
+              ...(m.id ? { id: m.id } : {}),
+              nombre: m.nombre,
+              precio_extra: m.precio_extra
+            }))
+          : prod.modificadores
+              .filter((m) => (itemReq.modificadores_ids ?? []).includes(m.id))
+              .map((m) => ({
+                id: m.id,
+                nombre: m.nombre,
+                precio_extra: m.precio_extra
+              }));
+
+      const itemNote = itemReq.notas_item ?? itemReq.notas ?? undefined;
+
+      return {
+        producto_id: prod.id,
+        nombre: prod.nombre,
+        cantidad: itemReq.cantidad,
+        precio_venta: prod.precio_venta,
+        costo_insumo: prod.costo_insumo,
+        ...(itemNote ? { notas: itemNote } : {}),
+        modificadores: selectedMods
+      };
+    });
+
+    const resumenCalculado = calcularResumenPedido({
+      items: itemsParaCalculo,
+      tipo_entrega: d.tipo_entrega as TipoEntregaPedido,
+      costo_envio_zona: costoEnvioZona
+    });
+
+    const clienteNombre = (d.cliente_nombre ?? "Cliente Mostrador").trim();
+    const clienteTelefono = (
+      d.cliente_telefono ?? `+595900${Date.now().toString().slice(-6)}`
+    ).trim();
+    const clienteDireccion = (
+      d.direccion_entrega ??
+      d.cliente_direccion ??
+      ""
+    ).trim();
+    const clienteRuc = (d.ruc_factura ?? d.cliente_ruc ?? "").trim();
+    const clienteRazonSocial = (
+      d.razon_social ??
+      d.cliente_razon_social ??
+      ""
+    ).trim();
+
+    const dbCanal: "VOZ" | "WHATSAPP" | "MOSTRADOR" =
+      d.canal === "MANUAL" ? "MOSTRADOR" : d.canal;
+    const dbMetodoPago: "EFECTIVO" | "TRANSFERENCIA" | "TARJETA" =
+      d.metodo_pago === "POS_TARJETA"
+        ? "TARJETA"
+        : d.metodo_pago === "QR"
+          ? "TRANSFERENCIA"
+          : d.metodo_pago;
+
+    const initialEstado = d.enviar_directo_a_cocina ? "EN_COCINA" : "NUEVO";
+    const now = new Date();
+
+    const createdPedido = await prisma.$transaction(async (tx) => {
+      const cliente = await tx.cliente.upsert({
+        where: {
+          organizacion_id_telefono: {
+            organizacion_id: resolved.organizacionId,
+            telefono: clienteTelefono
+          }
+        },
+        update: {
+          nombre: clienteNombre,
+          ...(clienteDireccion ? { ultima_direccion: clienteDireccion } : {}),
+          ...(clienteRuc ? { ruc: clienteRuc } : {}),
+          ...(clienteRazonSocial ? { razon_social: clienteRazonSocial } : {})
+        },
+        create: {
+          organizacion_id: resolved.organizacionId,
+          telefono: clienteTelefono,
+          nombre: clienteNombre,
+          ultima_direccion: clienteDireccion || null,
+          ruc: clienteRuc || null,
+          razon_social: clienteRazonSocial || null
+        }
+      });
+
+      const lastOrder = await tx.pedido.findFirst({
+        where: {
+          organizacion_id: resolved.organizacionId,
+          sucursal_id: resolved.sucursalId
+        },
+        orderBy: { numero_diario: "desc" },
+        select: { numero_diario: true }
+      });
+
+      const nextNumeroDiario = (lastOrder?.numero_diario ?? 100) + 1;
+
+      const pedido = await tx.pedido.create({
+        data: {
+          organizacion_id: resolved.organizacionId,
+          sucursal_id: resolved.sucursalId,
+          cliente_id: cliente.id,
+          zona_delivery_id:
+            d.tipo_entrega === "DELIVERY" ? (d.zona_delivery_id ?? null) : null,
+          numero_diario: nextNumeroDiario,
+          canal: dbCanal,
+          tipo_entrega: d.tipo_entrega,
+          estado: initialEstado,
+          ...(initialEstado === "EN_COCINA" ? { aceptado_at: now } : {}),
+          subtotal: resumenCalculado.subtotal,
+          costo_delivery: resumenCalculado.costo_delivery,
+          total: resumenCalculado.total,
+          ganancia_estimada: resumenCalculado.ganancia_estimada,
+          metodo_pago: dbMetodoPago,
+          pagado: d.pagado,
+          con_factura_ruc: Boolean(
+            d.con_factura_ruc || clienteRuc.length > 0
+          ),
+          notas_generales: d.notas_generales?.trim() || null
+        }
+      });
+
+      await tx.itemPedido.createMany({
+        data: resumenCalculado.items.map((it) => ({
+          organizacion_id: resolved.organizacionId,
+          sucursal_id: resolved.sucursalId,
+          pedido_id: pedido.id,
+          producto_id: it.producto_id,
+          cantidad: it.cantidad,
+          precio_unitario: it.precio_unitario,
+          costo_unitario: it.costo_unitario_snapshot,
+          costo_unitario_snapshot: it.costo_unitario_snapshot,
+          subtotal: it.subtotal,
+          notas: it.notas,
+          modificadores_json: it.modificadores_json
+        }))
+      });
+
+      return pedido;
+    });
+
+    emitBranchRealtimeEvent({
+      event:
+        initialEstado === "EN_COCINA" ? "pedido:actualizado" : "pedido:nuevo",
+      sucursalId: resolved.sucursalId,
+      organizacionId: resolved.organizacionId,
+      data: {
+        pedidoId: createdPedido.id,
+        numeroDiario: createdPedido.numero_diario,
+        estado: createdPedido.estado
+      }
+    });
+
+    return reply.code(201).send({
+      status: "ok",
+      pedidoId: createdPedido.id,
+      numeroDiario: createdPedido.numero_diario,
+      resumen: resumenCalculado
+    });
+  };
+
+  app.post(
+    "/operacion/caja/pedidos",
+    { preHandler: [requireCajaAccess] },
+    createManualPedidoHandler
+  );
+  app.post(
+    "/operacion/caja/pedidos-manual",
+    { preHandler: [requireCajaAccess] },
+    createManualPedidoHandler
+  );
+
+  // Cambiar Estado de Pedido desde /caja (Aceptar y Cocinar, Enviar a Motoboy, Marcar Entregado)
+  app.patch(
+    "/operacion/caja/pedidos/:pedidoId/estado",
+    { preHandler: [requireCajaAccess] },
+    async (request, reply) => {
+      const session = request.authSession;
+      const { pedidoId } = request.params as { pedidoId: string };
+      const parsed = UpdateEstadoPedidoSchema.safeParse(request.body);
+      const nextEstado = parsed.data?.estado ?? parsed.data?.nuevo_estado;
+
+      if (!session || !parsed.success || !nextEstado) {
+        return reply.code(400).send({ status: "error", code: "INVALID_STATE" });
+      }
+
+      const pedido = await prisma.pedido.findUnique({
+        where: { id: pedidoId }
+      });
+      if (!pedido) {
+        return reply.code(404).send({ status: "error", code: "NOT_FOUND" });
+      }
+
+      const resolved = await resolveAuthorizedSucursal(
+        session,
+        pedido.sucursal_id
+      );
+      if (!resolved) {
+        return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+      }
+
+      const transicion = validarTransicionPedido(
+        pedido.estado as EstadoPedidoOperativo,
+        nextEstado as EstadoPedidoOperativo
+      );
+
+      if (!transicion.valido) {
+        return reply.code(409).send({
+          status: "error",
+          code: "INVALID_STATE_TRANSITION",
+          message: transicion.motivo
+        });
+      }
+
+      const now = new Date();
+      const updated = await prisma.pedido.update({
+        where: { id: pedido.id },
+        data: {
+          estado: nextEstado,
+          ...(parsed.data.pagado !== undefined
+            ? { pagado: parsed.data.pagado }
+            : {}),
+          ...(nextEstado === "EN_COCINA" && !pedido.aceptado_at
+            ? { aceptado_at: now }
+            : {}),
+          ...(nextEstado === "LISTO" && !pedido.listo_at
+            ? { listo_at: now }
+            : {}),
+          ...(nextEstado === "EN_CAMINO" && !pedido.enviado_at
+            ? { enviado_at: now }
+            : {}),
+          ...(nextEstado === "ENTREGADO" && !pedido.entregado_at
+            ? { entregado_at: now }
+            : {})
+        }
+      });
+
+      emitBranchRealtimeEvent({
+        event: "pedido:actualizado",
+        sucursalId: resolved.sucursalId,
+        organizacionId: resolved.organizacionId,
+        data: {
+          pedidoId: updated.id,
+          numeroDiario: updated.numero_diario,
+          estado: updated.estado
+        }
+      });
+
+      return reply.send({
+        status: "ok",
+        pedido: {
+          id: updated.id,
+          estado: updated.estado
+        }
+      });
+    }
+  );
+
+  // Cancelar Pedido con evaluarCancelacionPedido de /logica + disparo de Alerta Roja en /cocina
+  app.post(
+    "/operacion/caja/pedidos/:pedidoId/cancelar",
+    { preHandler: [requireCajaAccess] },
+    async (request, reply) => {
+      const session = request.authSession;
+      const { pedidoId } = request.params as { pedidoId: string };
+      const parsed = CancelarPedidoSchema.safeParse(request.body);
+      const motivoCancel =
+        parsed.data?.motivo_cancelacion ?? parsed.data?.motivo;
+      const actorCancel =
+        parsed.data?.cancelado_por ?? parsed.data?.actor ?? "LOCAL";
+
+      if (!session || !parsed.success || !motivoCancel) {
+        return reply.code(400).send({
+          status: "error",
+          code: "INVALID_CANCEL_REASON",
+          message: "Debes indicar un motivo de cancelación."
+        });
+      }
+
+      const pedido = await prisma.pedido.findUnique({
+        where: { id: pedidoId },
+        include: { sucursal: true }
+      });
+
+      if (!pedido) {
+        return reply.code(404).send({ status: "error", code: "NOT_FOUND" });
+      }
+
+      const resolved = await resolveAuthorizedSucursal(
+        session,
+        pedido.sucursal_id
+      );
+      if (!resolved) {
+        return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+      }
+
+      const transicion = validarTransicionPedido(
+        pedido.estado as EstadoPedidoOperativo,
+        "CANCELADO"
+      );
+      if (!transicion.valido) {
+        return reply.code(409).send({
+          status: "error",
+          code: "CANNOT_CANCEL_TERMINAL_ORDER",
+          message: transicion.motivo
+        });
+      }
+
+      const evaluacion = evaluarCancelacionPedido(
+        {
+          estado: pedido.estado as EstadoPedidoOperativo,
+          aceptado_at: pedido.aceptado_at,
+          pagado: pedido.pagado,
+          metodo_pago: pedido.metodo_pago
+        },
+        {
+          permite_cancelacion_cliente:
+            pedido.sucursal.permite_cancelacion_cliente,
+          minutos_limite_cancelacion:
+            pedido.sucursal.minutos_limite_cancelacion
+        }
+      );
+
+      if (
+        actorCancel === "CLIENTE_IA" &&
+        !evaluacion.permitido &&
+        !parsed.data.forzar_local
+      ) {
+        return reply.code(409).send({
+          status: "error",
+          code: "CANCEL_WINDOW_EXPIRED",
+          evaluacion,
+          message:
+            evaluacion.motivoRechazo ??
+            "No se puede cancelar automáticamente este pedido."
+        });
+      }
+
+      const wasInKitchen = pedido.estado === "EN_COCINA";
+
+      const updated = await prisma.pedido.update({
+        where: { id: pedido.id },
+        data: {
+          estado: "CANCELADO",
+          motivo_cancelacion: motivoCancel.trim(),
+          cancelado_por: actorCancel,
+          cancelado_at: new Date(),
+          requiere_devolucion_pago: evaluacion.requiereDevolucion
+        }
+      });
+
+      if (wasInKitchen || evaluacion.alertaCocina) {
+        emitBranchRealtimeEvent({
+          event: "pedido:cancelado_en_cocina",
+          sucursalId: resolved.sucursalId,
+          organizacionId: resolved.organizacionId,
+          data: {
+            pedidoId: updated.id,
+            numeroDiario: updated.numero_diario,
+            motivoCancelacion: updated.motivo_cancelacion,
+            motivo: updated.motivo_cancelacion,
+            canceladoPor: updated.cancelado_por
+          }
+        });
+      } else {
+        emitBranchRealtimeEvent({
+          event: "pedido:actualizado",
+          sucursalId: resolved.sucursalId,
+          organizacionId: resolved.organizacionId,
+          data: {
+            pedidoId: updated.id,
+            numeroDiario: updated.numero_diario,
+            estado: "CANCELADO"
+          }
+        });
+      }
+
+      return reply.send({
+        status: "ok",
+        evaluacion,
+        decision: {
+          alertaCocina: wasInKitchen || evaluacion.alertaCocina,
+          requiereDevolucionPago: evaluacion.requiereDevolucion
+        },
+        pedido: {
+          id: updated.id,
+          numeroDiario: updated.numero_diario,
+          estado: updated.estado,
+          requiereDevolucionPago: updated.requiere_devolucion_pago
+        }
+      });
+    }
+  );
+
+  // ==========================================================================
+  // 5. PANTALLA DE COCINA / KDS (/cocina — REGLA DE PRIVACIDAD: CERO PRECIOS)
+  // ==========================================================================
+  app.get(
+    "/operacion/cocina/pedidos",
+    { preHandler: [requireCocinaAccess] },
+    async (request, reply) => {
+      const session = request.authSession;
+      if (!session) return;
+
+      const query = request.query as { sucursalId?: string };
+      const resolved = await resolveAuthorizedSucursal(
+        session,
+        query.sucursalId
+      );
+      if (!resolved) {
+        return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+      }
+
+      const hace15Min = new Date(Date.now() - 15 * 60 * 1000);
+
+      const [sucursal, comandasEnCocina, canceladosRecientes] =
+        await Promise.all([
+          prisma.sucursal.findUnique({
+            where: { id: resolved.sucursalId },
+            select: {
+              id: true,
+              nombre: true,
+              codigo_acceso: true,
+              organizacion: { select: { nombre: true } }
+            }
+          }),
+          prisma.pedido.findMany({
+            where: {
+              organizacion_id: resolved.organizacionId,
+              sucursal_id: resolved.sucursalId,
+              estado: "EN_COCINA"
+            },
+            orderBy: { aceptado_at: "asc" },
+            select: {
+              // ⚠️ REGLA DE PRIVACIDAD ABSOLUTA: Jamás seleccionamos subtotal, total, precio_unitario ni ganancia_estimada
+              id: true,
+              numero_diario: true,
+              canal: true,
+              tipo_entrega: true,
+              notas_generales: true,
+              aceptado_at: true,
+              createdAt: true,
+              items: {
+                select: {
+                  id: true,
+                  cantidad: true,
+                  notas: true,
+                  modificadores_json: true,
+                  producto: {
+                    select: {
+                      nombre: true,
+                      categoria: true
+                    }
+                  }
+                }
+              }
+            }
+          }),
+          prisma.pedido.findMany({
+            where: {
+              organizacion_id: resolved.organizacionId,
+              sucursal_id: resolved.sucursalId,
+              estado: "CANCELADO",
+              aceptado_at: { not: null },
+              cancelado_at: { gte: hace15Min }
+            },
+            orderBy: { cancelado_at: "desc" },
+            take: 5,
+            select: {
+              id: true,
+              numero_diario: true,
+              motivo_cancelacion: true,
+              cancelado_por: true,
+              cancelado_at: true
+            }
+          })
+        ]);
+
+      const mappedKdsOrders = comandasEnCocina.map((c) => ({
+        id: c.id,
+        numeroDiario: c.numero_diario,
+        canal: c.canal === "MOSTRADOR" ? "MANUAL" : c.canal,
+        tipoEntrega: c.tipo_entrega,
+        estado: "EN_COCINA" as const,
+        notasGenerales: c.notas_generales,
+        createdAt: c.createdAt.toISOString(),
+        aceptadoCocinaAt: (c.aceptado_at ?? c.createdAt).toISOString(),
+        aceptadoAt: (c.aceptado_at ?? c.createdAt).toISOString(),
+        items: c.items.map((it) => {
+          const modsArray = Array.isArray(it.modificadores_json)
+            ? (it.modificadores_json as Array<{ nombre: string }>)
+            : [];
+          return {
+            id: it.id,
+            nombreSnapshot: it.producto.nombre,
+            productoNombre: it.producto.nombre,
+            categoria: it.producto.categoria,
+            cantidad: it.cantidad,
+            notasItem: it.notas,
+            notas: it.notas,
+            modificadores: modsArray.map((m) => ({
+              nombre: m.nombre
+            }))
+          };
+        })
+      }));
+
+      return reply.send({
+        status: "ok",
+        sucursal: {
+          id: sucursal?.id ?? resolved.sucursalId,
+          nombre: sucursal?.nombre ?? "Cocina",
+          codigoAcceso: sucursal?.codigo_acceso ?? "LOCAL-01",
+          restauranteNombre: sucursal?.organizacion.nombre ?? "Restaurante"
+        },
+        pedidos: mappedKdsOrders,
+        comandas: mappedKdsOrders,
+        alertasCancelacion: canceladosRecientes.map((al) => ({
+          id: al.id,
+          numeroDiario: al.numero_diario,
+          motivo: al.motivo_cancelacion ?? "Cancelado por cliente",
+          canceladoPor: al.cancelado_por ?? "CLIENTE_IA",
+          canceladoAt: al.cancelado_at?.toISOString() ?? new Date().toISOString()
+        }))
+      });
+    }
+  );
+
+  // Botón Gigante MARCAR LISTO en /cocina
+  const marcarListoKdsHandler = async (
+    request: FastifyRequest,
+    reply: import("fastify").FastifyReply
+  ) => {
+    const session = request.authSession;
+    const { pedidoId } = request.params as { pedidoId: string };
+    if (!session) return;
+
+    const pedido = await prisma.pedido.findUnique({
+      where: { id: pedidoId }
+    });
+    if (!pedido) {
+      return reply.code(404).send({ status: "error", code: "NOT_FOUND" });
+    }
+
+    const resolved = await resolveAuthorizedSucursal(
+      session,
+      pedido.sucursal_id
+    );
+    if (!resolved) {
+      return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+    }
+
+    const transicion = validarTransicionPedido(
+      pedido.estado as EstadoPedidoOperativo,
+      "LISTO"
+    );
+    if (!transicion.valido) {
+      return reply.code(409).send({
+        status: "error",
+        code: "INVALID_KDS_TRANSITION",
+        message: transicion.motivo
+      });
+    }
+
+    const updated = await prisma.pedido.update({
+      where: { id: pedido.id },
+      data: {
+        estado: "LISTO",
+        listo_at: new Date()
+      }
+    });
+
+    emitBranchRealtimeEvent({
+      event: "pedido:actualizado",
+      sucursalId: resolved.sucursalId,
+      organizacionId: resolved.organizacionId,
+      data: {
+        pedidoId: updated.id,
+        numeroDiario: updated.numero_diario,
+        estado: "LISTO"
+      }
+    });
+
+    return reply.send({
+      status: "ok",
+      pedidoId: updated.id,
+      estado: updated.estado
+    });
+  };
+
+  app.patch(
+    "/operacion/cocina/pedidos/:pedidoId/listo",
+    { preHandler: [requireCocinaAccess] },
+    marcarListoKdsHandler
+  );
+  app.post(
+    "/operacion/cocina/pedidos/:pedidoId/marcar-listo",
+    { preHandler: [requireCocinaAccess] },
+    marcarListoKdsHandler
+  );
+
+  // ==========================================================================
+  // 6. MÓDULO DE REPORTES DE VENTAS Y CIERRE DE CAJA (/dashboard/reportes)
+  // ==========================================================================
+  app.get(
+    "/operacion/reportes",
+    { preHandler: [requireTenantMember] },
+    async (request: FastifyRequest, reply) => {
+      const session = request.authSession;
+      if (!session || !session.organizacionId) {
+        return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+      }
+
+      const query = request.query as {
+        preset?: "HOY" | "AYER" | "7D" | "MES" | "CUSTOM";
+        desde?: string;
+        hasta?: string;
+        from?: string;
+        to?: string;
+        sucursalId?: string;
+        canal?: "ALL" | "WHATSAPP" | "VOZ" | "MOSTRADOR" | "MANUAL";
+        metodoPago?:
+          | "ALL"
+          | "EFECTIVO"
+          | "TRANSFERENCIA"
+          | "TARJETA"
+          | "POS_TARJETA"
+          | "QR";
+      };
+
+      // Si es ENCARGADO, queda bloqueado exclusivamente a su sucursal asignada
+      let targetSucursalId: string | "ALL" = "ALL";
+      if (session.rol === "ENCARGADO") {
+        if (!session.sucursalId) {
+          return reply.code(403).send({ status: "error", code: "NO_BRANCH" });
+        }
+        if (
+          query.sucursalId &&
+          query.sucursalId !== "ALL" &&
+          query.sucursalId !== session.sucursalId
+        ) {
+          return reply.code(403).send({
+            status: "error",
+            code: "CROSS_BRANCH_REPORT_FORBIDDEN"
+          });
+        }
+        targetSucursalId = session.sucursalId;
+      } else if (query.sucursalId && query.sucursalId !== "ALL") {
+        targetSucursalId = query.sucursalId;
+      }
+
+      const now = new Date();
+      let startDate = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate(),
+        0,
+        0,
+        0
+      );
+      let endDate = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate(),
+        23,
+        59,
+        59,
+        999
+      );
+
+      const preset = query.preset ?? "HOY";
+      const customFrom = query.from ?? query.desde;
+      const customTo = query.to ?? query.hasta;
+      if (preset === "AYER") {
+        startDate = new Date(startDate.getTime() - 24 * 60 * 60 * 1000);
+        endDate = new Date(endDate.getTime() - 24 * 60 * 60 * 1000);
+      } else if (preset === "7D") {
+        startDate = new Date(startDate.getTime() - 7 * 24 * 60 * 60 * 1000);
+      } else if (preset === "MES") {
+        startDate = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
+      } else if (preset === "CUSTOM" && customFrom && customTo) {
+        startDate = new Date(`${customFrom}T00:00:00`);
+        endDate = new Date(`${customTo}T23:59:59.999`);
+      }
+
+      const normalizedCanal: "WHATSAPP" | "VOZ" | "MOSTRADOR" | undefined =
+        query.canal && query.canal !== "ALL"
+          ? query.canal === "MANUAL"
+            ? "MOSTRADOR"
+            : query.canal
+          : undefined;
+
+      const normalizedMetodoPago:
+        | "EFECTIVO"
+        | "TRANSFERENCIA"
+        | "TARJETA"
+        | undefined =
+        query.metodoPago && query.metodoPago !== "ALL"
+          ? query.metodoPago === "POS_TARJETA"
+            ? "TARJETA"
+            : query.metodoPago === "QR"
+              ? "TRANSFERENCIA"
+              : query.metodoPago
+          : undefined;
+
+      const baseWhere = {
+        organizacion_id: session.organizacionId,
+        ...(targetSucursalId !== "ALL"
+          ? { sucursal_id: targetSucursalId }
+          : {}),
+        ...(normalizedCanal ? { canal: normalizedCanal } : {}),
+        ...(normalizedMetodoPago ? { metodo_pago: normalizedMetodoPago } : {}),
+        createdAt: {
+          gte: startDate,
+          lte: endDate
+        }
+      };
+
+      const [sucursalesOrg, pedidosPeriodo] = await Promise.all([
+        prisma.sucursal.findMany({
+          where: { organizacion_id: session.organizacionId },
+          orderBy: [{ es_casa_matriz: "desc" }, { createdAt: "asc" }]
+        }),
+        prisma.pedido.findMany({
+          where: baseWhere,
+          orderBy: { createdAt: "desc" },
+          include: {
+            sucursal: { select: { nombre: true } },
+            cliente: {
+              select: {
+                nombre: true,
+                telefono: true,
+                ruc: true,
+                razon_social: true
+              }
+            },
+            items: {
+              include: {
+                producto: { select: { nombre: true, categoria: true } }
+              }
+            }
+          }
+        })
+      ]);
+
+      let ventasTotalesGs = 0;
+      let subtotalComidaGs = 0;
+      let totalDeliveryRecaudadoGs = 0;
+      let gananciaBrutaRealGs = 0;
+      let pedidosEntregadosCount = 0;
+      let pedidosCanceladosCount = 0;
+
+      let whatsappCount = 0;
+      let whatsappGs = 0;
+      let vozCount = 0;
+      let vozGs = 0;
+      let manualCount = 0;
+      let manualGs = 0;
+
+      const porMetodoPago: Record<string, { count: number; totalGs: number }> =
+        {
+          EFECTIVO: { count: 0, totalGs: 0 },
+          TRANSFERENCIA: { count: 0, totalGs: 0 },
+          POS_TARJETA: { count: 0, totalGs: 0 },
+          QR: { count: 0, totalGs: 0 }
+        };
+
+      let conRucCount = 0;
+      let conRucGs = 0;
+      let sinRucCount = 0;
+      let sinRucGs = 0;
+
+      let sumMinutosAceptacion = 0;
+      let countAceptacion = 0;
+      let sumMinutosCocina = 0;
+      let countCocina = 0;
+
+      const rankingMap = new Map<
+        string,
+        {
+          nombre: string;
+          unidades: number;
+          ingresosGs: number;
+          margenGs: number;
+        }
+      >();
+
+      for (const p of pedidosPeriodo) {
+        if (p.estado === "CANCELADO") {
+          pedidosCanceladosCount++;
+          continue;
+        }
+
+        ventasTotalesGs += p.total;
+        subtotalComidaGs += p.subtotal;
+        totalDeliveryRecaudadoGs += p.costo_delivery;
+        if (p.estado === "ENTREGADO") {
+          pedidosEntregadosCount++;
+        }
+
+        if (p.canal === "WHATSAPP") {
+          whatsappCount++;
+          whatsappGs += p.total;
+        } else if (p.canal === "VOZ") {
+          vozCount++;
+          vozGs += p.total;
+        } else {
+          manualCount++;
+          manualGs += p.total;
+        }
+
+        let costoPedidoSnapshot = 0;
+        for (const it of p.items) {
+          const costoSnap =
+            it.costo_unitario_snapshot > 0
+              ? it.costo_unitario_snapshot
+              : it.costo_unitario;
+          const costoTotalItem = costoSnap * it.cantidad;
+          costoPedidoSnapshot += costoTotalItem;
+
+          const currentRank = rankingMap.get(it.producto_id) ?? {
+            nombre: it.producto.nombre,
+            unidades: 0,
+            ingresosGs: 0,
+            margenGs: 0
+          };
+          currentRank.unidades += it.cantidad;
+          currentRank.ingresosGs += it.subtotal;
+          currentRank.margenGs += it.subtotal - costoTotalItem;
+          rankingMap.set(it.producto_id, currentRank);
+        }
+
+        gananciaBrutaRealGs += p.subtotal - costoPedidoSnapshot;
+
+        const mpKey =
+          p.metodo_pago === "TARJETA" ? "POS_TARJETA" : p.metodo_pago;
+        const bucket = porMetodoPago[mpKey] ?? { count: 0, totalGs: 0 };
+        bucket.count += 1;
+        bucket.totalGs += p.total;
+        porMetodoPago[mpKey] = bucket;
+
+        if (p.con_factura_ruc || Boolean(p.cliente.ruc)) {
+          conRucCount++;
+          conRucGs += p.total;
+        } else {
+          sinRucCount++;
+          sinRucGs += p.total;
+        }
+
+        if (p.aceptado_at) {
+          const minAcept =
+            (p.aceptado_at.getTime() - p.createdAt.getTime()) / 60000;
+          if (minAcept >= 0 && minAcept < 300) {
+            sumMinutosAceptacion += minAcept;
+            countAceptacion++;
+          }
+        }
+        if (p.aceptado_at && p.listo_at) {
+          const minCoc =
+            (p.listo_at.getTime() - p.aceptado_at.getTime()) / 60000;
+          if (minCoc >= 0 && minCoc < 300) {
+            sumMinutosCocina += minCoc;
+            countCocina++;
+          }
+        }
+      }
+
+      const ventasEfectivasCount =
+        pedidosPeriodo.length - pedidosCanceladosCount;
+      const ticketPromedioGs =
+        ventasEfectivasCount > 0
+          ? Math.round(ventasTotalesGs / ventasEfectivasCount)
+          : 0;
+      const margenPorcentaje =
+        subtotalComidaGs > 0
+          ? Math.round((gananciaBrutaRealGs / subtotalComidaGs) * 100)
+          : 0;
+      const tasaCancelacionPorcentaje =
+        pedidosPeriodo.length > 0
+          ? Math.round((pedidosCanceladosCount / pedidosPeriodo.length) * 100)
+          : 0;
+
+      const showGrossProfit =
+        session.rol === "DUENO" || session.rol === "SUPER_ADMIN";
+
+      const rankingProductos = Array.from(rankingMap.values())
+        .sort((a, b) => b.ingresosGs - a.ingresosGs)
+        .slice(0, 5)
+        .map((r) => ({
+          nombre: r.nombre,
+          unidades: r.unidades,
+          ingresosGs: r.ingresosGs,
+          margenGs: showGrossProfit ? r.margenGs : null
+        }));
+
+      const reportesPayload = {
+        filters: {
+          preset,
+          from: startDate.toISOString(),
+          to: endDate.toISOString(),
+          sucursalId: targetSucursalId,
+          canViewAllBranches: showGrossProfit,
+          showGrossProfit
+        },
+        sucursales: (
+          session.rol === "ENCARGADO"
+            ? sucursalesOrg.filter((s) => s.id === session.sucursalId)
+            : sucursalesOrg
+        ).map((s) => ({
+          id: s.id,
+          nombre: s.nombre,
+          ciudad: s.ciudad
+        })),
+        kpis: {
+          ventasTotalesGs,
+          subtotalComidaGs,
+          totalDeliveryRecaudadoGs,
+          gananciaBrutaRealGs: showGrossProfit ? gananciaBrutaRealGs : null,
+          margenPorcentaje: showGrossProfit ? margenPorcentaje : null,
+          pedidosEntregadosCount,
+          pedidosCanceladosCount,
+          tasaCancelacionPorcentaje,
+          ticketPromedioGs,
+          ahorroRetornoIa: {
+            whatsappCount,
+            whatsappGs,
+            vozCount,
+            vozGs,
+            manualCount,
+            manualGs
+          }
+        },
+        cierreCaja: {
+          porMetodoPago,
+          totalDeliveryParaMotoboysGs: totalDeliveryRecaudadoGs,
+          facturacionRuc: {
+            conRucCount,
+            conRucGs,
+            sinRucCount,
+            sinRucGs
+          }
+        },
+        rankingProductos,
+        rendimientoOperativo: {
+          promedioAceptacionMinutos:
+            countAceptacion > 0
+              ? Math.round((sumMinutosAceptacion / countAceptacion) * 10) / 10
+              : 1.5,
+          promedioCocinaMinutos:
+            countCocina > 0
+              ? Math.round((sumMinutosCocina / countCocina) * 10) / 10
+              : 12.0
+        },
+        listadoVentas: pedidosPeriodo.map((p) => ({
+          id: p.id,
+          numeroDiario: p.numero_diario,
+          sucursalNombre: p.sucursal.nombre,
+          createdAt: p.createdAt.toISOString(),
+          canal: p.canal === "MOSTRADOR" ? "MANUAL" : p.canal,
+          tipoEntrega: p.tipo_entrega,
+          estado: p.estado,
+          clienteNombre: p.cliente.nombre ?? "Cliente Mostrador",
+          rucFactura: p.cliente.ruc,
+          razonSocial: p.cliente.razon_social,
+          metodoPago:
+            p.metodo_pago === "TARJETA" ? "POS_TARJETA" : p.metodo_pago,
+          subtotalGs: p.subtotal,
+          costoDeliveryGs: p.costo_delivery,
+          totalGs: p.total,
+          gananciaEstimadaGs: showGrossProfit ? p.ganancia_estimada : null
+        })),
+        auditoriaCancelaciones: pedidosPeriodo
+          .filter((p) => p.estado === "CANCELADO")
+          .map((p) => ({
+            id: p.id,
+            numeroDiario: p.numero_diario,
+            sucursalNombre: p.sucursal.nombre,
+            canceladoAt: (p.cancelado_at ?? p.createdAt).toISOString(),
+            canceladoPor: p.cancelado_por ?? "LOCAL",
+            motivoCancelacion: p.motivo_cancelacion ?? "Sin motivo especificado",
+            totalGs: p.total,
+            requiereDevolucionPago: p.requiere_devolucion_pago
+          }))
+      };
+
+      return reply.send({
+        status: "ok",
+        reportes: reportesPayload,
+        reporte: reportesPayload
+      });
+    }
+  );
+}

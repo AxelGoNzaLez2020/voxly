@@ -1,11 +1,5 @@
 // ==============================================================================
-// VOXLY — PRISMA SCHEMA MULTI-SUCURSAL + GESTIÓN INTERNA SAAS (FASE 1 COMPLETA)
-// ==============================================================================
-// Cumple estrictamente AGENT_SECURITY_DB.md:
-// 1. Arquitectura Multi-Tenant (Organizacion) y Multi-Sucursal (Sucursal).
-// 2. Gestión Financiera SaaS (PagoSaaS) y Bitácora de Desarrolladores (AuditLog).
-// 3. Aislamiento estricto por organizacion_id y sucursal_id indexados.
-// 4. Encriptación en reposo AES-256-GCM en evolution_token_enc.
+// VOXLY — PRISMA SCHEMA MULTI-SUCURSAL + OPERACIÓN FASE 2 (MENÚ, PIN, KDS, REPORTES)
 // ==============================================================================
 
 generator client {
@@ -66,6 +60,7 @@ enum MetodoPagoSaaS {
 enum CanalOperativo {
   VOZ
   WHATSAPP
+  MOSTRADOR
 }
 
 enum EstadoPedido {
@@ -77,7 +72,18 @@ enum EstadoPedido {
   CANCELADO
 }
 
-/// 1. Organizacion (La Marca / Cliente que paga la suscripción SaaS)
+enum TipoEntrega {
+  DELIVERY
+  RETIRO
+  MOSTRADOR
+}
+
+enum CanceladoPor {
+  CLIENTE_IA
+  LOCAL
+}
+
+/// 1. Organizacion (La Marca / Restaurante que paga la suscripción SaaS)
 model Organizacion {
   id                     String            @id @default(uuid()) @db.Uuid
   nombre                 String
@@ -96,7 +102,6 @@ model Organizacion {
   dia_vencimiento        Int               @default(5)
   limite_minutos_voz     Int               @default(300)
   minutos_voz_usados_mes Int               @default(0)
-  /// Kill Switch Global: Si es false, suspende toda la Organización y sus sucursales
   activo                 Boolean           @default(true)
   notas_internas         String?           @db.Text
   createdAt              DateTime          @default(now()) @map("created_at")
@@ -107,6 +112,7 @@ model Organizacion {
   pagos_saas     PagoSaaS[]
   audit_logs     AuditLog[]
   productos      Producto[]
+  modificadores  ModificadorProducto[]
   zonas_delivery ZonaDelivery[]
   clientes       Cliente[]
   pedidos        Pedido[]
@@ -121,31 +127,38 @@ model Organizacion {
 
 /// 2. Sucursal (1 o múltiples locales físicos dentro de una Organización)
 model Sucursal {
-  id                  String   @id @default(uuid()) @db.Uuid
-  organizacion_id     String   @db.Uuid
-  nombre              String
-  direccion           String?
-  ciudad              String?
-  telefono_local      String?
-  /// Teléfono para desvío automático si cae el bot o hay emergencia
-  telefono_emergencia String?
-  es_casa_matriz      Boolean  @default(false)
+  id                          String   @id @default(uuid()) @db.Uuid
+  organizacion_id             String   @db.Uuid
+  nombre                      String
+  /// Código corto y legible para acceso por PIN en Caja y Cocina (ej. CABRERA-01)
+  codigo_acceso               String?  @unique
+  direccion                   String?
+  ciudad                      String?
+  telefono_local              String?
+  telefono_emergencia         String?
+  es_casa_matriz              Boolean  @default(false)
+
+  // Configuración Operativa, Carta PDF y PINs Hasheados (Fase 2)
+  menu_pdf_url                String?
+  permite_cancelacion_cliente Boolean  @default(true)
+  minutos_limite_cancelacion  Int      @default(5)
+  pin_caja_hash               String?
+  pin_cocina_hash             String?
 
   // Canales y Credenciales por Sucursal
-  evolution_instance  String?  @unique
-  /// Token de instancia cifrado en reposo con AES-256-GCM (v1:iv:authTag:ciphertext)
-  evolution_token_enc String?  @db.Text
-  whatsapp_conectado  Boolean  @default(false)
-  vapi_assistant_id   String?
-  elevenlabs_voice_id String?
-  /// Kill Switch por Sucursal
-  activo              Boolean  @default(true)
-  createdAt           DateTime @default(now()) @map("created_at")
-  updatedAt           DateTime @updatedAt @map("updated_at")
+  evolution_instance          String?  @unique
+  evolution_token_enc         String?  @db.Text
+  whatsapp_conectado          Boolean  @default(false)
+  vapi_assistant_id           String?
+  elevenlabs_voice_id         String?
+  activo                      Boolean  @default(true)
+  createdAt                   DateTime @default(now()) @map("created_at")
+  updatedAt                   DateTime @updatedAt @map("updated_at")
 
-  organizacion   Organizacion   @relation(fields: [organizacion_id], references: [id], onDelete: Restrict)
+  organizacion   Organizacion          @relation(fields: [organizacion_id], references: [id], onDelete: Restrict)
   usuarios       Usuario[]
   productos      Producto[]
+  modificadores  ModificadorProducto[]
   zonas_delivery ZonaDelivery[]
   pedidos        Pedido[]
   items_pedido   ItemPedido[]
@@ -164,9 +177,7 @@ model Usuario {
   avatar_url       String?
   rol              RolUsuario
   activo           Boolean       @default(true)
-  /// Nullable solo para SUPER_ADMIN
   organizacion_id  String?       @db.Uuid
-  /// Obligatorio si el rol es ENCARGADO para limitarlo solo a su sucursal
   sucursal_id      String?       @db.Uuid
   ultimo_acceso_at DateTime?
   createdAt        DateTime      @default(now()) @map("created_at")
@@ -183,12 +194,11 @@ model Usuario {
   @@map("usuarios")
 }
 
-/// 4. PagoSaaS (Control de cobros, setups y mensualidades para el HQ de Desarrolladores)
+/// 4. PagoSaaS (Control de cobros, setups y mensualidades para el HQ)
 model PagoSaaS {
   id                String           @id @default(uuid()) @db.Uuid
   organizacion_id   String           @db.Uuid
   concepto          ConceptoPagoSaaS
-  /// Ejemplo: "2026-11"
   periodo_mes       String
   monto             Int
   moneda            String           @default("PYG")
@@ -210,13 +220,12 @@ model PagoSaaS {
   @@map("pagos_saas")
 }
 
-/// 5. AuditLog (Bitácora inmutable de acciones críticas de desarrolladores)
+/// 5. AuditLog (Bitácora inmutable de acciones críticas)
 model AuditLog {
   id              String        @id @default(uuid()) @db.Uuid
   actor_id        String        @db.Uuid
   organizacion_id String?       @db.Uuid
   accion          String
-  /// JSON sanitizado — jamás almacena secretos ni tokens en texto plano
   detalle_json    Json
   ip              String?
   createdAt       DateTime      @default(now()) @map("created_at")
@@ -236,6 +245,7 @@ model Producto {
   organizacion_id String   @db.Uuid
   sucursal_id     String   @db.Uuid
   nombre          String
+  descripcion     String?
   categoria       String
   precio_venta    Int
   costo_insumo    Int      @default(0)
@@ -243,17 +253,42 @@ model Producto {
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")
 
-  organizacion Organizacion @relation(fields: [organizacion_id], references: [id], onDelete: Restrict)
-  sucursal     Sucursal     @relation(fields: [sucursal_id], references: [id], onDelete: Restrict)
-  items_pedido ItemPedido[]
+  organizacion  Organizacion          @relation(fields: [organizacion_id], references: [id], onDelete: Restrict)
+  sucursal      Sucursal              @relation(fields: [sucursal_id], references: [id], onDelete: Restrict)
+  modificadores ModificadorProducto[]
+  items_pedido  ItemPedido[]
 
   @@index([organizacion_id])
   @@index([sucursal_id])
   @@index([organizacion_id, sucursal_id, disponible])
+  @@index([organizacion_id, sucursal_id, categoria])
   @@map("productos")
 }
 
-/// 7. ZonaDelivery (Aislada por organizacion_id y sucursal_id)
+/// 7. ModificadorProducto (Extras, variantes y notas estructuradas por plato)
+model ModificadorProducto {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizacion_id String   @db.Uuid
+  sucursal_id     String   @db.Uuid
+  producto_id     String   @db.Uuid
+  nombre          String
+  precio_extra    Int      @default(0)
+  obligatorio     Boolean  @default(false)
+  disponible      Boolean  @default(true)
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  organizacion Organizacion @relation(fields: [organizacion_id], references: [id], onDelete: Restrict)
+  sucursal     Sucursal     @relation(fields: [sucursal_id], references: [id], onDelete: Restrict)
+  producto     Producto     @relation(fields: [producto_id], references: [id], onDelete: Cascade)
+
+  @@index([organizacion_id])
+  @@index([sucursal_id])
+  @@index([producto_id])
+  @@map("modificadores_producto")
+}
+
+/// 8. ZonaDelivery (Aislada por organizacion_id y sucursal_id)
 model ZonaDelivery {
   id              String   @id @default(uuid()) @db.Uuid
   organizacion_id String   @db.Uuid
@@ -266,13 +301,14 @@ model ZonaDelivery {
 
   organizacion Organizacion @relation(fields: [organizacion_id], references: [id], onDelete: Restrict)
   sucursal     Sucursal     @relation(fields: [sucursal_id], references: [id], onDelete: Restrict)
+  pedidos      Pedido[]
 
   @@index([organizacion_id])
   @@index([sucursal_id])
   @@map("zonas_delivery")
 }
 
-/// 8. Cliente (Memoria compartida entre sucursales de la misma marca)
+/// 9. Cliente (Memoria compartida entre sucursales de la misma marca)
 model Cliente {
   id               String   @id @default(uuid()) @db.Uuid
   organizacion_id  String   @db.Uuid
@@ -295,50 +331,66 @@ model Cliente {
   @@map("clientes")
 }
 
-/// 9. Pedido + ItemPedido (Aislados por organizacion_id y sucursal_id)
+/// 10. Pedido + ItemPedido (Aislados por organizacion_id y sucursal_id con trazabilidad Fase 2)
 model Pedido {
-  id                String         @id @default(uuid()) @db.Uuid
-  organizacion_id   String         @db.Uuid
-  sucursal_id       String         @db.Uuid
-  cliente_id        String         @db.Uuid
-  canal             CanalOperativo
-  estado            EstadoPedido   @default(NUEVO)
-  subtotal          Int
-  costo_delivery    Int            @default(0)
-  total             Int
-  ganancia_estimada Int            @default(0)
-  metodo_pago       String
-  con_factura_ruc   Boolean        @default(false)
-  aceptado_at       DateTime?
-  listo_at          DateTime?
-  enviado_at        DateTime?
-  entregado_at      DateTime?
-  createdAt         DateTime       @default(now()) @map("created_at")
-  updatedAt         DateTime       @updatedAt @map("updated_at")
+  id                       String         @id @default(uuid()) @db.Uuid
+  organizacion_id          String         @db.Uuid
+  sucursal_id              String         @db.Uuid
+  cliente_id               String         @db.Uuid
+  zona_delivery_id         String?        @db.Uuid
+  /// Contador corto legible por sucursal (#101, #102...)
+  numero_diario            Int            @default(101)
+  canal                    CanalOperativo
+  tipo_entrega             TipoEntrega    @default(DELIVERY)
+  estado                   EstadoPedido   @default(NUEVO)
+  subtotal                 Int
+  costo_delivery           Int            @default(0)
+  total                    Int
+  ganancia_estimada        Int            @default(0)
+  metodo_pago              String
+  pagado                   Boolean        @default(false)
+  con_factura_ruc          Boolean        @default(false)
+  notas_generales          String?
+  motivo_cancelacion       String?
+  cancelado_por            CanceladoPor?
+  cancelado_at             DateTime?
+  requiere_devolucion_pago Boolean        @default(false)
+  aceptado_at              DateTime?
+  listo_at                 DateTime?
+  enviado_at               DateTime?
+  entregado_at             DateTime?
+  createdAt                DateTime       @default(now()) @map("created_at")
+  updatedAt                DateTime       @updatedAt @map("updated_at")
 
-  organizacion Organizacion @relation(fields: [organizacion_id], references: [id], onDelete: Restrict)
-  sucursal     Sucursal     @relation(fields: [sucursal_id], references: [id], onDelete: Restrict)
-  cliente      Cliente      @relation(fields: [cliente_id], references: [id], onDelete: Restrict)
-  items        ItemPedido[]
+  organizacion  Organizacion  @relation(fields: [organizacion_id], references: [id], onDelete: Restrict)
+  sucursal      Sucursal      @relation(fields: [sucursal_id], references: [id], onDelete: Restrict)
+  cliente       Cliente       @relation(fields: [cliente_id], references: [id], onDelete: Restrict)
+  zona_delivery ZonaDelivery? @relation(fields: [zona_delivery_id], references: [id], onDelete: SetNull)
+  items         ItemPedido[]
 
   @@index([organizacion_id])
   @@index([sucursal_id])
   @@index([organizacion_id, sucursal_id, estado])
+  @@index([organizacion_id, sucursal_id, createdAt])
   @@index([organizacion_id, createdAt])
   @@map("pedidos")
 }
 
 model ItemPedido {
-  id              String  @id @default(uuid()) @db.Uuid
-  organizacion_id String  @db.Uuid
-  sucursal_id     String  @db.Uuid
-  pedido_id       String  @db.Uuid
-  producto_id     String  @db.Uuid
-  cantidad        Int
-  precio_unitario Int
-  costo_unitario  Int     @default(0)
-  subtotal        Int
-  notas           String?
+  id                      String  @id @default(uuid()) @db.Uuid
+  organizacion_id         String  @db.Uuid
+  sucursal_id             String  @db.Uuid
+  pedido_id               String  @db.Uuid
+  producto_id             String  @db.Uuid
+  cantidad                Int
+  precio_unitario         Int
+  costo_unitario          Int     @default(0)
+  /// Congela el costo_insumo al momento de la venta para reportes históricos inalterables
+  costo_unitario_snapshot Int     @default(0)
+  subtotal                Int
+  notas                   String?
+  /// Modificadores seleccionados con su nombre y precio_extra congelados al momento de la venta
+  modificadores_json      Json?
 
   organizacion Organizacion @relation(fields: [organizacion_id], references: [id], onDelete: Restrict)
   sucursal     Sucursal     @relation(fields: [sucursal_id], references: [id], onDelete: Restrict)
@@ -348,10 +400,11 @@ model ItemPedido {
   @@index([organizacion_id])
   @@index([sucursal_id])
   @@index([organizacion_id, pedido_id])
+  @@index([organizacion_id, sucursal_id, producto_id])
   @@map("items_pedido")
 }
 
-/// 10. Conversacion (Aislada por organizacion_id y sucursal_id)
+/// 11. Conversacion (Aislada por organizacion_id y sucursal_id)
 model Conversacion {
   id                String         @id @default(uuid()) @db.Uuid
   organizacion_id   String         @db.Uuid
