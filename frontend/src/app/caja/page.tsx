@@ -713,7 +713,7 @@ function CajaKanbanContent() {
                   onClick={() => void handleSendToMotoboy(pedido)}
                   className="min-h-[38px] flex-1 rounded-xl border border-[#007BFF]/45 bg-[#007BFF]/15 px-3 py-1.5 text-xs font-bold text-[#007BFF] transition hover:bg-[#007BFF] hover:text-white"
                 >
-                  Enviar a Motoboy
+                  Enviar a Delivery
                 </button>
               )}
               <button

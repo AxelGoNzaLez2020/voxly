@@ -1133,7 +1133,7 @@ export default function TenantDashboardPage() {
                 </h2>
                 <p className="mt-1 text-xs text-voxly-muted">
                   Resumen automático de pedidos digitales de hoy para cruce con
-                  tu POS y liquidación de motoboys
+                  tu POS y liquidación de deliverys
                 </p>
 
                 <div className="mt-4 space-y-2.5">
@@ -1168,7 +1168,7 @@ export default function TenantDashboardPage() {
 
                   <div className="flex items-center justify-between rounded-xl border border-[#007BFF]/35 bg-[#007BFF]/10 px-3.5 py-2.5 text-xs">
                     <span className="font-bold text-voxly-text">
-                      Envíos para Liquidar a Motoboys
+                      Envíos para Liquidar a Deliverys
                     </span>
                     <span className="font-mono font-bold text-[#007BFF]">
                       {formatGuaranies(

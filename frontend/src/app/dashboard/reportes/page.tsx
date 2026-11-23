@@ -294,7 +294,7 @@ function ReportesContent() {
             </h1>
             <p className="mt-1 text-xs text-voxly-muted">
               Resumen automático de solo lectura para rendir cuentas con
-              motoboys y cruzar lo vendido por la IA contra tu sistema POS
+              deliverys y cruzar lo vendido por la IA contra tu sistema POS
               local.
             </p>
           </div>
@@ -496,7 +496,7 @@ function ReportesContent() {
                 </h2>
                 <p className="mt-1 text-xs text-voxly-muted">
                   Resumen automático de solo lectura para rendir cuentas rápido
-                  con los motoboys y cruzar lo vendido por la IA contra tu
+                  con los deliverys y cruzar lo vendido por la IA contra tu
                   sistema POS local como control antifraude, sin exigir apertura
                   ni cierre manual de billetes.
                 </p>
@@ -541,7 +541,7 @@ function ReportesContent() {
                 <div className="mt-4 grid grid-cols-1 gap-3 border-t border-voxly-border pt-4 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#007BFF]/35 bg-[#007BFF]/10 p-3.5">
                     <p className="text-xs font-semibold text-voxly-text">
-                      Recaudación por Delivery para Liquidar a Motoboys
+                      Recaudación por Delivery para Liquidar a Deliverys
                     </p>
                     <p className="mt-1 font-mono text-base font-bold text-[#007BFF]">
                       {formatGuaranies(

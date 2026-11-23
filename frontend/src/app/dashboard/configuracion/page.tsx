@@ -620,8 +620,8 @@ function ConfiguracionContent() {
               </h2>
               <p className="mt-1 text-xs text-voxly-muted">
                 Estas tarifas alimentan el motor determinista{" "}
-                <code>calcularResumenPedido</code> en <code>/logica</code> y el
-                arqueo de liquidación a motoboys en Reportes.
+                <code>calcularResumenPedido</code> en <code>/logica</code> y la
+                conciliación de liquidación a deliverys en Reportes.
               </p>
 
               <form
