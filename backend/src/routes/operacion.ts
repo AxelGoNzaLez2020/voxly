@@ -406,6 +406,7 @@ export async function registerOperacionRoutes(
 
       return reply.send({
         status: "ok",
+        sessionRole: session.rol,
         sucursal: {
           id: sucursal.id,
           nombre: sucursal.nombre,
@@ -1628,6 +1629,7 @@ export async function registerOperacionRoutes(
 
       return reply.send({
         status: "ok",
+        sessionRole: session.rol,
         sucursal: {
           id: sucursal?.id ?? resolved.sucursalId,
           nombre: sucursal?.nombre ?? "Sucursal",
@@ -2289,6 +2291,7 @@ export async function registerOperacionRoutes(
 
       return reply.send({
         status: "ok",
+        sessionRole: session.rol,
         sucursal: {
           id: sucursal?.id ?? resolved.sucursalId,
           nombre: sucursal?.nombre ?? "Cocina",

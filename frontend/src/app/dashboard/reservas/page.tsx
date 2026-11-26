@@ -1041,7 +1041,7 @@ function ReservasContent() {
             ==================================================================== */}
         {activeView === "AJUSTES" && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            {/* Tarjeta Google Calendar OAuth por Sucursal */}
+            {/* Tarjeta Google Calendar por Sucursal — Lenguaje de Negocio Claro */}
             <section className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-6 shadow-sm">
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-bold text-voxly-text">
@@ -1060,30 +1060,92 @@ function ReservasContent() {
                 </span>
               </div>
               <p className="mt-1 text-xs text-voxly-muted">
-                Vincula el Google Calendar de esta sucursal. Los tokens OAuth se
-                guardan cifrados en reposo con AES-256-GCM en PostgreSQL y nunca
-                se exponen al navegador.
+                Conecta la cuenta de Google del restaurante para recibir cada
+                reserva directamente en la app Google Calendar de tu celular.
               </p>
+
+              {/* Explicación visual clara en 3 pasos para el dueño del restaurante */}
+              <div className="mt-4 space-y-2.5 rounded-2xl border border-voxly-border bg-voxly-elevated p-4 text-xs">
+                <p className="font-bold text-voxly-text">
+                  ¿Cómo funciona esta conexión automática?
+                </p>
+                <div className="flex items-start gap-2.5">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#007BFF] font-mono text-[10px] font-bold text-white">
+                    1
+                  </span>
+                  <p className="text-voxly-muted">
+                    <strong className="text-voxly-text">
+                      Reservas directo a tu celular:
+                    </strong>{" "}
+                    Cuando un cliente reserva una mesa por WhatsApp IA, Llamada
+                    de Voz IA o Recepción Manual, Voxly agenda automáticamente
+                    el evento en tu Google Calendar con nombre, teléfono,
+                    cantidad de personas y mesa.
+                  </p>
+                </div>
+                <div className="flex items-start gap-2.5">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#007BFF] font-mono text-[10px] font-bold text-white">
+                    2
+                  </span>
+                  <p className="text-voxly-muted">
+                    <strong className="text-voxly-text">
+                      Cambios y cancelaciones en vivo:
+                    </strong>{" "}
+                    Si una reserva se reprograma o se cancela, tu Google
+                    Calendar se actualiza solo al instante.
+                  </p>
+                </div>
+                <div className="flex items-start gap-2.5">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#007BFF] font-mono text-[10px] font-bold text-white">
+                    3
+                  </span>
+                  <p className="text-voxly-muted">
+                    <strong className="text-voxly-text">
+                      Bloqueo de horarios desde tu teléfono:
+                    </strong>{" "}
+                    Si creas un evento en tu Google Calendar por un evento
+                    privado o cierre del local, la IA respetará ese bloqueo y no
+                    tomará reservas en esa franja.
+                  </p>
+                </div>
+              </div>
 
               <div className="mt-5 space-y-4">
                 <div>
                   <label className="block text-xs font-semibold text-voxly-text">
-                    Calendario Destino
+                    Calendario donde se agendarán las reservas
                   </label>
-                  <input
-                    type="text"
-                    value={calendarIdInput}
-                    onChange={(e) => setCalendarIdInput(e.target.value)}
-                    placeholder="primary o correo@gmail.com"
-                    className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2.5 font-mono text-xs text-voxly-text"
-                  />
-                </div>
+                  <select
+                    value={
+                      calendarIdInput === "primary" ? "primary" : "custom"
+                    }
+                    onChange={(e) => {
+                      if (e.target.value === "primary") {
+                        setCalendarIdInput("primary");
+                      } else if (calendarIdInput === "primary") {
+                        setCalendarIdInput("reservas@restaurante.com.py");
+                      }
+                    }}
+                    className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2.5 text-xs font-semibold text-voxly-text"
+                  >
+                    <option value="primary">
+                      Calendario Principal de la Cuenta Google vinculada
+                    </option>
+                    <option value="custom">
+                      Calendario específico por correo Gmail
+                    </option>
+                  </select>
 
-                {sucursal?.maskedGoogleToken && (
-                  <p className="rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2 font-mono text-xs text-voxly-muted">
-                    Token OAuth cifrado: {sucursal.maskedGoogleToken}
-                  </p>
-                )}
+                  {calendarIdInput !== "primary" && (
+                    <input
+                      type="text"
+                      value={calendarIdInput}
+                      onChange={(e) => setCalendarIdInput(e.target.value)}
+                      placeholder="correo-del-calendario@gmail.com"
+                      className="mt-2 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2.5 font-mono text-xs text-voxly-text"
+                    />
+                  )}
+                </div>
 
                 <div className="flex flex-wrap gap-2.5">
                   {!sucursal?.googleCalendarConectado ? (
@@ -1094,8 +1156,8 @@ function ReservasContent() {
                       className="min-h-[44px] flex-1 rounded-xl bg-[#007BFF] px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#0069D9] disabled:opacity-50"
                     >
                       {syncingGcal
-                        ? "Conectando..."
-                        : "Conectar Google Calendar"}
+                        ? "Vinculando cuenta..."
+                        : "Vincular Cuenta de Google Calendar"}
                     </button>
                   ) : (
                     <>
@@ -1106,8 +1168,8 @@ function ReservasContent() {
                         className="min-h-[44px] flex-1 rounded-xl bg-[#007BFF] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#0069D9] disabled:opacity-50"
                       >
                         {syncingGcal
-                          ? "Sincronizando..."
-                          : "Sincronizar Ahora"}
+                          ? "Sincronizando reservas..."
+                          : "Enviar Reservas Pendientes a Google Calendar"}
                       </button>
                       <button
                         type="button"
@@ -1115,7 +1177,7 @@ function ReservasContent() {
                         onClick={() => void handleDisconnectGoogleCalendar()}
                         className="min-h-[44px] rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs font-bold text-rose-400 hover:bg-rose-500 hover:text-white"
                       >
-                        Desconectar
+                        Desvincular
                       </button>
                     </>
                   )}
@@ -1129,9 +1191,8 @@ function ReservasContent() {
                 Reglas de Cupos y Horarios de Reserva
               </h2>
               <p className="mt-1 text-xs text-voxly-muted">
-                Estas reglas alimentan la función determinista{" "}
-                <code>verificarDisponibilidadReserva</code> en{" "}
-                <code>/logica</code> para impedir sobrecupos.
+                Define cuántas personas caben por turno en el salón y en qué
+                horarios están habilitadas las reservas para evitar sobrecupos.
               </p>
 
               <form

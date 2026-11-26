@@ -1,6 +1,7 @@
 "use client";
 
 import React, { Suspense, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { VoxlyLogo } from "../../components/VoxlyLogo";
 import { API_BASE_URL } from "../../lib/session";
@@ -75,6 +76,7 @@ function CocinaKdsContent() {
     nombre: string;
     codigoAcceso: string | null;
   } | null>(null);
+  const [sessionRole, setSessionRole] = useState<string>("DUENO");
   const [comandas, setComandas] = useState<CocinaKdsOrderDto[]>([]);
   const [cancelAlerts, setCancelAlerts] = useState<CancelAlertBannerItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -108,9 +110,11 @@ function CocinaKdsContent() {
       if (!res.ok) return;
 
       const data = (await res.json()) as {
+        sessionRole?: string;
         sucursal: { id: string; nombre: string; codigoAcceso: string | null };
         pedidos: CocinaKdsOrderDto[];
       };
+      if (data.sessionRole) setSessionRole(data.sessionRole);
       setSucursal(data.sucursal);
       setComandas(data.pedidos);
     } finally {
@@ -238,7 +242,39 @@ function CocinaKdsContent() {
 
       {/* Encabezado KDS de Alto Contraste */}
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#111827] px-5 py-3.5">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {sessionRole !== "PIN_COCINA" && (
+            <Link
+              href={
+                sessionRole === "SUPER_ADMIN"
+                  ? "/admin"
+                  : sucursal?.id
+                    ? `/dashboard?sucursalId=${encodeURIComponent(sucursal.id)}`
+                    : "/dashboard"
+              }
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#007BFF]/50 bg-[#007BFF]/20 px-4 py-2 text-xs font-extrabold text-white transition hover:bg-[#007BFF] active:scale-[0.98]"
+            >
+              <svg
+                className="h-4 w-4 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <line x1="19" y1="12" x2="5" y2="12" />
+                <polyline points="12 19 5 12 12 5" />
+              </svg>
+              <span>
+                {sessionRole === "SUPER_ADMIN"
+                  ? "Volver al Panel Admin"
+                  : "Volver al Panel"}
+              </span>
+            </Link>
+          )}
+
           <VoxlyLogo variant="dark-bg" className="h-8 w-auto" />
           <div>
             <div className="flex items-center gap-2">
@@ -257,7 +293,7 @@ function CocinaKdsContent() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={() => void loadComandas()}
@@ -265,13 +301,45 @@ function CocinaKdsContent() {
           >
             Sincronizar
           </button>
-          <button
-            type="button"
-            onClick={() => void handleLogoutPin()}
-            className="min-h-[40px] rounded-xl border border-white/15 bg-[#0B0F19] px-4 py-2 text-xs font-bold text-slate-300 hover:text-white"
-          >
-            Cerrar Turno KDS
-          </button>
+
+          {sessionRole !== "PIN_COCINA" ? (
+            <>
+              <Link
+                href={
+                  sucursal?.id
+                    ? `/caja?sucursalId=${encodeURIComponent(sucursal.id)}`
+                    : "/caja"
+                }
+                className="inline-flex min-h-[40px] items-center rounded-xl border border-white/15 bg-[#0B0F19] px-4 py-2 text-xs font-bold text-slate-200 hover:border-[#007BFF]"
+              >
+                Ir a Terminal Caja
+              </Link>
+              <Link
+                href={
+                  sessionRole === "SUPER_ADMIN"
+                    ? "/admin"
+                    : sucursal?.id
+                      ? `/dashboard?sucursalId=${encodeURIComponent(
+                          sucursal.id
+                        )}`
+                      : "/dashboard"
+                }
+                className="inline-flex min-h-[40px] items-center rounded-xl bg-[#007BFF] px-4 py-2 text-xs font-extrabold text-white transition hover:bg-[#0069D9]"
+              >
+                {sessionRole === "SUPER_ADMIN"
+                  ? "Panel Admin"
+                  : "Panel Principal"}
+              </Link>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void handleLogoutPin()}
+              className="min-h-[40px] rounded-xl border border-white/15 bg-[#0B0F19] px-4 py-2 text-xs font-bold text-slate-300 hover:text-white"
+            >
+              Cerrar Turno KDS
+            </button>
+          )}
         </div>
       </header>
 

@@ -132,6 +132,7 @@ function CajaKanbanContent() {
     nombre: string;
     codigoAcceso: string | null;
   } | null>(null);
+  const [sessionRole, setSessionRole] = useState<string>("DUENO");
   const [pedidos, setPedidos] = useState<CajaPedidoDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [isLightMode, setIsLightMode] = useState(false);
@@ -231,9 +232,11 @@ function CajaKanbanContent() {
       }
       if (!res.ok) return;
       const data = (await res.json()) as {
+        sessionRole?: string;
         sucursal: { id: string; nombre: string; codigoAcceso: string | null };
         pedidos: CajaPedidoDto[];
       };
+      if (data.sessionRole) setSessionRole(data.sessionRole);
       setSucursal(data.sucursal);
       setPedidos(data.pedidos);
     } finally {
@@ -772,7 +775,39 @@ function CajaKanbanContent() {
     >
       {/* Topbar Operativo de Caja */}
       <header className="no-print sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-voxly-border bg-voxly-surface/95 px-4 py-3 shadow-sm sm:px-6">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {sessionRole !== "PIN_CAJA" && (
+            <Link
+              href={
+                sessionRole === "SUPER_ADMIN"
+                  ? "/admin"
+                  : sucursal?.id
+                    ? `/dashboard?sucursalId=${encodeURIComponent(sucursal.id)}`
+                    : "/dashboard"
+              }
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#007BFF]/45 bg-[#007BFF]/15 px-3.5 py-2 text-xs font-extrabold text-[#007BFF] transition hover:bg-[#007BFF] hover:text-white active:scale-[0.98]"
+            >
+              <svg
+                className="h-4 w-4 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <line x1="19" y1="12" x2="5" y2="12" />
+                <polyline points="12 19 5 12 12 5" />
+              </svg>
+              <span>
+                {sessionRole === "SUPER_ADMIN"
+                  ? "Volver al Panel Admin"
+                  : "Volver al Panel"}
+              </span>
+            </Link>
+          )}
+
           <VoxlyLogo
             variant={isLightMode ? "light-bg" : "dark-bg"}
             className="h-8 w-auto"
@@ -817,19 +852,53 @@ function CajaKanbanContent() {
             <span>{soundEnabled ? "Alarma Activa" : "Alarma Silenciada"}</span>
           </button>
 
-          <Link
-            href="/cocina"
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-1.5 text-xs font-semibold text-voxly-text hover:border-[#007BFF]"
-          >
-            <span>Monitor Cocina</span>
-          </Link>
+          {sessionRole !== "PIN_CAJA" ? (
+            <>
+              <Link
+                href={
+                  sucursal?.id
+                    ? `/cocina?sucursalId=${encodeURIComponent(sucursal.id)}`
+                    : "/cocina"
+                }
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-1.5 text-xs font-semibold text-voxly-text hover:border-[#007BFF]"
+              >
+                <span>Monitor Cocina KDS</span>
+              </Link>
 
-          <Link
-            href="/dashboard"
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-1.5 text-xs font-semibold text-voxly-text hover:border-[#007BFF]"
-          >
-            <span>Dashboard</span>
-          </Link>
+              <Link
+                href={
+                  sessionRole === "SUPER_ADMIN"
+                    ? "/admin"
+                    : sucursal?.id
+                      ? `/dashboard?sucursalId=${encodeURIComponent(
+                          sucursal.id
+                        )}`
+                      : "/dashboard"
+                }
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#007BFF]/45 bg-[#007BFF]/15 px-3.5 py-1.5 text-xs font-bold text-[#007BFF] transition hover:bg-[#007BFF] hover:text-white"
+              >
+                <span>
+                  {sessionRole === "SUPER_ADMIN"
+                    ? "Panel Admin"
+                    : "Panel Principal"}
+                </span>
+              </Link>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={async () => {
+                await fetch(`${API_BASE_URL}/auth/logout`, {
+                  method: "POST",
+                  credentials: "include"
+                });
+                router.replace("/acceso-pin?rol=CAJA");
+              }}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-1.5 text-xs font-semibold text-voxly-text hover:border-rose-500/50"
+            >
+              <span>Cerrar Turno PIN</span>
+            </button>
+          )}
 
           <button
             type="button"
