@@ -135,10 +135,9 @@ function SoporteContent() {
                 Si experimentas alguna falla técnica, error de visualización o
                 requieres asistencia con la configuración de sucursales, canales
                 de WhatsApp, Voz o Google Calendar, puedes comunicarte
-                directamente con el desarrollador y arquitecto principal del
-                sistema:{" "}
+                directamente con el equipo de desarrollo a cargo de{" "}
                 <strong className="font-semibold text-voxly-text">
-                  Axel Emanuel González Martínez
+                  TAEM (Technologies Automation Engineering Management)
                 </strong>
                 .
               </p>
@@ -148,10 +147,10 @@ function SoporteContent() {
                   <PhoneCallSvgIcon />
                   <div>
                     <p className="font-mono text-sm font-extrabold text-voxly-text">
-                      0994 450 320 · +595 994 450 320
+                      +595 0994 450 320 — Axel Emanuel González Martínez
                     </p>
                     <p className="text-xs font-semibold text-[#007BFF]">
-                      Axel Emanuel González Martínez
+                      Soporte directo y WhatsApp en Paraguay
                     </p>
                   </div>
                 </div>
@@ -160,10 +159,10 @@ function SoporteContent() {
                   <MailSvgIcon />
                   <div>
                     <p className="font-mono text-xs font-bold text-voxly-text sm:text-sm">
-                      axelmega4050@gmail.com
+                      contacto.taem@gmail.com
                     </p>
                     <p className="text-[11px] text-voxly-muted">
-                      Canal oficial de soporte y administración
+                      Canal oficial de soporte TAEM
                     </p>
                   </div>
                 </div>
@@ -216,7 +215,7 @@ function SoporteContent() {
                 <div className="flex items-center justify-between gap-4 py-3.5">
                   <span className="text-voxly-muted">Desarrollado por:</span>
                   <span className="text-right font-bold text-voxly-text">
-                    Axel Emanuel González Martínez
+                    TAEM (Technologies Automation Engineering Management)
                   </span>
                 </div>
 

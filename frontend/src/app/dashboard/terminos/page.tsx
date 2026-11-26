@@ -97,7 +97,7 @@ function TerminosContent() {
                 restaurantes, usted acepta estar sujeto a estos Términos de Uso.
                 Este software ha sido desarrollado y diseñado exclusivamente por{" "}
                 <strong className="font-semibold text-voxly-text">
-                  Axel Emanuel González Martínez
+                  TAEM (Technologies Automation Engineering Management)
                 </strong>{" "}
                 para la automatización de pedidos por Voz y WhatsApp con
                 Inteligencia Artificial, gestión de comandas en tiempo real,
@@ -145,7 +145,7 @@ function TerminosContent() {
                 base de datos, motores deterministas e interfaz gráfica de esta
                 plataforma son propiedad intelectual exclusiva de{" "}
                 <strong className="font-semibold text-voxly-text">
-                  Axel Emanuel González Martínez
+                  TAEM (Technologies Automation Engineering Management)
                 </strong>
                 . Queda prohibida la reproducción parcial o total del software,
                 ingeniería inversa o comercialización a terceros sin un acuerdo
@@ -177,9 +177,9 @@ function TerminosContent() {
 
           <footer className="mt-8 border-t border-voxly-border pt-6 text-center text-xs text-voxly-muted">
             <p>
-              Desarrollado y diseñado por{" "}
+              Desarrollado y diseñado con pasión por{" "}
               <strong className="font-bold text-voxly-text">
-                Axel Emanuel González Martínez
+                TAEM (Technologies Automation Engineering Management)
               </strong>
             </p>
             <p className="mt-1">

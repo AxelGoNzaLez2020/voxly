@@ -1992,7 +1992,7 @@ export function DeveloperHqApp({
                         Términos de Uso. Este software ha sido desarrollado y diseñado
                         exclusivamente por{" "}
                         <strong className="font-semibold text-voxly-text">
-                          Axel Emanuel González Martínez
+                          TAEM (Technologies Automation Engineering Management)
                         </strong>{" "}
                         para la optimización de procesos internos, recepción de pedidos,
                         reservas, ventas y gestión de restaurantes.
@@ -2037,7 +2037,7 @@ export function DeveloperHqApp({
                         deterministas e interfaz gráfica de esta plataforma son propiedad
                         intelectual de{" "}
                         <strong className="font-semibold text-voxly-text">
-                          Axel Emanuel González Martínez
+                          TAEM (Technologies Automation Engineering Management)
                         </strong>
                         . Queda prohibida la reproducción parcial o total del software
                         para su comercialización a terceros sin un acuerdo legal.
@@ -2061,7 +2061,7 @@ export function DeveloperHqApp({
                       <p className="text-xs text-voxly-muted">
                         Desarrollado y diseñado con pasión por{" "}
                         <strong className="font-semibold text-voxly-text">
-                          Axel Emanuel González Martínez
+                          TAEM (Technologies Automation Engineering Management)
                         </strong>
                       </p>
                       <p className="mt-1 text-[11px] text-voxly-muted">
@@ -2095,9 +2095,9 @@ export function DeveloperHqApp({
                         <p className="mt-2.5 text-xs leading-relaxed text-voxly-muted sm:text-sm">
                           Si experimentas alguna falla técnica, error de visualización o
                           requieres asistencia con el manejo del sistema, puedes
-                          comunicarte directamente con el desarrollador principal a cargo:{" "}
+                          comunicarte directamente con el equipo de desarrollo a cargo de{" "}
                           <strong className="font-semibold text-voxly-text">
-                            Axel Emanuel González Martínez
+                            TAEM (Technologies Automation Engineering Management)
                           </strong>
                           .
                         </p>
@@ -2109,10 +2109,10 @@ export function DeveloperHqApp({
                             </span>
                             <div>
                               <p className="text-sm font-bold text-voxly-text">
-                                +595 994 450 320 • 0994 450 320 — Axel Emanuel González Martínez
+                                +595 0994 450 320 — Axel Emanuel González Martínez
                               </p>
                               <p className="text-[11px] text-voxly-muted">
-                                Línea directa y WhatsApp de soporte en Paraguay
+                                contacto.taem@gmail.com • Soporte directo en Paraguay
                               </p>
                             </div>
                           </div>
@@ -2161,7 +2161,7 @@ export function DeveloperHqApp({
                               Desarrollado por:
                             </span>
                             <strong className="text-right font-bold text-voxly-text">
-                              Axel Emanuel González Martínez
+                              TAEM (Technologies Automation Engineering Management)
                             </strong>
                           </div>
 
