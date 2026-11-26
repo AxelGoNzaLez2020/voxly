@@ -13,7 +13,9 @@ export type AdminModuleKey =
   | "pagos"
   | "canales"
   | "consumo"
-  | "sistema";
+  | "sistema"
+  | "terminos"
+  | "soporte";
 
 type PlanOption = "ESENCIAL" | "PRO" | "ENTERPRISE";
 type ConceptoPago =
@@ -177,6 +179,8 @@ function SvgIcon({
     | "canales"
     | "consumo"
     | "sistema"
+    | "terminos"
+    | "soporte"
     | "plus"
     | "close"
     | "check"
@@ -190,6 +194,22 @@ function SvgIcon({
   readonly className?: string;
 }) {
   switch (name) {
+    case "terminos":
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <polyline points="14 2 14 8 20 8" />
+          <line x1="16" y1="13" x2="8" y2="13" />
+          <line x1="16" y1="17" x2="8" y2="17" />
+        </svg>
+      );
+    case "soporte":
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
+          <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
+        </svg>
+      );
     case "resumen":
       return (
         <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -343,6 +363,16 @@ const NAV_MODULES: ReadonlyArray<{
     key: "sistema",
     label: "Auditoría y Salud",
     shortLabel: "Sistema"
+  },
+  {
+    key: "terminos",
+    label: "Términos de Uso",
+    shortLabel: "Términos"
+  },
+  {
+    key: "soporte",
+    label: "Soporte Técnico",
+    shortLabel: "Soporte"
   }
 ];
 
@@ -1934,6 +1964,231 @@ export function DeveloperHqApp({
                       </div>
                     )}
                   </section>
+                </div>
+              )}
+
+              {/* ================================================================
+                  MÓDULO 7: TÉRMINOS DE USO
+                  ================================================================ */}
+              {activeModule === "terminos" && (
+                <div className="space-y-6">
+                  <div>
+                    <h1 className="text-xl font-bold text-[#007BFF] sm:text-2xl">
+                      Términos de Uso
+                    </h1>
+                    <p className="mt-1 text-xs text-voxly-muted">
+                      Condiciones y términos de servicio del sistema.
+                    </p>
+                  </div>
+
+                  <section className="voxly-widget space-y-7 rounded-2xl border border-voxly-border bg-voxly-surface p-6 shadow-sm sm:p-8">
+                    <div className="space-y-2">
+                      <h2 className="text-base font-bold text-voxly-text sm:text-lg">
+                        1. Aceptación de los Términos
+                      </h2>
+                      <p className="text-xs leading-relaxed text-voxly-muted sm:text-sm">
+                        Al acceder y utilizar este sistema de gestión gastronómica y
+                        automatización de restaurantes, usted acepta estar sujeto a estos
+                        Términos de Uso. Este software ha sido desarrollado y diseñado
+                        exclusivamente por{" "}
+                        <strong className="font-semibold text-voxly-text">
+                          Axel Emanuel González Martínez
+                        </strong>{" "}
+                        para la optimización de procesos internos, recepción de pedidos,
+                        reservas, ventas y gestión de restaurantes.
+                      </p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <h2 className="text-base font-bold text-voxly-text sm:text-lg">
+                        2. Uso y Privacidad de la Información
+                      </h2>
+                      <p className="text-xs leading-relaxed text-voxly-muted sm:text-sm">
+                        Los datos ingresados, incluyendo pero no limitado a: información
+                        de clientes, sucursales, recetas, costos de insumos, detalles de
+                        pedidos, reservas, cobros y estadísticas financieras, son
+                        propiedad estricta del restaurante. Está determinantemente
+                        prohibida la exportación, duplicación o divulgación de información
+                        confidencial sin la autorización previa de los administradores del
+                        sistema.
+                      </p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <h2 className="text-base font-bold text-voxly-text sm:text-lg">
+                        3. Responsabilidades del Usuario
+                      </h2>
+                      <p className="text-xs leading-relaxed text-voxly-muted sm:text-sm">
+                        El usuario se compromete a realizar un uso ético y laboral del
+                        sistema. Cualquier manipulación indebida, intento de fraude, uso
+                        no autorizado de PINs operativos o alteración de los datos
+                        registrados será considerada una falta grave y será
+                        responsabilidad directa de la cuenta o empleado que ejecutó la
+                        acción.
+                      </p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <h2 className="text-base font-bold text-voxly-text sm:text-lg">
+                        4. Propiedad Intelectual
+                      </h2>
+                      <p className="text-xs leading-relaxed text-voxly-muted sm:text-sm">
+                        Todo el código, diseño, arquitectura de base de datos, motores
+                        deterministas e interfaz gráfica de esta plataforma son propiedad
+                        intelectual de{" "}
+                        <strong className="font-semibold text-voxly-text">
+                          Axel Emanuel González Martínez
+                        </strong>
+                        . Queda prohibida la reproducción parcial o total del software
+                        para su comercialización a terceros sin un acuerdo legal.
+                      </p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <h2 className="text-base font-bold text-voxly-text sm:text-lg">
+                        5. Actualizaciones y Soporte
+                      </h2>
+                      <p className="text-xs leading-relaxed text-voxly-muted sm:text-sm">
+                        El desarrollador principal se reserva el derecho de implementar
+                        actualizaciones, realizar mantenimiento o modificar funciones del
+                        sistema para garantizar el mejor rendimiento. En caso de
+                        experimentar anomalías, por favor diríjase al apartado de
+                        &quot;Soporte Técnico&quot;.
+                      </p>
+                    </div>
+
+                    <div className="border-t border-voxly-border pt-6 text-center">
+                      <p className="text-xs text-voxly-muted">
+                        Desarrollado y diseñado con pasión por{" "}
+                        <strong className="font-semibold text-voxly-text">
+                          Axel Emanuel González Martínez
+                        </strong>
+                      </p>
+                      <p className="mt-1 text-[11px] text-voxly-muted">
+                        © 2026 Voxly. Todos los derechos reservados.
+                      </p>
+                    </div>
+                  </section>
+                </div>
+              )}
+
+              {/* ================================================================
+                  MÓDULO 8: SOPORTE TÉCNICO
+                  ================================================================ */}
+              {activeModule === "soporte" && (
+                <div className="space-y-6">
+                  <div>
+                    <h1 className="text-xl font-bold text-[#007BFF] sm:text-2xl">
+                      Soporte Técnico
+                    </h1>
+                    <p className="mt-1 text-xs text-voxly-muted">
+                      ¿Tienes algún problema con el sistema? Contáctanos para ayudarte.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                    <section className="voxly-widget flex flex-col justify-between rounded-2xl border border-voxly-border bg-voxly-surface p-6 shadow-sm sm:p-7 lg:col-span-7">
+                      <div>
+                        <h2 className="text-base font-bold text-voxly-text">
+                          Contacto Directo
+                        </h2>
+                        <p className="mt-2.5 text-xs leading-relaxed text-voxly-muted sm:text-sm">
+                          Si experimentas alguna falla técnica, error de visualización o
+                          requieres asistencia con el manejo del sistema, puedes
+                          comunicarte directamente con el desarrollador principal a cargo:{" "}
+                          <strong className="font-semibold text-voxly-text">
+                            Axel Emanuel González Martínez
+                          </strong>
+                          .
+                        </p>
+
+                        <div className="mt-6 space-y-4">
+                          <div className="flex items-center gap-3.5 rounded-xl border border-voxly-border bg-voxly-elevated px-4 py-3.5">
+                            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#007BFF]/15 text-[#007BFF]">
+                              <SvgIcon name="soporte" className="h-4 w-4" />
+                            </span>
+                            <div>
+                              <p className="text-sm font-bold text-voxly-text">
+                                +595 994 450 320 • 0994 450 320 — Axel Emanuel González Martínez
+                              </p>
+                              <p className="text-[11px] text-voxly-muted">
+                                Línea directa y WhatsApp de soporte en Paraguay
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+
+                        <p className="mt-6 text-[11px] leading-relaxed text-voxly-muted">
+                          * Horario de atención para soporte: Lunes a Viernes, de 08:00 a
+                          18:00 hs. Las fallas críticas pueden ser reportadas por WhatsApp
+                          24/7 al número 0994 450 320.
+                        </p>
+                      </div>
+
+                      <div className="mt-6">
+                        <a
+                          href="https://wa.me/595994450320?text=Hola%20Axel%2C%20necesito%20asistencia%20con%20el%20sistema%20Voxly"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-[46px] w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#007BFF] to-[#6366F1] px-5 py-3 text-xs font-bold text-white shadow-sm transition hover:opacity-95"
+                        >
+                          Contactar Soporte Principal
+                        </a>
+                      </div>
+                    </section>
+
+                    <section className="voxly-widget flex flex-col justify-between rounded-2xl border border-voxly-border bg-voxly-surface p-6 shadow-sm sm:p-7 lg:col-span-5">
+                      <div>
+                        <h2 className="text-base font-bold text-voxly-text">
+                          Detalles del Sistema
+                        </h2>
+
+                        <div className="mt-5 divide-y divide-voxly-border text-xs">
+                          <div className="flex items-center justify-between py-3">
+                            <span className="text-voxly-muted">Versión del Software:</span>
+                            <strong className="font-bold text-voxly-text">
+                              v2.5.0 Estable
+                            </strong>
+                          </div>
+
+                          <div className="flex items-center justify-between py-3">
+                            <span className="text-voxly-muted">Licencia:</span>
+                            <strong className="font-bold text-voxly-text">Activa</strong>
+                          </div>
+
+                          <div className="flex items-start justify-between gap-4 py-3">
+                            <span className="shrink-0 text-voxly-muted">
+                              Desarrollado por:
+                            </span>
+                            <strong className="text-right font-bold text-voxly-text">
+                              Axel Emanuel González Martínez
+                            </strong>
+                          </div>
+
+                          <div className="flex items-center justify-between py-3">
+                            <span className="text-voxly-muted">Contacto Oficial:</span>
+                            <strong className="font-mono font-bold text-[#007BFF]">
+                              0994 450 320
+                            </strong>
+                          </div>
+
+                          <div className="flex items-center justify-between py-3">
+                            <span className="text-voxly-muted">Última actualización:</span>
+                            <strong className="font-bold text-voxly-text">
+                              25/11/2026
+                            </strong>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-6 rounded-xl border border-[#007BFF]/45 bg-[#007BFF]/10 px-4 py-3.5 text-center">
+                        <p className="text-xs font-semibold text-[#007BFF]">
+                          Tu sistema se encuentra en su versión más reciente y operando con
+                          normalidad.
+                        </p>
+                      </div>
+                    </section>
+                  </div>
                 </div>
               )}
             </div>
