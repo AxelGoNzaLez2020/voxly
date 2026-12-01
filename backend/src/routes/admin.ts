@@ -1246,6 +1246,17 @@ export async function registerAdminRoutes(
         instanceToken: rawInstanceToken
       });
 
+      const webhookUrl =
+        env.EVOLUTION_WEBHOOK_URL ??
+        `http://host.docker.internal:${env.PORT}/api/webhooks/whatsapp`;
+      const webhookSecret =
+        env.EVOLUTION_WEBHOOK_SECRET ?? env.WHATSAPP_WEBHOOK_SECRET;
+      const webhookSync = await whatsappProvider.setWebhook(
+        instanceName,
+        webhookUrl,
+        webhookSecret
+      );
+
       await prisma.auditLog.create({
         data: {
           actor_id: actorId,
@@ -1254,7 +1265,8 @@ export async function registerAdminRoutes(
           detalle_json: {
             sucursalId: sucursal.id,
             sucursalNombre: sucursal.nombre,
-            instanceName
+            instanceName,
+            webhookSincronizado: webhookSync.synced
           },
           ip: request.ip
         }
@@ -1267,7 +1279,177 @@ export async function registerAdminRoutes(
           instanceName,
           connectionStatus: instanceResult.status,
           qrBase64: instanceResult.qrBase64,
-          maskedToken: maskEncryptedSecret(encryptedToken)
+          maskedToken: maskEncryptedSecret(encryptedToken),
+          webhookSincronizado: webhookSync.synced,
+          webhookMensaje: webhookSync.message
+        }
+      });
+    }
+  );
+
+  // Sincronización manual del Webhook de Evolution API por Sucursal (Fase 5)
+  app.post(
+    "/admin/sucursales/:sucursalId/whatsapp/sync-webhook",
+    { preHandler: [requireSuperAdmin] },
+    async (request, reply) => {
+      const { sucursalId } = request.params as { sucursalId: string };
+      const actorId = request.authSession?.userId;
+
+      const sucursal = await prisma.sucursal.findUnique({
+        where: { id: sucursalId },
+        include: { organizacion: true }
+      });
+
+      if (!sucursal || !actorId) {
+        return reply.code(404).send({
+          status: "error",
+          code: "NOT_FOUND",
+          message: "Sucursal no encontrada."
+        });
+      }
+
+      if (!sucursal.evolution_instance) {
+        return reply.code(400).send({
+          status: "error",
+          code: "NO_EVOLUTION_INSTANCE",
+          message:
+            "Primero vincula WhatsApp QR para crear la instancia de esta sucursal."
+        });
+      }
+
+      const webhookUrl =
+        env.EVOLUTION_WEBHOOK_URL ??
+        `http://host.docker.internal:${env.PORT}/api/webhooks/whatsapp`;
+      const webhookSecret =
+        env.EVOLUTION_WEBHOOK_SECRET ?? env.WHATSAPP_WEBHOOK_SECRET;
+
+      const webhookSync = await whatsappProvider.setWebhook(
+        sucursal.evolution_instance,
+        webhookUrl,
+        webhookSecret
+      );
+
+      await prisma.auditLog.create({
+        data: {
+          actor_id: actorId,
+          organizacion_id: sucursal.organizacion_id,
+          accion: "SINCRONIZAR_WEBHOOK_WHATSAPP",
+          detalle_json: {
+            sucursalId: sucursal.id,
+            instanceName: sucursal.evolution_instance,
+            synced: webhookSync.synced
+          },
+          ip: request.ip
+        }
+      });
+
+      return reply.send({
+        status: "ok",
+        webhook: {
+          synced: webhookSync.synced,
+          providerReachable: webhookSync.providerReachable,
+          eventsConfigured: webhookSync.eventsConfigured,
+          message: webhookSync.message
+        }
+      });
+    }
+  );
+
+  // Semáforo de Diagnóstico Seguro del Bot por Sucursal (GET /admin/diagnostico-bot/:sucursalId)
+  app.get(
+    "/admin/diagnostico-bot/:sucursalId",
+    { preHandler: [requireSuperAdmin] },
+    async (request, reply) => {
+      const { sucursalId } = request.params as { sucursalId: string };
+
+      const [sucursal, globalCfg, dbState, redisState] = await Promise.all([
+        prisma.sucursal.findUnique({
+          where: { id: sucursalId },
+          include: {
+            organizacion: true,
+            _count: {
+              select: {
+                productos: { where: { disponible: true } },
+                zonas_delivery: true
+              }
+            }
+          }
+        }),
+        getOrCreateGlobalVoiceConfig(),
+        checkDatabaseConnection(),
+        checkRedisConnection(env)
+      ]);
+
+      if (!sucursal) {
+        return reply.code(404).send({
+          status: "error",
+          code: "NOT_FOUND",
+          message: "Sucursal no encontrada."
+        });
+      }
+
+      const isRealKey = (raw: string | undefined | null): boolean => {
+        const val = (raw ?? "").trim();
+        return (
+          val.length > 16 &&
+          !val.includes("placeholder") &&
+          !val.includes("REEMPLAZAR") &&
+          !val.includes("dev_only") &&
+          !val.includes("VOICE_PROVIDER")
+        );
+      };
+
+      const cachedMenu = await getCachedBranchMenu(env, sucursal.id);
+      const cachedCount =
+        cachedMenu?.categorias.reduce(
+          (acc, cat) => acc + cat.productos.length,
+          0
+        ) ?? 0;
+
+      const vozOficialId =
+        globalCfg.voz_predeterminada_provider_id?.trim() ||
+        env.VOXLY_DEFAULT_VOICE_ID?.trim() ||
+        "";
+
+      const openaiConfigurado = isRealKey(env.OPENAI_API_KEY);
+      const elevenLabsConfigurado = isRealKey(
+        env.ELEVENLABS_API_KEY ?? env.VOICE_PROVIDER_API_KEY
+      );
+      const vapiConfigurado =
+        (vapiTelephonyClient?.getMissingEnvKeys().length ?? 1) === 0;
+      const webhookSincronizado = sucursal.evolution_instance
+        ? whatsappProvider.isWebhookSynced(sucursal.evolution_instance)
+        : false;
+
+      const horariosYTransferenciaCargados = Boolean(
+        sucursal.datos_transferencia?.trim() && sucursal.horarios_atencion_json
+      );
+
+      return reply.send({
+        status: "ok",
+        diagnostico: {
+          sucursalId: sucursal.id,
+          sucursalNombre: sucursal.nombre,
+          organizacionNombre: sucursal.organizacion.nombre,
+          postgresOk: dbState === "connected",
+          redisOk: redisState === "connected",
+          openaiConfigurado,
+          elevenLabsConfigurado,
+          vozOficialConfigurada:
+            vozOficialId.length >= 6 && !vozOficialId.includes("REEMPLAZAR"),
+          vapiConfigurado,
+          whatsappConectado: sucursal.whatsapp_conectado,
+          webhookSincronizado,
+          menuEnRedis: {
+            activo: cachedCount > 0,
+            cantidadPlatos:
+              cachedCount > 0 ? cachedCount : sucursal._count.productos
+          },
+          pdfMenuCargado: Boolean(sucursal.menu_pdf_url),
+          googleCalendarConectado: sucursal.google_calendar_conectado,
+          horariosYTransferenciaCargados,
+          zonasDeliveryCount: sucursal._count.zonas_delivery,
+          timestamp: new Date().toISOString()
         }
       });
     }

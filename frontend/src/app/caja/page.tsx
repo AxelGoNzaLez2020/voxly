@@ -14,6 +14,11 @@ import { calcularResumenPedido, formatGuaranies } from "@voxly/logica";
 import { VoxlyLogo } from "../../components/VoxlyLogo";
 import { NavSvgIcon } from "../../components/TenantNavSidebar";
 import { API_BASE_URL } from "../../lib/session";
+import {
+  formatChannelLabel,
+  formatDeliveryTypeLabel,
+  formatTimePy
+} from "../../lib/formatters";
 
 interface ModificadorSnapshot {
   readonly nombre: string;
@@ -586,10 +591,10 @@ function CajaKanbanContent() {
                 #{pedido.numeroDiario}
               </span>
               <span className="rounded bg-[#007BFF]/15 px-2 py-0.5 text-[10px] font-bold text-[#007BFF]">
-                {pedido.canal}
+                {formatChannelLabel(pedido.canal)}
               </span>
               <span className="rounded border border-voxly-border bg-voxly-elevated px-2 py-0.5 text-[10px] font-bold text-voxly-text">
-                {pedido.tipoEntrega}
+                {formatDeliveryTypeLabel(pedido.tipoEntrega)}
               </span>
             </div>
             <p className="mt-1 text-xs font-bold text-voxly-text">
@@ -599,10 +604,7 @@ function CajaKanbanContent() {
           </div>
 
           <span className="font-mono text-[11px] text-voxly-muted">
-            {new Date(pedido.createdAt).toLocaleTimeString("es-PY", {
-              hour: "2-digit",
-              minute: "2-digit"
-            })}
+            {formatTimePy(pedido.createdAt)}
           </span>
         </div>
 

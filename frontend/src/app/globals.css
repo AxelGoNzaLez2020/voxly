@@ -8,6 +8,7 @@
 
 :root,
 [data-theme="dark-bento"] {
+  color-scheme: dark;
   --voxly-bg-sidebar: #0B0F19;
   --voxly-bg-canvas: #0B0F19;
   --voxly-bg-surface: #111827;
@@ -17,10 +18,14 @@
   --voxly-text-primary: #F8FAFC;
   --voxly-text-muted: #94A3B8;
   --voxly-border-subtle: rgba(255, 255, 255, 0.1);
+  --voxly-scroll-track: #0B0F19;
+  --voxly-scroll-thumb: rgba(148, 163, 184, 0.26);
+  --voxly-scroll-thumb-hover: rgba(0, 123, 255, 0.62);
 }
 
 /* Modo Híbrido Claro: Sidebar oscuro fijo (#0B0F19) + Área de trabajo clara (#F8FAFC) */
 [data-theme="hybrid-light"] {
+  color-scheme: light;
   --voxly-bg-sidebar: #0B0F19;
   --voxly-bg-canvas: #F8FAFC;
   --voxly-bg-surface: #FFFFFF;
@@ -30,6 +35,9 @@
   --voxly-text-primary: #0F172A;
   --voxly-text-muted: #64748B;
   --voxly-border-subtle: rgba(15, 23, 42, 0.1);
+  --voxly-scroll-track: #F1F5F9;
+  --voxly-scroll-thumb: rgba(100, 116, 139, 0.34);
+  --voxly-scroll-thumb-hover: rgba(0, 123, 255, 0.58);
 }
 
 * {
@@ -106,23 +114,81 @@ pre,
   }
 }
 
-/* Scrollbar fino y adaptativo */
+/* ==========================================================================
+   SCROLLBARS PROFESIONALES Y ADAPTATIVOS (MODO OSCURO + MODO CLARO HÍBRIDO)
+   ========================================================================== */
+html,
+body,
 .voxly-scroll {
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+  scrollbar-color: var(--voxly-scroll-thumb) transparent;
 }
 
-.voxly-scroll::-webkit-scrollbar {
-  width: 6px;
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
 }
 
-.voxly-scroll::-webkit-scrollbar-track {
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+*::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.voxly-scroll::-webkit-scrollbar-thumb {
-  background-color: rgba(148, 163, 184, 0.35);
+html::-webkit-scrollbar-track,
+body::-webkit-scrollbar-track {
+  background: var(--voxly-scroll-track);
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--voxly-scroll-thumb);
   border-radius: 9999px;
+  border: 1.5px solid transparent;
+  background-clip: content-box;
+  transition: background-color 180ms ease;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--voxly-scroll-thumb-hover);
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Scrollbar ultrafino exclusivo para el Sidebar oscuro (#0B0F19) en ambos temas */
+.voxly-sidebar-scroll {
+  color-scheme: dark;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.22) transparent;
+}
+
+.voxly-sidebar-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.voxly-sidebar-scroll::-webkit-scrollbar-track {
+  background: #0B0F19;
+}
+
+.voxly-sidebar-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.22);
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background-clip: content-box;
+}
+
+.voxly-sidebar-scroll:hover::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.38);
+}
+
+.voxly-sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(0, 123, 255, 0.65);
 }
 
 /* ==========================================================================

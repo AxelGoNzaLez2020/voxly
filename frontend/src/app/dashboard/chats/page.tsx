@@ -16,6 +16,13 @@ import {
   type TenantNavBranchOption
 } from "../../../components/TenantNavSidebar";
 import { API_BASE_URL } from "../../../lib/session";
+import {
+  formatDateTimePy,
+  formatDeliveryTypeLabel,
+  formatOrderStatusLabel,
+  formatPaymentMethodLabel,
+  formatReservationStatusLabel
+} from "../../../lib/formatters";
 
 type ChatFilterMode = "TODAS" | "IA_ACTIVA" | "PAUSADO" | "REQUIERE_HUMANO";
 
@@ -568,10 +575,11 @@ function ChatsMonitorContent() {
                   </p>
                   <div className="mt-1.5 flex items-center justify-between text-[10px] font-semibold text-voxly-muted">
                     <span>
-                      {p.tipoEntrega} • {p.metodoPago}
+                      {formatDeliveryTypeLabel(p.tipoEntrega)} •{" "}
+                      {formatPaymentMethodLabel(p.metodoPago)}
                     </span>
                     <span className="rounded bg-[#007BFF]/15 px-1.5 py-0.5 text-[#007BFF]">
-                      {p.estado}
+                      {formatOrderStatusLabel(p.estado)}
                     </span>
                   </div>
                 </div>
@@ -587,17 +595,12 @@ function ChatsMonitorContent() {
                       Reserva • {r.cantidadPersonas} personas
                     </span>
                     <span className="rounded bg-[#2CEAA3]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#2CEAA3]">
-                      {r.estado}
+                      {formatReservationStatusLabel(r.estado)}
                     </span>
                   </div>
                   <p className="mt-1 text-[11px] text-voxly-muted">
-                    {new Date(r.fechaHoraInicio).toLocaleString("es-PY", {
-                      day: "2-digit",
-                      month: "2-digit",
-                      hour: "2-digit",
-                      minute: "2-digit"
-                    })}{" "}
-                    • {r.zonaOMesa ?? "Salón Principal"}
+                    {formatDateTimePy(r.fechaHoraInicio)} •{" "}
+                    {r.zonaOMesa ?? "Salón Principal"}
                   </p>
                 </div>
               ))}

@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
@@ -1300,14 +1301,24 @@ export async function registerWhatsAppChatsRoutes(
     }
   ) => {
     const headerSecret =
+      (request.headers["x-voxly-webhook-secret"] as string | undefined) ??
       (request.headers["x-webhook-secret"] as string | undefined) ??
       (request.headers["apikey"] as string | undefined) ??
       ((request.query as { secret?: string } | undefined)?.secret ?? "");
 
-    if (
-      headerSecret !== env.WHATSAPP_WEBHOOK_SECRET &&
-      headerSecret !== env.EVOLUTION_API_KEY
-    ) {
+    const allowedSecrets = [
+      env.WHATSAPP_WEBHOOK_SECRET,
+      env.EVOLUTION_WEBHOOK_SECRET,
+      env.EVOLUTION_API_KEY
+    ].filter((s): s is string => typeof s === "string" && s.length > 0);
+
+    const secretMatched = allowedSecrets.some((expected) => {
+      const a = Buffer.from(headerSecret, "utf8");
+      const b = Buffer.from(expected, "utf8");
+      return a.length === b.length && crypto.timingSafeEqual(a, b);
+    });
+
+    if (!secretMatched) {
       return reply.code(401).send({
         status: "error",
         code: "INVALID_WEBHOOK_SECRET",
@@ -1677,8 +1688,17 @@ export async function registerWhatsAppChatsRoutes(
     });
   };
 
-  app.post("/api/webhooks/whatsapp", handleWhatsAppWebhook);
-  app.post("/webhooks/whatsapp", handleWhatsAppWebhook);
+  const waWebhookRouteOpts = {
+    bodyLimit: 2 * 1024 * 1024,
+    config: {
+      rateLimit: {
+        max: 120,
+        timeWindow: "1 minute"
+      }
+    }
+  };
+  app.post("/api/webhooks/whatsapp", waWebhookRouteOpts, handleWhatsAppWebhook);
+  app.post("/webhooks/whatsapp", waWebhookRouteOpts, handleWhatsAppWebhook);
 
   /**
    * GET /chats/conversaciones
@@ -2182,6 +2202,796 @@ export async function registerWhatsAppChatsRoutes(
         },
         reply
       );
+    }
+  );
+
+  /**
+   * POST /bot/simular-mensaje (Fase 5 — Simulador de Chat Real con Inspector Técnico)
+   * Accesible para SUPER_ADMIN (cualquier sucursal), DUENO (sus sucursales) y ENCARGADO (su sucursal).
+   * PIN_CAJA y PIN_COCINA reciben 403 Forbidden.
+   */
+  app.post(
+    "/bot/simular-mensaje",
+    { preHandler: [requireAuthenticated] },
+    async (request, reply) => {
+      const startedAtMs = Date.now();
+      const session = request.authSession;
+      if (
+        !session ||
+        session.rol === "PIN_CAJA" ||
+        session.rol === "PIN_COCINA"
+      ) {
+        return reply.code(403).send({
+          status: "error",
+          code: "FORBIDDEN_TERMINAL_ROLE",
+          message:
+            "Los terminales de Caja y Cocina no tienen acceso al simulador del bot."
+        });
+      }
+
+      const parsed = z
+        .object({
+          sucursalId: z.string().uuid(),
+          telefonoPrueba: z.string().min(6).max(32).default("+595981999111"),
+          mensaje: z.string().min(1).max(2000),
+          tipo: z.enum(["TEXTO", "UBICACION"]).default("TEXTO"),
+          lat: z.number().min(-90).max(90).optional(),
+          lng: z.number().min(-180).max(180).optional(),
+          modoReal: z.boolean().default(false),
+          historialSandbox: z
+            .array(
+              z.object({
+                role: z.enum(["user", "assistant"]),
+                content: z.string().max(2000)
+              })
+            )
+            .max(16)
+            .optional()
+        })
+        .safeParse(request.body ?? {});
+
+      if (!parsed.success) {
+        return reply.code(400).send({
+          status: "error",
+          code: "INVALID_SIMULATOR_PAYLOAD",
+          message:
+            parsed.error.issues[0]?.message ??
+            "Datos inválidos para el simulador de chat."
+        });
+      }
+
+      const d = parsed.data;
+      const sucursal = await prisma.sucursal.findUnique({
+        where: { id: d.sucursalId },
+        include: {
+          organizacion: true,
+          zonas_delivery: { orderBy: { costo_envio: "asc" } }
+        }
+      });
+
+      if (!sucursal) {
+        return reply.code(404).send({
+          status: "error",
+          code: "BRANCH_NOT_FOUND",
+          message: "Sucursal no encontrada."
+        });
+      }
+
+      if (session.rol !== "SUPER_ADMIN") {
+        if (session.organizacionId !== sucursal.organizacion_id) {
+          return reply.code(403).send({
+            status: "error",
+            code: "FORBIDDEN_CROSS_TENANT",
+            message: "No tienes acceso a esta organización."
+          });
+        }
+        if (
+          session.rol === "ENCARGADO" &&
+          session.sucursalId !== sucursal.id
+        ) {
+          return reply.code(403).send({
+            status: "error",
+            code: "FORBIDDEN_CROSS_BRANCH",
+            message: "Tu usuario solo puede probar el bot de su sucursal asignada."
+          });
+        }
+      }
+
+      const org = sucursal.organizacion;
+      const globalVoiceCfg = await getOrCreateGlobalVoiceConfig();
+      const resolvedVoice = resolverVozActiva(
+        org,
+        sucursal,
+        globalVoiceCfg,
+        env.VOXLY_DEFAULT_VOICE_ID
+      );
+      const vozResueltaLabel =
+        resolvedVoice.tipo === "PERSONALIZADA_CLIENTE"
+          ? "Voz Personalizada"
+          : "Voz Oficial Voxly";
+
+      const isOpenAiConfigured =
+        env.OPENAI_API_KEY.trim().length > 20 &&
+        !env.OPENAI_API_KEY.includes("placeholder") &&
+        !env.OPENAI_API_KEY.includes("REEMPLAZAR");
+
+      if (!isOpenAiConfigured) {
+        return reply.send({
+          status: "ok",
+          openaiConfigurado: false,
+          avisoConfiguracion:
+            "OPENAI_API_KEY no está configurada con una clave real en .env. Carga tu API key en el bloque 1 de .env y reinicia el backend para ejecutar respuestas reales con GPT y Tool Calling.",
+          respuesta:
+            "Simulador en espera: falta configurar OPENAI_API_KEY en el servidor para generar respuestas reales con inteligencia artificial.",
+          adjuntoPdfUrl: null,
+          audioPreviewBase64: null,
+          modoReal: d.modoReal,
+          inspector: {
+            toolsEjecutadas: [],
+            latenciaTotalMs: Date.now() - startedAtMs,
+            emojisFiltrados: 0,
+            vozResuelta: vozResueltaLabel
+          }
+        });
+      }
+
+      const telefonoClean = normalizePhoneFromJid(d.telefonoPrueba) || "+595981999111";
+
+      // Cliente y conversación (si modoReal === true se persiste en BD y aparece en /dashboard/chats)
+      let cliente = await prisma.cliente.findUnique({
+        where: {
+          organizacion_id_telefono: {
+            organizacion_id: org.id,
+            telefono: telefonoClean
+          }
+        }
+      });
+
+      if (!cliente && d.modoReal) {
+        cliente = await prisma.cliente.create({
+          data: {
+            organizacion_id: org.id,
+            telefono: telefonoClean,
+            nombre: "Cliente Simulador"
+          }
+        });
+      }
+
+      if (cliente && d.tipo === "UBICACION" && d.lat !== undefined && d.lng !== undefined && d.modoReal) {
+        cliente = await prisma.cliente.update({
+          where: { id: cliente.id },
+          data: { ultima_lat: d.lat, ultima_lng: d.lng }
+        });
+      }
+
+      let conversacionId: string | null = null;
+      if (d.modoReal && cliente) {
+        const existingConv = await prisma.conversacion.findFirst({
+          where: {
+            organizacion_id: org.id,
+            sucursal_id: sucursal.id,
+            cliente_id: cliente.id,
+            canal: "WHATSAPP"
+          },
+          orderBy: { ultimo_mensaje_at: "desc" }
+        });
+
+        const conv =
+          existingConv ??
+          (await prisma.conversacion.create({
+            data: {
+              organizacion_id: org.id,
+              sucursal_id: sucursal.id,
+              cliente_id: cliente.id,
+              canal: "WHATSAPP",
+              ultimo_mensaje_at: new Date()
+            }
+          }));
+        conversacionId = conv.id;
+
+        const savedIncoming = await prisma.mensajeConversacion.create({
+          data: {
+            organizacion_id: org.id,
+            sucursal_id: sucursal.id,
+            conversacion_id: conv.id,
+            direccion: "ENTRANTE",
+            tipo: d.tipo,
+            contenido_texto: d.mensaje,
+            lat: d.tipo === "UBICACION" ? (d.lat ?? -25.28219) : null,
+            lng: d.tipo === "UBICACION" ? (d.lng ?? -57.56312) : null
+          }
+        });
+
+        await prisma.conversacion.update({
+          where: { id: conv.id },
+          data: { ultimo_mensaje_at: savedIncoming.createdAt }
+        });
+      }
+
+      const cachedMenu = await getCachedBranchMenu(env, sucursal.id);
+      const platosDisponibles =
+        cachedMenu?.categorias.flatMap((c) =>
+          c.productos.map((p) => ({
+            id: p.id,
+            categoria: c.nombre,
+            nombre: p.nombre,
+            descripcion: p.descripcion,
+            precioVenta: p.precioVenta,
+            modificadores: p.modificadores
+          }))
+        ) ?? [];
+
+      const horariosTexto = sucursal.horarios_atencion_json
+        ? JSON.stringify(sucursal.horarios_atencion_json)
+        : null;
+
+      const systemPrompt = construirSystemPromptWhatsApp({
+        organizacionNombre: org.nombre,
+        sucursalNombre: sucursal.nombre,
+        nivelFormalidad: (org.nivel_formalidad ??
+          "PROFESIONAL_CERCANO") as NivelFormalidadBot,
+        nivelEmojis: (org.nivel_emojis ?? "NINGUNO") as NivelEmojisBot,
+        nombreAsistente: org.nombre_asistente,
+        tieneMenuPdf: Boolean(sucursal.menu_pdf_url),
+        aceptaDelivery: sucursal.acepta_delivery,
+        aceptaRetiro: sucursal.acepta_retiro,
+        emiteFacturaRuc: sucursal.emite_factura_ruc,
+        datosTransferencia: sucursal.datos_transferencia,
+        horariosAtencionTexto: horariosTexto,
+        instruccionesExtraLocal: sucursal.instrucciones_extra_local,
+        permiteCancelacionCliente: sucursal.permite_cancelacion_cliente,
+        minutosLimiteCancelacion: sucursal.minutos_limite_cancelacion,
+        aceptaReservas: sucursal.acepta_reservas,
+        capacidadMaximaReservas: sucursal.capacidad_maxima_reservas,
+        duracionReservaMin: sucursal.duracion_reserva_min,
+        platosDisponibles,
+        zonasDelivery: sucursal.zonas_delivery.map((z) => ({
+          id: z.id,
+          nombreZona: z.nombre_zona,
+          costoEnvio: z.costo_envio
+        })),
+        cliente: cliente
+          ? {
+              telefono: cliente.telefono,
+              nombre: cliente.nombre,
+              ultimaDireccion: cliente.ultima_direccion,
+              ultimaLat: cliente.ultima_lat,
+              ultimaLng: cliente.ultima_lng,
+              ruc: cliente.ruc,
+              razonSocial: cliente.razon_social
+            }
+          : {
+              telefono: telefonoClean,
+              nombre: "Cliente Simulador",
+              ultimaDireccion: null,
+              ultimaLat: d.lat ?? null,
+              ultimaLng: d.lng ?? null,
+              ruc: null,
+              razonSocial: null
+            }
+      });
+
+      const userTurnText =
+        d.tipo === "UBICACION"
+          ? `${d.mensaje} [Pin GPS recibido: lat ${d.lat ?? -25.28219}, lng ${d.lng ?? -57.56312}]`
+          : d.mensaje;
+
+      const history: WhatsAppAgentMessage[] = [
+        ...(d.historialSandbox ?? []).map((m) => ({
+          role: m.role,
+          content: m.content
+        })),
+        { role: "user", content: userTurnText }
+      ];
+
+      const toolsEjecutadas: Array<{
+        readonly nombre: string;
+        readonly duracionMs: number;
+        readonly resumenResultado: string;
+      }> = [];
+      let adjuntoPdfUrl: string | null = null;
+
+      const executeSimulatorTool = async (
+        toolName: string,
+        args: Record<string, unknown>
+      ): Promise<Record<string, unknown>> => {
+        const t0 = Date.now();
+        let result: Record<string, unknown> = { ok: false };
+        let summary = "";
+
+        try {
+          switch (toolName) {
+            case "buscarCliente": {
+              result = {
+                ok: true,
+                cliente: cliente
+                  ? {
+                      nombre: cliente.nombre,
+                      telefono: cliente.telefono,
+                      ultima_direccion: cliente.ultima_direccion,
+                      ruc: cliente.ruc,
+                      razon_social: cliente.razon_social
+                    }
+                  : {
+                      nombre: "Cliente Simulador",
+                      telefono: telefonoClean,
+                      ultima_direccion: null
+                    }
+              };
+              summary = `Cliente consultado (${telefonoClean})`;
+              break;
+            }
+
+            case "actualizarDatosCliente": {
+              if (d.modoReal && cliente) {
+                cliente = await prisma.cliente.update({
+                  where: { id: cliente.id },
+                  data: {
+                    ...(typeof args["nombre"] === "string" && args["nombre"].trim()
+                      ? { nombre: args["nombre"].trim() }
+                      : {}),
+                    ...(typeof args["ultima_direccion"] === "string" &&
+                    args["ultima_direccion"].trim()
+                      ? { ultima_direccion: args["ultima_direccion"].trim() }
+                      : {}),
+                    ...(typeof args["ruc"] === "string" && args["ruc"].trim()
+                      ? { ruc: args["ruc"].trim() }
+                      : {}),
+                    ...(typeof args["razon_social"] === "string" &&
+                    args["razon_social"].trim()
+                      ? { razon_social: args["razon_social"].trim() }
+                      : {})
+                  }
+                });
+              }
+              result = { ok: true, guardado: d.modoReal };
+              summary = d.modoReal
+                ? "Datos del cliente actualizados en BD"
+                : "Actualización simulada en modo sandbox";
+              break;
+            }
+
+            case "consultarMenu": {
+              const query =
+                typeof args["busqueda"] === "string"
+                  ? args["busqueda"].trim().toLowerCase()
+                  : "";
+              const filtered = query
+                ? platosDisponibles.filter(
+                    (p) =>
+                      p.nombre.toLowerCase().includes(query) ||
+                      p.categoria.toLowerCase().includes(query) ||
+                      (p.descripcion ?? "").toLowerCase().includes(query)
+                  )
+                : platosDisponibles;
+              result = {
+                ok: true,
+                total: filtered.length,
+                platos: filtered.slice(0, 15).map((p) => ({
+                  id: p.id,
+                  nombre: p.nombre,
+                  categoria: p.categoria,
+                  precio: formatGuaranies(p.precioVenta)
+                }))
+              };
+              summary = `${filtered.length} platos consultados desde caché`;
+              break;
+            }
+
+            case "enviarMenuPDF": {
+              if (sucursal.menu_pdf_url) {
+                adjuntoPdfUrl = sucursal.menu_pdf_url;
+                result = {
+                  ok: true,
+                  enviado: true,
+                  pdf_disponible: true
+                };
+                summary = "Carta PDF oficial adjuntada al chat";
+              } else {
+                result = {
+                  ok: false,
+                  enviado: false,
+                  mensaje: "Esta sucursal aún no tiene una carta PDF cargada."
+                };
+                summary = "Sin carta PDF cargada en esta sucursal";
+              }
+              break;
+            }
+
+            case "calcularPedido": {
+              const rawItems = Array.isArray(args["items"]) ? args["items"] : [];
+              const tipoEntrega = (
+                typeof args["tipo_entrega"] === "string"
+                  ? args["tipo_entrega"]
+                  : "DELIVERY"
+              ) as TipoEntregaPedido;
+              const zonaName =
+                typeof args["zona_delivery"] === "string"
+                  ? args["zona_delivery"].toLowerCase()
+                  : "";
+              const zonaMatch = sucursal.zonas_delivery.find((z) =>
+                z.nombre_zona.toLowerCase().includes(zonaName)
+              );
+              const costoDelivery =
+                tipoEntrega === "DELIVERY" ? (zonaMatch?.costo_envio ?? 10000) : 0;
+
+              const itemsCalc = rawItems.flatMap((raw) => {
+                if (typeof raw !== "object" || raw === null) return [];
+                const obj = raw as Record<string, unknown>;
+                const pid = String(obj["producto_id"] ?? "");
+                const pName = String(obj["nombre"] ?? "").toLowerCase();
+                const prod =
+                  platosDisponibles.find((p) => p.id === pid) ??
+                  platosDisponibles.find((p) =>
+                    p.nombre.toLowerCase().includes(pName)
+                  );
+                if (!prod) return [];
+                return [
+                  {
+                    producto_id: prod.id,
+                    nombre: prod.nombre,
+                    cantidad: Math.max(1, Number(obj["cantidad"] ?? 1)),
+                    precio_venta: prod.precioVenta,
+                    costo_insumo: 0,
+                    modificadores: []
+                  }
+                ];
+              });
+
+              const resumen = calcularResumenPedido({
+                tipo_entrega: tipoEntrega,
+                costo_envio_zona: costoDelivery,
+                items: itemsCalc
+              });
+              result = {
+                ok: true,
+                subtotal: formatGuaranies(resumen.subtotal),
+                delivery: formatGuaranies(resumen.costo_delivery),
+                total: formatGuaranies(resumen.total)
+              };
+              summary = `Total calculado: ${formatGuaranies(resumen.total)}`;
+              break;
+            }
+
+            case "crearPedido": {
+              const rawItems = Array.isArray(args["items"]) ? args["items"] : [];
+              const tipoEntrega = (
+                typeof args["tipo_entrega"] === "string"
+                  ? args["tipo_entrega"]
+                  : "DELIVERY"
+              ) as TipoEntregaPedido;
+              const metodoPago =
+                args["metodo_pago"] === "EFECTIVO" ||
+                args["metodo_pago"] === "TRANSFERENCIA" ||
+                args["metodo_pago"] === "POS_TARJETA"
+                  ? args["metodo_pago"]
+                  : "EFECTIVO";
+
+              const resolvedDbItems: Array<{
+                productoId: string;
+                nombre: string;
+                cantidad: number;
+                precioUnitario: number;
+                costoUnitario: number;
+              }> = [];
+
+              for (const raw of rawItems) {
+                if (typeof raw !== "object" || raw === null) continue;
+                const obj = raw as Record<string, unknown>;
+                const pid = String(obj["producto_id"] ?? "");
+                const pName = String(obj["nombre"] ?? "").toLowerCase();
+                const dbProd = await prisma.producto.findFirst({
+                  where: {
+                    organizacion_id: org.id,
+                    sucursal_id: sucursal.id,
+                    disponible: true,
+                    ...(pid.length > 10
+                      ? { id: pid }
+                      : { nombre: { contains: pName, mode: "insensitive" } })
+                  }
+                });
+                if (dbProd) {
+                  resolvedDbItems.push({
+                    productoId: dbProd.id,
+                    nombre: dbProd.nombre,
+                    cantidad: Math.max(1, Number(obj["cantidad"] ?? 1)),
+                    precioUnitario: dbProd.precio_venta,
+                    costoUnitario: dbProd.costo_insumo
+                  });
+                }
+              }
+
+              if (resolvedDbItems.length === 0) {
+                result = {
+                  ok: false,
+                  error: "No se encontraron productos válidos del menú."
+                };
+                summary = "Sin productos válidos para crear pedido";
+                break;
+              }
+
+              const costoDeliv =
+                tipoEntrega === "DELIVERY"
+                  ? (sucursal.zonas_delivery[0]?.costo_envio ?? 10000)
+                  : 0;
+              const calc = calcularResumenPedido({
+                tipo_entrega: tipoEntrega,
+                costo_envio_zona: costoDeliv,
+                items: resolvedDbItems.map((it) => ({
+                  producto_id: it.productoId,
+                  nombre: it.nombre,
+                  cantidad: it.cantidad,
+                  precio_venta: it.precioUnitario,
+                  costo_insumo: it.costoUnitario,
+                  modificadores: []
+                }))
+              });
+
+              if (!d.modoReal || !cliente) {
+                result = {
+                  ok: true,
+                  simulado: true,
+                  numero_diario: 999,
+                  total: formatGuaranies(calc.total),
+                  mensaje:
+                    "Pedido validado en modo sandbox (activa Modo Real para enviarlo a /caja)."
+                };
+                summary = `Pedido sandbox validado (${formatGuaranies(calc.total)})`;
+                break;
+              }
+
+              const lastOrder = await prisma.pedido.findFirst({
+                where: { sucursal_id: sucursal.id },
+                orderBy: { numero_diario: "desc" }
+              });
+              const nextNum = (lastOrder?.numero_diario ?? 100) + 1;
+
+              const createdOrder = await prisma.pedido.create({
+                data: {
+                  organizacion_id: org.id,
+                  sucursal_id: sucursal.id,
+                  cliente_id: cliente.id,
+                  numero_diario: nextNum,
+                  canal: "WHATSAPP",
+                  tipo_entrega: tipoEntrega,
+                  estado: "NUEVO",
+                  subtotal: calc.subtotal,
+                  costo_delivery: calc.costo_delivery,
+                  total: calc.total,
+                  ganancia_estimada: calc.ganancia_estimada,
+                  metodo_pago: metodoPago,
+                  pagado: false,
+                  notas_generales:
+                    typeof args["direccion_entrega"] === "string"
+                      ? `Entrega: ${args["direccion_entrega"]}`
+                      : "Creado desde Simulador de Chat",
+                  items: {
+                    create: calc.items.map((it) => ({
+                      organizacion_id: org.id,
+                      sucursal_id: sucursal.id,
+                      producto_id: it.producto_id,
+                      cantidad: it.cantidad,
+                      precio_unitario: it.precio_unitario,
+                      costo_unitario: it.costo_unitario_snapshot,
+                      costo_unitario_snapshot: it.costo_unitario_snapshot,
+                      modificadores_json: it.modificadores_json,
+                      subtotal: it.subtotal,
+                      notas: it.notas
+                    }))
+                  }
+                }
+              });
+
+              emitBranchRealtimeEvent({
+                event: "pedido:nuevo",
+                organizacionId: org.id,
+                sucursalId: sucursal.id,
+                data: {
+                  pedidoId: createdOrder.id,
+                  numeroDiario: createdOrder.numero_diario,
+                  canal: "WHATSAPP"
+                }
+              });
+
+              result = {
+                ok: true,
+                pedido_id: createdOrder.id,
+                numero_diario: createdOrder.numero_diario,
+                total: formatGuaranies(createdOrder.total)
+              };
+              summary = `Pedido REAL #${createdOrder.numero_diario} enviado a /caja (${formatGuaranies(createdOrder.total)})`;
+              break;
+            }
+
+            case "consultarDisponibilidadReserva": {
+              const fechaIso =
+                typeof args["fecha_hora_iso"] === "string"
+                  ? args["fecha_hora_iso"]
+                  : new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+              const cant = Math.max(1, Number(args["cantidad_personas"] ?? 2));
+              const fechaInicio = new Date(fechaIso);
+              const existingReservas = await prisma.reserva.findMany({
+                where: {
+                  organizacion_id: org.id,
+                  sucursal_id: sucursal.id,
+                  estado: { in: ["PENDIENTE", "CONFIRMADA", "SENTADA"] }
+                }
+              });
+              const disp = verificarDisponibilidadReserva(
+                existingReservas.map((r) => ({
+                  id: r.id,
+                  fecha_hora_inicio: r.fecha_hora_inicio,
+                  fecha_hora_fin: r.fecha_hora_fin,
+                  cantidad_personas: r.cantidad_personas,
+                  estado: r.estado
+                })),
+                [] as BloqueOcupadoExternoInput[],
+                {
+                  fecha_hora_inicio: fechaInicio,
+                  cantidad_personas: cant
+                },
+                {
+                  acepta_reservas: sucursal.acepta_reservas,
+                  capacidad_maxima_reservas: sucursal.capacidad_maxima_reservas,
+                  duracion_reserva_min: sucursal.duracion_reserva_min,
+                  horarios_reserva_json:
+                    (sucursal.horarios_reserva_json as HorariosReservaConfig | null) ??
+                    DEFAULT_HORARIOS_RESERVA,
+                  zona_horaria: org.zona_horaria
+                }
+              );
+              result = {
+                ok: disp.disponible,
+                disponible: disp.disponible,
+                cupos_disponibles: disp.cuposRestantesDespues,
+                mensaje: disp.mensaje
+              };
+              summary = disp.disponible
+                ? `Cupo disponible (${disp.cuposRestantesDespues} lugares libres)`
+                : `Sin cupo: ${disp.mensaje}`;
+              break;
+            }
+
+            case "crearReserva": {
+              const fechaIso =
+                typeof args["fecha_hora_iso"] === "string"
+                  ? args["fecha_hora_iso"]
+                  : new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+              const cant = Math.max(1, Number(args["cantidad_personas"] ?? 2));
+              const nombreRes =
+                typeof args["nombre_cliente"] === "string" &&
+                args["nombre_cliente"].trim()
+                  ? args["nombre_cliente"].trim()
+                  : cliente?.nombre ?? "Cliente Simulador";
+              const fechaInicio = new Date(fechaIso);
+              const fechaFin = new Date(
+                fechaInicio.getTime() + sucursal.duracion_reserva_min * 60000
+              );
+
+              if (!d.modoReal) {
+                result = {
+                  ok: true,
+                  simulado: true,
+                  mensaje: `Reserva sandbox validada para ${nombreRes} (${cant} personas).`
+                };
+                summary = `Reserva sandbox validada (${cant} pers.)`;
+                break;
+              }
+
+              const createdRes = await withDistributedResourceLock(
+                env,
+                getReservationLockRedisKey(sucursal.id, fechaInicio),
+                4000,
+                async () =>
+                  prisma.reserva.create({
+                    data: {
+                      organizacion_id: org.id,
+                      sucursal_id: sucursal.id,
+                      cliente_id: cliente?.id ?? null,
+                      nombre_cliente: nombreRes,
+                      telefono_cliente: telefonoClean,
+                      cantidad_personas: cant,
+                      fecha_hora_inicio: fechaInicio,
+                      fecha_hora_fin: fechaFin,
+                      zona_o_mesa:
+                        typeof args["zona_o_mesa"] === "string"
+                          ? args["zona_o_mesa"]
+                          : "Salón Principal",
+                      canal: "WHATSAPP",
+                      estado: "CONFIRMADA",
+                      notas: "Creada desde Simulador de Chat en Vivo"
+                    }
+                  })
+              );
+
+              result = {
+                ok: true,
+                reserva_id: createdRes.id,
+                mensaje: `Reserva confirmada para ${nombreRes} (${cant} personas).`
+              };
+              summary = `Reserva REAL creada (${cant} pers.)`;
+              break;
+            }
+
+            default: {
+              result = { ok: false, error: "Herramienta no soportada en simulador." };
+              summary = "Herramienta no reconocida";
+            }
+          }
+        } catch (err) {
+          result = {
+            ok: false,
+            error:
+              err instanceof Error ? err.message : "Error ejecutando herramienta."
+          };
+          summary = "Error controlado en herramienta";
+        }
+
+        toolsEjecutadas.push({
+          nombre: toolName,
+          duracionMs: Date.now() - t0,
+          resumenResultado: summary
+        });
+        return result;
+      };
+
+      const agentRes = await deps.whatsappAgentClient.runWhatsAppAgent({
+        systemPrompt,
+        history,
+        tools: getAgentToolsDefinition(),
+        executeTool: executeSimulatorTool
+      });
+
+      const emojiRegex = /\p{Extended_Pictographic}/gu;
+      const emojisAntes = (agentRes.replyText.match(emojiRegex) ?? []).length;
+      const nivelEmojis = (org.nivel_emojis ?? "NINGUNO") as NivelEmojisBot;
+      const respuestaLimpia = sanitizarRespuestaHumana(
+        agentRes.replyText,
+        nivelEmojis
+      );
+      const emojisDespues = (respuestaLimpia.match(emojiRegex) ?? []).length;
+      const emojisFiltrados = Math.max(0, emojisAntes - emojisDespues);
+
+      // Audio de prueba opcional si modo_audio_whatsapp !== SOLO_TEXTO y ElevenLabs está configurado
+      let audioPreviewBase64: string | null = null;
+      if ((org.modo_audio_whatsapp ?? "ESPEJO_AUDIO") !== "SOLO_TEXTO") {
+        const preview = await deps.elevenLabsClient.createVoicePreview(
+          resolvedVoice.voiceId,
+          respuestaLimpia.slice(0, 280)
+        );
+        if (preview.usedElevenLabs && preview.audioBase64) {
+          audioPreviewBase64 = preview.audioBase64;
+        }
+      }
+
+      if (d.modoReal && conversacionId) {
+        await prisma.mensajeConversacion.create({
+          data: {
+            organizacion_id: org.id,
+            sucursal_id: sucursal.id,
+            conversacion_id: conversacionId,
+            direccion: "SALIENTE_IA",
+            tipo: "TEXTO",
+            contenido_texto: respuestaLimpia
+          }
+        });
+      }
+
+      return reply.send({
+        status: "ok",
+        openaiConfigurado: true,
+        avisoConfiguracion: null,
+        respuesta: respuestaLimpia,
+        adjuntoPdfUrl,
+        audioPreviewBase64,
+        modoReal: d.modoReal,
+        inspector: {
+          toolsEjecutadas,
+          latenciaTotalMs: Date.now() - startedAtMs,
+          emojisFiltrados,
+          vozResuelta: vozResueltaLabel
+        }
+      });
     }
   );
 }

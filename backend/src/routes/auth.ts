@@ -261,8 +261,18 @@ export async function registerAuthRoutes(
       .redirect(`${env.FRONTEND_URL}${result.redirectPath}`);
   });
 
-  // 3. POST /auth/google/login
-  app.post("/auth/google/login", async (request, reply) => {
+  // 3. POST /auth/google/login (protegido contra abuso de intentos por IP)
+  app.post(
+    "/auth/google/login",
+    {
+      config: {
+        rateLimit: {
+          max: env.NODE_ENV === "test" ? 120 : 25,
+          timeWindow: "15 minutes"
+        }
+      }
+    },
+    async (request, reply) => {
     const parsed = DirectGoogleLoginSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.code(400).send({

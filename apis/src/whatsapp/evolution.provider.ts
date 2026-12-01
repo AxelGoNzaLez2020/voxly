@@ -9,7 +9,8 @@ import type {
   WhatsAppProvider,
   WhatsAppQrCodeResult,
   WhatsAppSendResult,
-  WhatsAppSendTextRequest
+  WhatsAppSendTextRequest,
+  WhatsAppWebhookSyncResult
 } from "./index.js";
 
 export interface EvolutionProviderConfig {
@@ -537,6 +538,57 @@ export class EvolutionWhatsAppProvider implements WhatsAppProvider {
       buffer: null,
       mimeType: "audio/ogg"
     };
+  }
+
+  private readonly syncedWebhooks = new Set<string>();
+
+  public async setWebhook(
+    instanceName: string,
+    webhookUrl: string,
+    webhookSecret: string
+  ): Promise<WhatsAppWebhookSyncResult> {
+    const events = ["MESSAGES_UPSERT", "CONNECTION_UPDATE"] as const;
+    const res = await this.safeRequest(
+      `/webhook/set/${encodeURIComponent(instanceName)}`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          webhook: {
+            enabled: true,
+            url: webhookUrl,
+            webhookByEvents: false,
+            webhookBase64: true,
+            headers: {
+              "x-voxly-webhook-secret": webhookSecret,
+              "x-webhook-secret": webhookSecret
+            },
+            events
+          }
+        })
+      }
+    );
+
+    if (res.ok) {
+      this.syncedWebhooks.add(instanceName);
+      return {
+        synced: true,
+        providerReachable: true,
+        eventsConfigured: events,
+        message: "Webhook sincronizado correctamente con Evolution API."
+      };
+    }
+
+    return {
+      synced: false,
+      providerReachable: false,
+      eventsConfigured: [],
+      message:
+        "No se pudo contactar a Evolution API en este momento. Verifica que el contenedor Docker esté activo y reintenta."
+    };
+  }
+
+  public isWebhookSynced(instanceName: string): boolean {
+    return this.syncedWebhooks.has(instanceName);
   }
 
   public async checkHealth(): Promise<boolean> {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { VoxlyLogo } from "./VoxlyLogo";
 import { API_BASE_URL } from "../lib/session";
+import { formatPlanLabel, formatRoleLabel } from "../lib/formatters";
 
 export interface TenantNavBranchOption {
   readonly id: string;
@@ -361,6 +362,12 @@ export function TenantNavSidebar({
     }
   }, []);
 
+  useEffect(() => {
+    document.documentElement.dataset.theme = isLightMode
+      ? "hybrid-light"
+      : "dark-bento";
+  }, [isLightMode]);
+
   function toggleTheme() {
     setIsLightMode((prev) => {
       const next = !prev;
@@ -474,7 +481,7 @@ export function TenantNavSidebar({
       className="flex min-h-[100dvh] flex-col bg-voxly-bg text-voxly-text transition-colors duration-200 lg:flex-row"
     >
       {/* Sidebar fijo oscuro de alto contraste (acompaña el scroll en escritorio) */}
-      <aside className="no-print flex w-full flex-col justify-between border-b border-white/10 bg-[#0B0F19] px-5 py-4 text-white lg:sticky lg:top-0 lg:h-[100dvh] lg:w-72 lg:shrink-0 lg:overflow-y-auto lg:border-b-0 lg:border-r">
+      <aside className="no-print voxly-sidebar-scroll flex w-full flex-col justify-between border-b border-white/10 bg-[#0B0F19] px-5 py-4 text-white lg:sticky lg:top-0 lg:h-[100dvh] lg:w-72 lg:shrink-0 lg:overflow-y-auto lg:border-b-0 lg:border-r">
         <div>
           <div className="flex items-center justify-between">
             <VoxlyLogo variant="dark-bg" className="h-9 w-auto" />
@@ -492,10 +499,10 @@ export function TenantNavSidebar({
           <div className="mt-5 rounded-2xl border border-white/10 bg-[#111827] p-4">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase tracking-wider text-[#007BFF]">
-                RESTAURANTE • {orgPlan}
+                Restaurante • {formatPlanLabel(orgPlan)}
               </span>
               <span className="rounded bg-[#007BFF]/20 px-2 py-0.5 text-[10px] font-bold text-[#007BFF]">
-                {userRole}
+                {formatRoleLabel(userRole)}
               </span>
             </div>
 

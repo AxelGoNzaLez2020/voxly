@@ -7,9 +7,10 @@ import {
   TenantNavSidebar,
   type TenantNavBranchOption
 } from "../../../components/TenantNavSidebar";
+import { ChatBotSimulator } from "../../../components/ChatBotSimulator";
 import { API_BASE_URL } from "../../../lib/session";
 
-type BotsTabKey = "WHATSAPP" | "VOZ" | "CONOCIMIENTO";
+type BotsTabKey = "WHATSAPP" | "VOZ" | "CONOCIMIENTO" | "PROBAR";
 
 interface BotsConfigPayload {
   readonly organizacion: {
@@ -97,7 +98,9 @@ function BotsConfigContent() {
       ? "VOZ"
       : searchParams.get("tab") === "CONOCIMIENTO"
         ? "CONOCIMIENTO"
-        : "WHATSAPP"
+        : searchParams.get("tab") === "PROBAR"
+          ? "PROBAR"
+          : "WHATSAPP"
   ) as BotsTabKey;
 
   const [activeTab, setActiveTab] = useState<BotsTabKey>(initialTab);
@@ -345,7 +348,8 @@ function BotsConfigContent() {
             [
               { key: "WHATSAPP", label: "Chatbot WhatsApp" },
               { key: "VOZ", label: "Bot de Llamadas • Voz IA" },
-              { key: "CONOCIMIENTO", label: "Conocimiento Conectado" }
+              { key: "CONOCIMIENTO", label: "Conocimiento Conectado" },
+              { key: "PROBAR", label: "Probar Bot" }
             ] as const
           ).map((tab) => (
             <button
@@ -1075,6 +1079,19 @@ function BotsConfigContent() {
                   </article>
                 ))}
               </div>
+            )}
+
+            {/* ==============================================================
+                PESTAÑA 4: PROBAR BOT (SIMULADOR DE CHAT EN VIVO CON INSPECTOR)
+                ============================================================== */}
+            {activeTab === "PROBAR" && (
+              <ChatBotSimulator
+                sucursalId={data.selectedSucursalId}
+                sucursalNombre={
+                  data.sucursales.find((s) => s.id === data.selectedSucursalId)
+                    ?.nombre ?? "Sucursal"
+                }
+              />
             )}
           </>
         )}

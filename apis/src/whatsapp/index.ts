@@ -61,6 +61,13 @@ export interface WhatsAppDownloadedMedia {
   readonly mimeType: string;
 }
 
+export interface WhatsAppWebhookSyncResult {
+  readonly synced: boolean;
+  readonly providerReachable: boolean;
+  readonly eventsConfigured: readonly string[];
+  readonly message: string;
+}
+
 /**
  * Contrato desacoplado para el motor de mensajería WhatsApp (Evolution API / futuro Meta Cloud API).
  * Jamás debe exponer tokens de instancia, URLs internas ni headers hacia /frontend.
@@ -114,5 +121,11 @@ export interface WhatsAppProvider {
     restauranteId: string,
     instanceName: string
   ): Promise<WhatsAppInstanceStatus>;
+  setWebhook(
+    instanceName: string,
+    webhookUrl: string,
+    webhookSecret: string
+  ): Promise<WhatsAppWebhookSyncResult>;
+  isWebhookSynced(instanceName: string): boolean;
   checkHealth(): Promise<boolean>;
 }

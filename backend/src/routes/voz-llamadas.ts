@@ -1467,8 +1467,17 @@ export async function registerVozLlamadasRoutes(
     return reply.code(200).send({ status: "acknowledged" });
   };
 
-  app.post("/api/webhooks/voz", handleVoiceWebhook);
-  app.post("/webhooks/voz", handleVoiceWebhook);
+  const voiceWebhookRouteOpts = {
+    bodyLimit: 2 * 1024 * 1024,
+    config: {
+      rateLimit: {
+        max: 120,
+        timeWindow: "1 minute"
+      }
+    }
+  };
+  app.post("/api/webhooks/voz", voiceWebhookRouteOpts, handleVoiceWebhook);
+  app.post("/webhooks/voz", voiceWebhookRouteOpts, handleVoiceWebhook);
 
   // ==========================================================================
   // 2. CENTRO DEDICADO DE BOTS IA (CHAT Y VOZ) PARA DUEÑO / ENCARGADO (/bots/*)
@@ -2274,6 +2283,365 @@ export async function registerVozLlamadasRoutes(
         status: "ok",
         escenario: scenario,
         providerCallId: simCallId
+      });
+    }
+  );
+
+  /**
+   * POST /admin/simular-llamada (Fase 5 — Simulador Local de Llamadas y Concurrencia, SOLO SUPER_ADMIN)
+   * Permite probar sin gastar saldo de Vapi los 3 escenarios completos contra el pipeline de Fase 4:
+   * - LLAMADA_PEDIDO
+   * - LLAMADA_RESERVA
+   * - PRUEBA_CONCURRENCIA_DESBORDE
+   */
+  const { requireSuperAdmin } = createAuthMiddleware(env);
+  app.post(
+    "/admin/simular-llamada",
+    { preHandler: [requireSuperAdmin] },
+    async (request, reply) => {
+      const parsed = z
+        .object({
+          sucursalId: z.string().uuid(),
+          escenario: z.enum([
+            "LLAMADA_PEDIDO",
+            "LLAMADA_RESERVA",
+            "PRUEBA_CONCURRENCIA_DESBORDE"
+          ]),
+          telefonoCliente: z.string().min(6).max(32).default("+595981777888")
+        })
+        .safeParse(request.body ?? {});
+
+      if (!parsed.success) {
+        return reply.code(400).send({
+          status: "error",
+          code: "INVALID_CALL_SIMULATOR_PAYLOAD",
+          message:
+            parsed.error.issues[0]?.message ??
+            "Datos inválidos para simular la llamada."
+        });
+      }
+
+      const { sucursalId, escenario, telefonoCliente } = parsed.data;
+      const [sucursal, globalCfg] = await Promise.all([
+        prisma.sucursal.findUnique({
+          where: { id: sucursalId },
+          include: {
+            organizacion: true,
+            productos: {
+              where: { disponible: true },
+              orderBy: { createdAt: "asc" },
+              take: 2
+            }
+          }
+        }),
+        getOrCreateGlobalVoiceConfig()
+      ]);
+
+      if (!sucursal) {
+        return reply.code(404).send({
+          status: "error",
+          code: "BRANCH_NOT_FOUND",
+          message: "Sucursal no encontrada."
+        });
+      }
+
+      const org = sucursal.organizacion;
+      const capacidades = resolverCapacidadesPlan(org, globalCfg);
+      const vozResuelta = resolverVozActiva(
+        org,
+        sucursal,
+        globalCfg,
+        env.VOXLY_DEFAULT_VOICE_ID
+      );
+      const simCallId = `hq_sim_${escenario.toLowerCase()}_${Date.now()}`;
+
+      if (escenario === "PRUEBA_CONCURRENCIA_DESBORDE") {
+        const capToFill = Math.max(1, capacidades.maxLlamadasSimultaneas);
+        const dummySlotIds: string[] = [];
+
+        try {
+          for (let i = 0; i < capToFill; i += 1) {
+            const dummyId = `hq_slot_fill_${Date.now()}_${i}`;
+            dummySlotIds.push(dummyId);
+            await acquireActiveCallSlot(env, org.id, dummyId);
+          }
+
+          const activeBeforeOverflow = await countActiveCalls(env, org.id);
+          const decision = evaluarAdmisionLlamada({
+            capacidades,
+            llamadasActivasActuales: activeBeforeOverflow,
+            orgActiva: org.activo,
+            sucursalActiva: sucursal.activo,
+            botVozActivo: sucursal.bot_voz_activo,
+            politicaExceso: org.politica_exceso_minutos as PoliticaExcesoMinutos,
+            politicaDesborde:
+              org.politica_desborde_concurrencia as PoliticaDesbordeConcurrencia
+          });
+
+          const savedOverflow = await prisma.llamadaVoz.create({
+            data: {
+              organizacion_id: org.id,
+              sucursal_id: sucursal.id,
+              provider_call_id: simCallId,
+              telefono_origen: telefonoCliente,
+              telefono_destino: sucursal.telefono_voz_ia,
+              estado: "DESBORDADA_CONCURRENCIA",
+              voz_utilizada_tipo: vozResuelta.tipo,
+              iniciada_at: new Date(),
+              finalizada_at: new Date(),
+              duracion_segundos: 8,
+              sentimiento: "NEUTRO",
+              resumen_ia: `Prueba de estrés HQ: ${activeBeforeOverflow}/${capacidades.maxLlamadasSimultaneas} líneas ocupadas. Acción: ${decision.accion} (${sucursal.telefono_emergencia ?? "sin teléfono emergencia"}).`,
+              motivo_fin: "desborde_concurrencia_simulado_hq",
+              transcripcion_json: [
+                {
+                  rol: "IA",
+                  texto:
+                    "Todas nuestras líneas automáticas están ocupadas en este momento. Te transferimos con el local.",
+                  segundo: 2
+                }
+              ]
+            }
+          });
+
+          emitBranchRealtimeEvent({
+            event: "llamada:actualizada",
+            organizacionId: org.id,
+            sucursalId: sucursal.id,
+            data: {
+              llamadaId: savedOverflow.id,
+              estado: savedOverflow.estado
+            }
+          });
+
+          return reply.send({
+            status: "ok",
+            escenario,
+            llamadaId: savedOverflow.id,
+            providerCallId: simCallId,
+            estadoFinal: savedOverflow.estado,
+            accionAdmision: decision.accion,
+            telefonoDesvio: sucursal.telefono_emergencia,
+            vozUtilizada:
+              vozResuelta.tipo === "PERSONALIZADA_CLIENTE"
+                ? "Voz Personalizada"
+                : "Voz Oficial Voxly",
+            detalle: `Se llenaron ${activeBeforeOverflow} slots concurrentes (límite efectivo: ${capacidades.maxLlamadasSimultaneas}) y la llamada adicional fue interceptada como DESBORDADA_CONCURRENCIA. Contadores de prueba liberados.`
+          });
+        } finally {
+          for (const slotId of dummySlotIds) {
+            await releaseActiveCallSlot(env, org.id, slotId);
+          }
+        }
+      }
+
+      // Escenarios LLAMADA_PEDIDO y LLAMADA_RESERVA contra el webhook real de Fase 4
+      await handleVoiceWebhook(
+        {
+          headers: { "x-vapi-secret": env.VAPI_WEBHOOK_SECRET },
+          body: {
+            sucursal_id: sucursal.id,
+            message: {
+              type: "call-started",
+              call: {
+                id: simCallId,
+                customer: { number: telefonoCliente },
+                metadata: { sucursalId: sucursal.id }
+              }
+            }
+          }
+        },
+        { code: () => ({ send: (p) => p }) }
+      );
+
+      if (escenario === "LLAMADA_PEDIDO") {
+        const primerPlato = sucursal.productos[0];
+        await handleVoiceWebhook(
+          {
+            headers: { "x-vapi-secret": env.VAPI_WEBHOOK_SECRET },
+            body: {
+              sucursal_id: sucursal.id,
+              message: {
+                type: "tool-calls",
+                call: {
+                  id: simCallId,
+                  customer: { number: telefonoCliente },
+                  metadata: { sucursalId: sucursal.id }
+                },
+                toolCallList: [
+                  {
+                    id: "tc_hq_order_1",
+                    function: {
+                      name: "crearPedido",
+                      arguments: JSON.stringify({
+                        nombre_cliente: "Cliente Prueba Voz HQ",
+                        tipo_entrega: "DELIVERY",
+                        direccion_entrega: "Av. Santa Teresa 2100",
+                        metodo_pago: "TRANSFERENCIA",
+                        items: [
+                          {
+                            producto_id: primerPlato?.id ?? "",
+                            nombre: primerPlato?.nombre ?? "Hamburguesa Doble",
+                            cantidad: 1
+                          }
+                        ]
+                      })
+                    }
+                  },
+                  {
+                    id: "tc_hq_bridge_1",
+                    function: {
+                      name: "enviarResumenYAliasPorWhatsapp",
+                      arguments: JSON.stringify({
+                        resumen: `Pedido por Voz IA: 1x ${primerPlato?.nombre ?? "Plato del Menú"} con delivery.`,
+                        incluir_alias: true
+                      })
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          { code: () => ({ send: (p) => p }) }
+        );
+
+        await handleVoiceWebhook(
+          {
+            headers: { "x-vapi-secret": env.VAPI_WEBHOOK_SECRET },
+            body: {
+              sucursal_id: sucursal.id,
+              message: {
+                type: "end-of-call-report",
+                durationSeconds: 118,
+                endedReason: "cliente_colgo",
+                summary: `Simulación HQ: pedido telefónico confirmado (${primerPlato?.nombre ?? "Plato del Menú"}) con puente WhatsApp de resumen y alias bancario.`,
+                sentiment: "POSITIVO",
+                call: {
+                  id: simCallId,
+                  customer: { number: telefonoCliente },
+                  metadata: { sucursalId: sucursal.id }
+                }
+              },
+              transcripcion_json: [
+                {
+                  rol: "IA",
+                  texto: `Buenas noches, gracias por llamar a ${sucursal.nombre}. ¿Qué te gustaría pedir hoy?`,
+                  segundo: 1
+                },
+                {
+                  rol: "CLIENTE",
+                  texto: `Quiero pedir 1 ${primerPlato?.nombre ?? "plato principal"} con delivery a Santa Teresa, pago por transferencia.`,
+                  segundo: 10
+                },
+                {
+                  rol: "IA",
+                  texto:
+                    "Perfecto, tu pedido ya ingresó a cocina y te envié el resumen junto con el alias bancario a tu WhatsApp.",
+                  segundo: 22
+                }
+              ]
+            }
+          },
+          { code: () => ({ send: (p) => p }) }
+        );
+      } else {
+        // LLAMADA_RESERVA
+        const reservaFecha = new Date(Date.now() + 3 * 60 * 60 * 1000);
+        reservaFecha.setMinutes(0, 0, 0);
+        await handleVoiceWebhook(
+          {
+            headers: { "x-vapi-secret": env.VAPI_WEBHOOK_SECRET },
+            body: {
+              sucursal_id: sucursal.id,
+              message: {
+                type: "tool-calls",
+                call: {
+                  id: simCallId,
+                  customer: { number: telefonoCliente },
+                  metadata: { sucursalId: sucursal.id }
+                },
+                toolCallList: [
+                  {
+                    id: "tc_hq_res_1",
+                    function: {
+                      name: "crearReserva",
+                      arguments: JSON.stringify({
+                        nombre_cliente: "Reserva Prueba Voz HQ",
+                        cantidad_personas: 4,
+                        fecha_hora_iso: reservaFecha.toISOString(),
+                        zona_o_mesa: "Salón Principal"
+                      })
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          { code: () => ({ send: (p) => p }) }
+        );
+
+        await handleVoiceWebhook(
+          {
+            headers: { "x-vapi-secret": env.VAPI_WEBHOOK_SECRET },
+            body: {
+              sucursal_id: sucursal.id,
+              message: {
+                type: "end-of-call-report",
+                durationSeconds: 76,
+                endedReason: "cliente_colgo",
+                summary:
+                  "Simulación HQ: mesa reservada para 4 personas en Salón Principal validada con lock distribuido.",
+                sentiment: "POSITIVO",
+                call: {
+                  id: simCallId,
+                  customer: { number: telefonoCliente },
+                  metadata: { sucursalId: sucursal.id }
+                }
+              },
+              transcripcion_json: [
+                {
+                  rol: "IA",
+                  texto: `Hola, bienvenido a ${sucursal.nombre}. ¿En qué te ayudo?`,
+                  segundo: 1
+                },
+                {
+                  rol: "CLIENTE",
+                  texto: "Quisiera reservar una mesa para 4 personas.",
+                  segundo: 8
+                },
+                {
+                  rol: "IA",
+                  texto:
+                    "Listo, quedó confirmada tu mesa para 4 personas en Salón Principal.",
+                  segundo: 18
+                }
+              ]
+            }
+          },
+          { code: () => ({ send: (p) => p }) }
+        );
+      }
+
+      const persistedCall = await prisma.llamadaVoz.findUnique({
+        where: { provider_call_id: simCallId }
+      });
+
+      return reply.send({
+        status: "ok",
+        escenario,
+        llamadaId: persistedCall?.id ?? null,
+        providerCallId: simCallId,
+        estadoFinal: persistedCall?.estado ?? "COMPLETADA",
+        accionAdmision: "PERMITIR",
+        telefonoDesvio: null,
+        vozUtilizada:
+          vozResuelta.tipo === "PERSONALIZADA_CLIENTE"
+            ? "Voz Personalizada"
+            : "Voz Oficial Voxly",
+        detalle:
+          escenario === "LLAMADA_PEDIDO"
+            ? "Llamada ejecutada: pedido real enviado a /caja (canal Voz IA), puente WhatsApp disparado y minutos registrados."
+            : "Llamada ejecutada: reserva real registrada en /dashboard/reservas y conversación guardada."
       });
     }
   );

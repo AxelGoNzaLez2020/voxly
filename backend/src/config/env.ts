@@ -99,6 +99,8 @@ const EnvSchema = z.object({
     .string()
     .min(6)
     .default("voxly_webhook_secret_2026"),
+  EVOLUTION_WEBHOOK_SECRET: z.string().min(6).optional(),
+  EVOLUTION_WEBHOOK_URL: z.string().url().optional(),
   VAPI_API_KEY: z.string().optional(),
   VAPI_WEBHOOK_SECRET: z
     .string()

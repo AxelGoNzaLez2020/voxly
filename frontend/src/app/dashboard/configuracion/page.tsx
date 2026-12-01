@@ -6,6 +6,10 @@ import { formatGuaranies } from "@voxly/logica";
 import { GuaraniesAmountInput } from "../../../components/GuaraniesAmountInput";
 import { TenantNavSidebar } from "../../../components/TenantNavSidebar";
 import { API_BASE_URL } from "../../../lib/session";
+import {
+  formatAudioModeLabel,
+  formatFormalityLabel
+} from "../../../lib/formatters";
 
 interface ZonaDeliveryDto {
   readonly id: string;
@@ -695,13 +699,22 @@ function ConfiguracionContent() {
 
                 <div className="flex flex-wrap items-center gap-2 text-[11px]">
                   <span className="rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-1.5 font-bold text-voxly-text">
-                    Tono: {config.nivelFormalidad ?? "PROFESIONAL_CERCANO"}
+                    Tono:{" "}
+                    {formatFormalityLabel(
+                      config.nivelFormalidad ?? "PROFESIONAL_CERCANO"
+                    )}
                   </span>
                   <span className="rounded-xl border border-[#2CEAA3]/40 bg-[#2CEAA3]/10 px-3 py-1.5 font-bold text-[#2CEAA3]">
-                    Emojis: {config.nivelEmojis ?? "NINGUNO"}
+                    Emojis:{" "}
+                    {(config.nivelEmojis ?? "NINGUNO") === "NINGUNO"
+                      ? "Cero emojis"
+                      : "Mínimo"}
                   </span>
                   <span className="rounded-xl border border-[#007BFF]/40 bg-[#007BFF]/10 px-3 py-1.5 font-bold text-[#007BFF]">
-                    Audio: {config.modoAudioWhatsapp ?? "ESPEJO_AUDIO"}
+                    Audio:{" "}
+                    {formatAudioModeLabel(
+                      config.modoAudioWhatsapp ?? "ESPEJO_AUDIO"
+                    )}
                   </span>
                 </div>
               </div>

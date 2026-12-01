@@ -10,6 +10,10 @@ import React, {
 import { useRouter, useSearchParams } from "next/navigation";
 import { TenantNavSidebar } from "../../../components/TenantNavSidebar";
 import { API_BASE_URL } from "../../../lib/session";
+import {
+  formatChannelLabel,
+  formatReservationStatusLabel
+} from "../../../lib/formatters";
 
 interface FranjaHorariaDto {
   apertura: string;
@@ -1020,14 +1024,14 @@ function ReservasContent() {
                           r.estado
                         )}`}
                       >
-                        {r.estado}
+                        {formatReservationStatusLabel(r.estado)}
                       </span>
                     </div>
                     <p className="mt-2 text-sm font-bold text-voxly-text">
                       {r.nombreCliente} · {r.cantidadPersonas} pers.
                     </p>
                     <p className="mt-0.5 text-xs text-voxly-muted">
-                      {r.zonaOMesa} • Canal {r.canal}
+                      {r.zonaOMesa} • Canal {formatChannelLabel(r.canal)}
                     </p>
                   </div>
                 );

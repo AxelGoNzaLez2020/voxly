@@ -47,6 +47,7 @@ export async function buildServer(env: AppEnv): Promise<FastifyInstance> {
           "req.headers['x-api-key']",
           "req.headers['x-vapi-secret']",
           "req.headers['x-webhook-secret']",
+          "req.headers['x-voxly-webhook-secret']",
           "*.password",
           "*.pin",
           "*.pin_caja_hash",
@@ -60,6 +61,7 @@ export async function buildServer(env: AppEnv): Promise<FastifyInstance> {
           "*.REDIS_PASSWORD",
           "*.OPENAI_API_KEY",
           "*.EVOLUTION_API_KEY",
+          "*.EVOLUTION_WEBHOOK_SECRET",
           "*.VAPI_API_KEY",
           "*.VAPI_WEBHOOK_SECRET",
           "*.ELEVENLABS_API_KEY",
@@ -73,7 +75,10 @@ export async function buildServer(env: AppEnv): Promise<FastifyInstance> {
 
   await app.register(helmet, {
     global: true,
-    contentSecurityPolicy: false
+    contentSecurityPolicy: false,
+    frameguard: { action: "deny" },
+    noSniff: true,
+    referrerPolicy: { policy: "strict-origin-when-cross-origin" }
   });
 
   const allowedOrigins = env.CORS_ORIGIN.split(",").map((o) => o.trim());
