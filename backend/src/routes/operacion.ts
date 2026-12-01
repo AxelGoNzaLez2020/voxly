@@ -11,7 +11,10 @@ import {
   type EstadoPedidoOperativo,
   type TipoEntregaPedido
 } from "@voxly/logica";
-import type { OpenAIMenuExtractorClient } from "@voxly/apis";
+import type {
+  EvolutionWhatsAppProvider,
+  OpenAIMenuExtractorClient
+} from "@voxly/apis";
 import type { AppEnv } from "../config/env.js";
 import {
   getCachedBranchMenu,
@@ -26,6 +29,7 @@ import {
   emitBranchRealtimeEvent,
   subscribeToBranchRoom
 } from "../lib/realtime.js";
+import { sendOrderOrReservationWhatsAppNotification } from "../lib/whatsapp-notifier.js";
 import {
   createAuthMiddleware,
   type AuthenticatedSession
@@ -117,7 +121,15 @@ const UpdateBranchConfigSchema = z.object({
     .min(0)
     .max(120)
     .optional(),
-  telefono_emergencia: z.string().max(40).nullable().optional()
+  telefono_emergencia: z.string().max(40).nullable().optional(),
+  whatsapp_numero: z.string().max(40).nullable().optional(),
+  acepta_delivery: z.boolean().optional(),
+  acepta_retiro: z.boolean().optional(),
+  emite_factura_ruc: z.boolean().optional(),
+  datos_transferencia: z.string().max(1500).nullable().optional(),
+  horarios_atencion_json: z.unknown().optional(),
+  instrucciones_extra_local: z.string().max(2000).nullable().optional(),
+  logo_url: z.string().nullable().optional()
 });
 
 const GeneratePinSchema = z.object({
@@ -282,7 +294,8 @@ async function resolveAuthorizedSucursal(
 export async function registerOperacionRoutes(
   app: FastifyInstance,
   env: AppEnv,
-  menuExtractor: OpenAIMenuExtractorClient
+  menuExtractor: OpenAIMenuExtractorClient,
+  whatsappProvider?: EvolutionWhatsAppProvider
 ): Promise<void> {
   const prisma = getPrismaClient();
   const {
@@ -1073,30 +1086,38 @@ export async function registerOperacionRoutes(
         return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
       }
 
-      const [sucursal, allBranches, zonas, empleadosPin] = await Promise.all([
-        prisma.sucursal.findUnique({
-          where: { id: resolved.sucursalId },
-          include: { organizacion: true }
-        }),
-        prisma.sucursal.findMany({
-          where: { organizacion_id: resolved.organizacionId },
-          orderBy: [{ es_casa_matriz: "desc" }, { createdAt: "asc" }]
-        }),
-        prisma.zonaDelivery.findMany({
-          where: {
-            organizacion_id: resolved.organizacionId,
-            sucursal_id: resolved.sucursalId
-          },
-          orderBy: { costo_envio: "asc" }
-        }),
-        prisma.empleadoPin.findMany({
-          where: {
-            organizacion_id: resolved.organizacionId,
-            sucursal_id: resolved.sucursalId
-          },
-          orderBy: [{ activo: "desc" }, { createdAt: "desc" }]
-        })
-      ]);
+      const [sucursal, allBranches, zonas, empleadosPin, productosActivosCount] =
+        await Promise.all([
+          prisma.sucursal.findUnique({
+            where: { id: resolved.sucursalId },
+            include: { organizacion: true }
+          }),
+          prisma.sucursal.findMany({
+            where: { organizacion_id: resolved.organizacionId },
+            orderBy: [{ es_casa_matriz: "desc" }, { createdAt: "asc" }]
+          }),
+          prisma.zonaDelivery.findMany({
+            where: {
+              organizacion_id: resolved.organizacionId,
+              sucursal_id: resolved.sucursalId
+            },
+            orderBy: { costo_envio: "asc" }
+          }),
+          prisma.empleadoPin.findMany({
+            where: {
+              organizacion_id: resolved.organizacionId,
+              sucursal_id: resolved.sucursalId
+            },
+            orderBy: [{ activo: "desc" }, { createdAt: "desc" }]
+          }),
+          prisma.producto.count({
+            where: {
+              organizacion_id: resolved.organizacionId,
+              sucursal_id: resolved.sucursalId,
+              disponible: true
+            }
+          })
+        ]);
 
       if (!sucursal) {
         return reply.code(404).send({ status: "error", code: "NOT_FOUND" });
@@ -1124,10 +1145,28 @@ export async function registerOperacionRoutes(
           direccion: sucursal.direccion,
           telefonoLocal: sucursal.telefono_local,
           telefonoEmergencia: sucursal.telefono_emergencia,
+          whatsappNumero: sucursal.whatsapp_numero,
+          whatsappConectado: sucursal.whatsapp_conectado,
           restauranteNombre: sucursal.organizacion.nombre,
+          logoUrl: sucursal.organizacion.logo_url,
+          usaVozPersonalizada: sucursal.organizacion.usa_voz_personalizada,
+          modoAudioWhatsapp: sucursal.organizacion.modo_audio_whatsapp,
+          nivelFormalidad: sucursal.organizacion.nivel_formalidad,
+          nivelEmojis: sucursal.organizacion.nivel_emojis,
+          nombreAsistente: sucursal.organizacion.nombre_asistente,
+          ritmoHumanoSeg: sucursal.organizacion.ritmo_humano_seg,
           codigoAcceso: sucursal.codigo_acceso ?? "LOCAL-01",
           permiteCancelacionCliente: sucursal.permite_cancelacion_cliente,
           minutosLimiteCancelacion: sucursal.minutos_limite_cancelacion,
+          aceptaDelivery: sucursal.acepta_delivery,
+          aceptaRetiro: sucursal.acepta_retiro,
+          emiteFacturaRuc: sucursal.emite_factura_ruc,
+          datosTransferencia: sucursal.datos_transferencia,
+          horariosAtencionJson: sucursal.horarios_atencion_json,
+          instruccionesExtraLocal: sucursal.instrucciones_extra_local,
+          menuPdfUrl: sucursal.menu_pdf_url,
+          aceptaReservas: sucursal.acepta_reservas,
+          productosActivosCount,
           hasPinCaja: Boolean(sucursal.pin_caja_hash),
           hasPinCocina: Boolean(sucursal.pin_cocina_hash),
           empleadosPin: empleadosPin.map((emp) => ({
@@ -1175,6 +1214,13 @@ export async function registerOperacionRoutes(
       return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
     }
 
+    if (d.logo_url !== undefined) {
+      await prisma.organizacion.update({
+        where: { id: resolved.organizacionId },
+        data: { logo_url: d.logo_url?.trim() || null }
+      });
+    }
+
     const updated = await prisma.sucursal.update({
       where: { id: resolved.sucursalId },
       data: {
@@ -1189,6 +1235,33 @@ export async function registerOperacionRoutes(
           : {}),
         ...(d.telefono_emergencia !== undefined
           ? { telefono_emergencia: d.telefono_emergencia }
+          : {}),
+        ...(d.whatsapp_numero !== undefined
+          ? { whatsapp_numero: d.whatsapp_numero?.trim() || null }
+          : {}),
+        ...(d.acepta_delivery !== undefined
+          ? { acepta_delivery: d.acepta_delivery }
+          : {}),
+        ...(d.acepta_retiro !== undefined
+          ? { acepta_retiro: d.acepta_retiro }
+          : {}),
+        ...(d.emite_factura_ruc !== undefined
+          ? { emite_factura_ruc: d.emite_factura_ruc }
+          : {}),
+        ...(d.datos_transferencia !== undefined
+          ? { datos_transferencia: d.datos_transferencia?.trim() || null }
+          : {}),
+        ...(d.horarios_atencion_json !== undefined
+          ? {
+              horarios_atencion_json:
+                d.horarios_atencion_json as import("@prisma/client").Prisma.InputJsonValue
+            }
+          : {}),
+        ...(d.instrucciones_extra_local !== undefined
+          ? {
+              instrucciones_extra_local:
+                d.instrucciones_extra_local?.trim() || null
+            }
           : {})
       }
     });
@@ -1198,7 +1271,13 @@ export async function registerOperacionRoutes(
       configuracion: {
         codigoAcceso: updated.codigo_acceso,
         permiteCancelacionCliente: updated.permite_cancelacion_cliente,
-        minutosLimiteCancelacion: updated.minutos_limite_cancelacion
+        minutosLimiteCancelacion: updated.minutos_limite_cancelacion,
+        aceptaDelivery: updated.acepta_delivery,
+        aceptaRetiro: updated.acepta_retiro,
+        emiteFacturaRuc: updated.emite_factura_ruc,
+        datosTransferencia: updated.datos_transferencia,
+        horariosAtencionJson: updated.horarios_atencion_json,
+        instruccionesExtraLocal: updated.instrucciones_extra_local
       }
     });
   };
@@ -1634,6 +1713,7 @@ export async function registerOperacionRoutes(
           id: sucursal?.id ?? resolved.sucursalId,
           nombre: sucursal?.nombre ?? "Sucursal",
           restauranteNombre: sucursal?.organizacion.nombre ?? "Restaurante",
+          logoUrl: sucursal?.organizacion.logo_url ?? null,
           codigoAcceso: sucursal?.codigo_acceso ?? "LOCAL-01"
         },
         pedidos: pedidos.map((p) => ({
@@ -1969,7 +2049,8 @@ export async function registerOperacionRoutes(
       }
 
       const pedido = await prisma.pedido.findUnique({
-        where: { id: pedidoId }
+        where: { id: pedidoId },
+        include: { cliente: true }
       });
       if (!pedido) {
         return reply.code(404).send({ status: "error", code: "NOT_FOUND" });
@@ -2029,6 +2110,29 @@ export async function registerOperacionRoutes(
           estado: updated.estado
         }
       });
+
+      // Notificación automática de estado al WhatsApp del cliente (Tarea 4.D)
+      if (whatsappProvider && pedido.cliente.telefono) {
+        if (nextEstado === "EN_COCINA") {
+          void sendOrderOrReservationWhatsAppNotification({
+            whatsappProvider,
+            organizacionId: resolved.organizacionId,
+            sucursalId: resolved.sucursalId,
+            clienteId: pedido.cliente_id,
+            telefonoCliente: pedido.cliente.telefono,
+            rawMessage: `Confirmado. Tu pedido #${updated.numero_diario} ya está en cocina.`
+          });
+        } else if (nextEstado === "EN_CAMINO") {
+          void sendOrderOrReservationWhatsAppNotification({
+            whatsappProvider,
+            organizacionId: resolved.organizacionId,
+            sucursalId: resolved.sucursalId,
+            clienteId: pedido.cliente_id,
+            telefonoCliente: pedido.cliente.telefono,
+            rawMessage: `Tu pedido #${updated.numero_diario} ya salió en camino.`
+          });
+        }
+      }
 
       return reply.send({
         status: "ok",
@@ -2321,7 +2425,8 @@ export async function registerOperacionRoutes(
     if (!session) return;
 
     const pedido = await prisma.pedido.findUnique({
-      where: { id: pedidoId }
+      where: { id: pedidoId },
+      include: { cliente: true }
     });
     if (!pedido) {
       return reply.code(404).send({ status: "error", code: "NOT_FOUND" });
@@ -2365,6 +2470,22 @@ export async function registerOperacionRoutes(
         estado: "LISTO"
       }
     });
+
+    // Notificación automática cuando el pedido de RETIRO está LISTO en Cocina
+    if (
+      whatsappProvider &&
+      updated.tipo_entrega === "RETIRO" &&
+      pedido.cliente.telefono
+    ) {
+      void sendOrderOrReservationWhatsAppNotification({
+        whatsappProvider,
+        organizacionId: resolved.organizacionId,
+        sucursalId: resolved.sucursalId,
+        clienteId: pedido.cliente_id,
+        telefonoCliente: pedido.cliente.telefono,
+        rawMessage: `Tu pedido #${updated.numero_diario} ya está listo. Podés pasar a retirar por el local.`
+      });
+    }
 
     return reply.send({
       status: "ok",

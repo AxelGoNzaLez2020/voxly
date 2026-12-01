@@ -43,6 +43,20 @@ export {
   type TipoEventoCalor
 } from "./reservas-analytics.js";
 
+export {
+  calcularDelayHumano,
+  construirSystemPromptWhatsApp,
+  sanitizarRespuestaHumana,
+  type ConstruirSystemPromptWhatsAppInput,
+  type MemoriaClienteContextoInput,
+  type ModoAudioWhatsApp,
+  type NivelEmojisBot,
+  type NivelFormalidadBot,
+  type PlatoResumenContextoInput,
+  type ResultadoDelayHumano,
+  type ZonaDeliveryResumenInput
+} from "./whatsapp-brain.js";
+
 /**
  * Devuelve una máscara segura (`••••••••9f3a`) a partir de un payload cifrado v1:iv:tag:cipher
  * sin desencriptar ni requerir `node:crypto`.

@@ -22,7 +22,8 @@ type ConceptoPago =
   | "SETUP_INICIAL"
   | "MENSUALIDAD"
   | "SUCURSAL_EXTRA"
-  | "EXCEDENTE_MINUTOS";
+  | "EXCEDENTE_MINUTOS"
+  | "VOZ_PERSONALIZADA";
 type EstadoPago = "PENDIENTE" | "PAGADO" | "VENCIDO" | "ANULADO";
 type MetodoPago = "TRANSFERENCIA" | "EFECTIVO" | "TARJETA" | "OTRO";
 
@@ -37,8 +38,17 @@ interface SucursalAdminItem {
   readonly evolutionInstance: string | null;
   readonly maskedToken: string | null;
   readonly whatsappConectado: boolean;
+  readonly whatsappNumero?: string | null;
   readonly vapiAssistantId: string | null;
   readonly elevenlabsVoiceId: string | null;
+  readonly menuPdfUrl?: string | null;
+  readonly aceptaDelivery?: boolean;
+  readonly aceptaRetiro?: boolean;
+  readonly emiteFacturaRuc?: boolean;
+  readonly datosTransferencia?: string | null;
+  readonly aceptaReservas?: boolean;
+  readonly productosCount?: number;
+  readonly zonasCount?: number;
   readonly activo: boolean;
 }
 
@@ -71,6 +81,18 @@ interface OrganizacionAdminItem {
   readonly quotaNivel: "NORMAL" | "ALERTA_80" | "LIMITE_100";
   readonly activo: boolean;
   readonly notasInternas: string | null;
+  readonly logoUrl?: string | null;
+  readonly usaVozPersonalizada?: boolean;
+  readonly costoAddonVoz?: number;
+  readonly elevenlabsVoiceIdOrg?: string | null;
+  readonly modoAudioWhatsapp?: "SOLO_TEXTO" | "ESPEJO_AUDIO" | "SIEMPRE_AUDIO";
+  readonly nivelFormalidad?:
+    | "FORMAL_EJECUTIVO"
+    | "PROFESIONAL_CERCANO"
+    | "CERCANO_LOCAL";
+  readonly nivelEmojis?: "NINGUNO" | "MINIMO";
+  readonly nombreAsistente?: string | null;
+  readonly ritmoHumanoSeg?: number;
   readonly estadoPago: "AL_DIA" | "PENDIENTE" | "VENCIDO";
   readonly dueno: {
     readonly id: string;
@@ -405,6 +427,73 @@ export function DeveloperHqApp({
   const [searchRestaurante, setSearchRestaurante] = useState("");
   const [filterPlan, setFilterPlan] = useState<string>("ALL");
   const [filterPagoEstado, setFilterPagoEstado] = useState<string>("ALL");
+
+  // Fase 3: Setup de Identidad, Voz Oficial/Personalizada y Personalidad del Bot en /admin
+  const [botSetupStatus, setBotSetupStatus] = useState<string | null>(null);
+  const [previewingVoice, setPreviewingVoice] = useState(false);
+  const [voicePreviewWarning, setVoicePreviewWarning] = useState<string | null>(
+    null
+  );
+
+  async function handleUpdateOrgBotSetup(
+    orgId: string,
+    patch: Record<string, unknown>
+  ) {
+    setBotSetupStatus(null);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/admin/organizaciones/${encodeURIComponent(
+          orgId
+        )}/identidad-voz-bot`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify(patch)
+        }
+      );
+      if (res.ok) {
+        setBotSetupStatus(
+          "Configuración de Identidad, Voz IA y Personalidad del Bot guardada en vivo."
+        );
+        await loadAllHqData();
+      }
+    } catch {
+      setBotSetupStatus("No se pudo actualizar la configuración del bot.");
+    }
+  }
+
+  async function handlePlayVoicePreview(voiceId?: string | null) {
+    setPreviewingVoice(true);
+    setVoicePreviewWarning(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/voces/preview`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          voice_id: voiceId || null,
+          sample_text:
+            "Buenas noches, bienvenido a nuestro restaurante. Contame qué te gustaría pedir hoy y te lo preparamos enseguida."
+        })
+      });
+      if (res.ok) {
+        const json = (await res.json()) as {
+          audioBase64: string;
+          warningMessage: string | null;
+        };
+        if (json.warningMessage) {
+          setVoicePreviewWarning(json.warningMessage);
+        }
+        if (json.audioBase64) {
+          const audio = new Audio(json.audioBase64);
+          void audio.play();
+        }
+      }
+    } finally {
+      setPreviewingVoice(false);
+    }
+  }
 
   // Modal 1: Nuevo Restaurante
   const [showCreateOrgModal, setShowCreateOrgModal] = useState(false);
@@ -1423,9 +1512,11 @@ export function DeveloperHqApp({
                                 )}
                               </div>
                               <p className="mt-1 text-xs text-voxly-muted">
-                                Ciudad: {suc.ciudad ?? "Asunción"} • Desvío:{" "}
+                                Ciudad: {suc.ciudad ?? "Asunción"} • WhatsApp:{" "}
                                 <strong className="text-voxly-text">
-                                  {suc.telefonoEmergencia ?? "No configurado"}
+                                  {suc.whatsappNumero ??
+                                    suc.telefonoLocal ??
+                                    "Sin número"}
                                 </strong>
                               </p>
                             </div>
@@ -1445,6 +1536,59 @@ export function DeveloperHqApp({
                             </button>
                           </div>
 
+                          {/* Badges de Fuentes de Conocimiento Conectadas (Fase 3) */}
+                          <div className="mt-3 flex flex-wrap gap-1.5">
+                            <span
+                              className={`rounded-lg px-2 py-0.5 text-[10px] font-bold ${
+                                (suc.productosCount ?? 0) > 0
+                                  ? "bg-[#2CEAA3]/15 text-[#2CEAA3]"
+                                  : "bg-voxly-elevated text-voxly-muted"
+                              }`}
+                            >
+                              Menú Redis: {suc.productosCount ?? 0} platos
+                            </span>
+                            <span
+                              className={`rounded-lg px-2 py-0.5 text-[10px] font-bold ${
+                                suc.menuPdfUrl
+                                  ? "bg-[#2CEAA3]/15 text-[#2CEAA3]"
+                                  : "bg-voxly-elevated text-voxly-muted"
+                              }`}
+                            >
+                              {suc.menuPdfUrl ? "PDF Carta OK" : "Sin PDF Carta"}
+                            </span>
+                            <span
+                              className={`rounded-lg px-2 py-0.5 text-[10px] font-bold ${
+                                (suc.zonasCount ?? 0) > 0
+                                  ? "bg-[#007BFF]/15 text-[#007BFF]"
+                                  : "bg-voxly-elevated text-voxly-muted"
+                              }`}
+                            >
+                              Zonas: {suc.zonasCount ?? 0}
+                            </span>
+                            <span
+                              className={`rounded-lg px-2 py-0.5 text-[10px] font-bold ${
+                                suc.datosTransferencia
+                                  ? "bg-[#2CEAA3]/15 text-[#2CEAA3]"
+                                  : "bg-voxly-elevated text-voxly-muted"
+                              }`}
+                            >
+                              {suc.datosTransferencia
+                                ? "Alias Bancario OK"
+                                : "Sin Alias"}
+                            </span>
+                            <span
+                              className={`rounded-lg px-2 py-0.5 text-[10px] font-bold ${
+                                suc.aceptaReservas !== false
+                                  ? "bg-[#007BFF]/15 text-[#007BFF]"
+                                  : "bg-voxly-elevated text-voxly-muted"
+                              }`}
+                            >
+                              {suc.aceptaReservas !== false
+                                ? "Reservas Activas"
+                                : "Sin Reservas"}
+                            </span>
+                          </div>
+
                           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-voxly-border pt-3">
                             <span className="text-xs text-voxly-muted">
                               WhatsApp:{" "}
@@ -1455,6 +1599,14 @@ export function DeveloperHqApp({
                               </strong>
                             </span>
                             <div className="flex flex-wrap items-center gap-2">
+                              <a
+                                href={`/dashboard/chats?sucursalId=${encodeURIComponent(
+                                  suc.id
+                                )}`}
+                                className="rounded-xl border border-[#2CEAA3]/45 bg-[#2CEAA3]/10 px-3 py-1.5 text-xs font-bold text-[#2CEAA3] transition hover:bg-[#2CEAA3] hover:text-slate-950"
+                              >
+                                Monitor de Chats
+                              </a>
                               <a
                                 href={`/dashboard/menu?sucursalId=${encodeURIComponent(
                                   suc.id
@@ -1476,6 +1628,399 @@ export function DeveloperHqApp({
                           </div>
                         </div>
                       ))}
+                    </div>
+                  </section>
+
+                  {/* ==========================================================
+                      ONBOARDING TÉCNICO FASE 3: IDENTIDAD, MOTOR DE VOZ IA Y PERSONALIDAD DEL BOT
+                      ========================================================== */}
+                  <section className="voxly-widget space-y-6 rounded-2xl border border-[#007BFF]/45 bg-voxly-surface p-6 shadow-sm">
+                    <div className="flex flex-col justify-between gap-2 border-b border-voxly-border pb-4 sm:flex-row sm:items-center">
+                      <div>
+                        <span className="rounded-full bg-[#007BFF]/15 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#007BFF]">
+                          Setup Centralizado de Onboarding • Fase 3
+                        </span>
+                        <h2 className="mt-1.5 text-base font-bold text-voxly-text sm:text-lg">
+                          Identidad de Marca, Motor de Voz IA y Seriedad del Bot
+                        </h2>
+                        <p className="text-xs text-voxly-muted">
+                          Configura el logo del cliente, la Voz Oficial Voxly vs
+                          Voz Personalizada de Marca y el perfil humano cero
+                          emojis.
+                        </p>
+                      </div>
+                    </div>
+
+                    {botSetupStatus && (
+                      <div className="rounded-xl border border-[#2CEAA3]/40 bg-[#2CEAA3]/10 px-4 py-2.5 text-xs font-bold text-[#2CEAA3]">
+                        {botSetupStatus}
+                      </div>
+                    )}
+
+                    {/* 1. Identidad (Logo) y Modo de Canales */}
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                      <div>
+                        <label className="block text-xs font-bold text-voxly-text">
+                          Logo de la Empresa (URL o Data-URI para Panel y Tickets
+                          80mm)
+                        </label>
+                        <div className="mt-1.5 flex gap-2">
+                          <input
+                            type="text"
+                            defaultValue={selectedOrg.logoUrl ?? ""}
+                            placeholder="https://... o /brand/voxly_logo_transparente_blanco.png"
+                            onBlur={(e) =>
+                              void handleUpdateOrgBotSetup(selectedOrg.id, {
+                                logo_url: e.target.value.trim() || null
+                              })
+                            }
+                            className="flex-1 rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2 text-xs text-voxly-text"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-voxly-text">
+                          Arquitectura de Canales WhatsApp
+                        </label>
+                        <div className="mt-1.5 grid grid-cols-2 gap-2">
+                          {(
+                            [
+                              {
+                                key: "POR_SUCURSAL",
+                                label: "POR SUCURSAL (1 número por local)"
+                              },
+                              {
+                                key: "CENTRALIZADO",
+                                label: "CENTRALIZADO (1 número deriva)"
+                              }
+                            ] as const
+                          ).map((m) => (
+                            <button
+                              key={m.key}
+                              type="button"
+                              onClick={() =>
+                                void handleUpdateOrgBotSetup(selectedOrg.id, {
+                                  modo_canales: m.key
+                                })
+                              }
+                              className={`min-h-[40px] rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                                selectedOrg.modoCanales === m.key
+                                  ? "border-[#007BFF] bg-[#007BFF] text-white"
+                                  : "border-voxly-border bg-voxly-elevated text-voxly-muted hover:text-voxly-text"
+                              }`}
+                            >
+                              {m.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 2. Motor de Voz IA: Voz Oficial Voxly vs Voz Personalizada de Marca */}
+                    <div className="space-y-3 border-t border-voxly-border pt-5">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-voxly-muted">
+                        Motor de Voz IA para Notas de Voz de WhatsApp (ElevenLabs
+                        eleven_flash_v2_5)
+                      </h3>
+
+                      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleUpdateOrgBotSetup(selectedOrg.id, {
+                              usa_voz_personalizada: false
+                            })
+                          }
+                          className={`rounded-2xl border p-4 text-left transition ${
+                            !selectedOrg.usaVozPersonalizada
+                              ? "border-2 border-[#007BFF] bg-[#007BFF]/10"
+                              : "border-voxly-border bg-voxly-elevated"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm font-extrabold text-voxly-text">
+                              Voz Oficial Voxly (Incluida)
+                            </span>
+                            <span className="rounded-full bg-[#2CEAA3]/20 px-2.5 py-0.5 text-[10px] font-bold text-[#2CEAA3]">
+                              Sin costo extra
+                            </span>
+                          </div>
+                          <p className="mt-1.5 text-xs text-voxly-muted">
+                            Usa automáticamente la Voz Oficial de Voxly (
+                            <code>VOXLY_DEFAULT_VOICE_ID</code>) con entonación
+                            humana natural.
+                          </p>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleUpdateOrgBotSetup(selectedOrg.id, {
+                              usa_voz_personalizada: true
+                            })
+                          }
+                          className={`rounded-2xl border p-4 text-left transition ${
+                            selectedOrg.usaVozPersonalizada
+                              ? "border-2 border-[#007BFF] bg-[#007BFF]/10"
+                              : "border-voxly-border bg-voxly-elevated"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm font-extrabold text-voxly-text">
+                              Voz Personalizada de Marca (+Plan Premium)
+                            </span>
+                            <span className="rounded-full bg-[#007BFF]/20 px-2.5 py-0.5 text-[10px] font-bold text-[#007BFF]">
+                              Add-on Pago
+                            </span>
+                          </div>
+                          <p className="mt-1.5 text-xs text-voxly-muted">
+                            Clonación o Voice ID exclusivo del cliente en
+                            ElevenLabs con cobro adicional en Pagos SaaS.
+                          </p>
+                        </button>
+                      </div>
+
+                      {selectedOrg.usaVozPersonalizada && (
+                        <div className="grid grid-cols-1 gap-4 rounded-2xl border border-[#007BFF]/40 bg-voxly-elevated p-4 md:grid-cols-3">
+                          <div>
+                            <label className="block text-xs font-bold text-voxly-text">
+                              ElevenLabs Voice ID Exclusivo
+                            </label>
+                            <input
+                              type="text"
+                              defaultValue={
+                                selectedOrg.elevenlabsVoiceIdOrg ?? ""
+                              }
+                              placeholder="Ej. JBFqnCBsd6RMkjVDRZzb"
+                              onBlur={(e) =>
+                                void handleUpdateOrgBotSetup(selectedOrg.id, {
+                                  elevenlabs_voice_id_org:
+                                    e.target.value.trim() || null
+                                })
+                              }
+                              className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-surface px-3 py-2 font-mono text-xs text-voxly-text"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-bold text-voxly-text">
+                              Costo Add-on Voz en Gs.
+                            </label>
+                            <GuaraniesAmountInput
+                              value={selectedOrg.costoAddonVoz ?? 150000}
+                              onChange={(val) =>
+                                void handleUpdateOrgBotSetup(selectedOrg.id, {
+                                  costo_addon_voz: val
+                                })
+                              }
+                              className="mt-1"
+                            />
+                          </div>
+
+                          <div className="flex items-end">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setNewPagoForm({
+                                  organizacion_id: selectedOrg.id,
+                                  concepto: "VOZ_PERSONALIZADA",
+                                  periodo_mes:
+                                    resumen?.periodoActual ?? "2026-11",
+                                  monto:
+                                    (selectedOrg.costoAddonVoz ?? 0) > 0
+                                      ? (selectedOrg.costoAddonVoz ?? 150000)
+                                      : 150000,
+                                  estado: "PENDIENTE",
+                                  metodo_pago: "TRANSFERENCIA",
+                                  comprobante_ref: `VOZ-IA-${selectedOrg.slug.toUpperCase()}`
+                                });
+                                setShowPagoModal(true);
+                              }}
+                              className="min-h-[40px] w-full rounded-xl bg-[#007BFF] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#0069D9]"
+                            >
+                              + Generar Cobro Add-on en Pagos
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-bold text-voxly-text">
+                            Modo de Audio en WhatsApp:
+                          </span>
+                          {(
+                            [
+                              { key: "SOLO_TEXTO", label: "Solo texto" },
+                              {
+                                key: "ESPEJO_AUDIO",
+                                label: "Espejo: audio si mandan audio"
+                              },
+                              { key: "SIEMPRE_AUDIO", label: "Siempre audio" }
+                            ] as const
+                          ).map((mode) => (
+                            <button
+                              key={mode.key}
+                              type="button"
+                              onClick={() =>
+                                void handleUpdateOrgBotSetup(selectedOrg.id, {
+                                  modo_audio_whatsapp: mode.key
+                                })
+                              }
+                              className={`min-h-[36px] rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                                (selectedOrg.modoAudioWhatsapp ??
+                                  "ESPEJO_AUDIO") === mode.key
+                                  ? "bg-[#007BFF] text-white"
+                                  : "border border-voxly-border bg-voxly-elevated text-voxly-muted hover:text-voxly-text"
+                              }`}
+                            >
+                              {mode.label}
+                            </button>
+                          ))}
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={previewingVoice}
+                          onClick={() =>
+                            void handlePlayVoicePreview(
+                              selectedOrg.usaVozPersonalizada
+                                ? selectedOrg.elevenlabsVoiceIdOrg
+                                : null
+                            )
+                          }
+                          className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#2CEAA3]/45 bg-[#2CEAA3]/15 px-4 py-2 text-xs font-extrabold text-[#2CEAA3] transition hover:bg-[#2CEAA3] hover:text-slate-950 disabled:opacity-50"
+                        >
+                          <span>
+                            {previewingVoice
+                              ? "Sintetizando muestra..."
+                              : "▶ Escuchar Prueba de Voz"}
+                          </span>
+                        </button>
+                      </div>
+
+                      {voicePreviewWarning && (
+                        <p className="text-[11px] font-medium text-amber-400">
+                          {voicePreviewWarning}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* 3. Personalidad, Seriedad y Modo Humano Real (Cero Emojis) */}
+                    <div className="space-y-4 border-t border-voxly-border pt-5">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-voxly-muted">
+                        Personalidad, Seriedad y Ritmo Humano del Bot
+                      </h3>
+
+                      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                        {(
+                          [
+                            {
+                              key: "FORMAL_EJECUTIVO",
+                              title: "Formal / Ejecutivo",
+                              desc: 'Trato de "usted", sobrio, impecable y directo.'
+                            },
+                            {
+                              key: "PROFESIONAL_CERCANO",
+                              title: "Profesional Cercano",
+                              desc: 'Trato natural de "vos" paraguayo, educado y ágil.'
+                            },
+                            {
+                              key: "CERCANO_LOCAL",
+                              title: "Cercano Local",
+                              desc: "Más distendido y cálido sin perder respeto."
+                            }
+                          ] as const
+                        ).map((lvl) => (
+                          <button
+                            key={lvl.key}
+                            type="button"
+                            onClick={() =>
+                              void handleUpdateOrgBotSetup(selectedOrg.id, {
+                                nivel_formalidad: lvl.key
+                              })
+                            }
+                            className={`rounded-2xl border p-3.5 text-left transition ${
+                              (selectedOrg.nivelFormalidad ??
+                                "PROFESIONAL_CERCANO") === lvl.key
+                                ? "border-2 border-[#007BFF] bg-[#007BFF]/10"
+                                : "border-voxly-border bg-voxly-elevated"
+                            }`}
+                          >
+                            <p className="text-xs font-extrabold text-voxly-text">
+                              {lvl.title}
+                            </p>
+                            <p className="mt-1 text-[11px] text-voxly-muted">
+                              {lvl.desc}
+                            </p>
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                        <div className="flex items-center justify-between rounded-2xl border border-voxly-border bg-voxly-elevated p-3.5">
+                          <div>
+                            <p className="text-xs font-bold text-voxly-text">
+                              Modo Humano Real • Cero Emojis
+                            </p>
+                            <p className="text-[11px] text-voxly-muted">
+                              Sanitizador regex Unicode activo por defecto
+                            </p>
+                          </div>
+                          <input
+                            type="checkbox"
+                            checked={
+                              (selectedOrg.nivelEmojis ?? "NINGUNO") ===
+                              "NINGUNO"
+                            }
+                            onChange={(e) =>
+                              void handleUpdateOrgBotSetup(selectedOrg.id, {
+                                nivel_emojis: e.target.checked
+                                  ? "NINGUNO"
+                                  : "MINIMO"
+                              })
+                            }
+                            className="h-4 w-4 accent-[#007BFF]"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-voxly-text">
+                            Nombre Opcional del Asistente
+                          </label>
+                          <input
+                            type="text"
+                            defaultValue={selectedOrg.nombreAsistente ?? ""}
+                            placeholder="Ej. Sofía o Atención La Cabrera"
+                            onBlur={(e) =>
+                              void handleUpdateOrgBotSetup(selectedOrg.id, {
+                                nombre_asistente: e.target.value.trim() || null
+                              })
+                            }
+                            className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2 text-xs text-voxly-text"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-voxly-text">
+                            Ritmo Humano de Escritura (
+                            {selectedOrg.ritmoHumanoSeg ?? 3} seg)
+                          </label>
+                          <input
+                            type="range"
+                            min={1}
+                            max={5}
+                            defaultValue={selectedOrg.ritmoHumanoSeg ?? 3}
+                            onChange={(e) =>
+                              void handleUpdateOrgBotSetup(selectedOrg.id, {
+                                ritmo_humano_seg: Number(e.target.value)
+                              })
+                            }
+                            className="mt-2.5 w-full accent-[#007BFF]"
+                          />
+                        </div>
+                      </div>
                     </div>
                   </section>
 
@@ -2664,6 +3209,7 @@ export function DeveloperHqApp({
                     <option value="SETUP_INICIAL">SETUP_INICIAL</option>
                     <option value="SUCURSAL_EXTRA">SUCURSAL_EXTRA</option>
                     <option value="EXCEDENTE_MINUTOS">EXCEDENTE_MINUTOS</option>
+                    <option value="VOZ_PERSONALIZADA">VOZ_PERSONALIZADA</option>
                   </select>
                 </div>
                 <div>

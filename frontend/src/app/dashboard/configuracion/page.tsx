@@ -31,9 +31,27 @@ interface ConfiguracionSucursalData {
   readonly direccion: string | null;
   readonly telefonoLocal: string | null;
   readonly telefonoEmergencia: string | null;
+  readonly whatsappNumero?: string | null;
+  readonly whatsappConectado?: boolean;
+  readonly restauranteNombre?: string;
+  readonly logoUrl?: string | null;
+  readonly usaVozPersonalizada?: boolean;
+  readonly modoAudioWhatsapp?: string;
+  readonly nivelFormalidad?: string;
+  readonly nivelEmojis?: string;
+  readonly nombreAsistente?: string | null;
   readonly codigoAcceso: string;
   readonly permiteCancelacionCliente: boolean;
   readonly minutosLimiteCancelacion: number;
+  readonly aceptaDelivery?: boolean;
+  readonly aceptaRetiro?: boolean;
+  readonly emiteFacturaRuc?: boolean;
+  readonly datosTransferencia?: string | null;
+  readonly horariosAtencionJson?: unknown;
+  readonly instruccionesExtraLocal?: string | null;
+  readonly menuPdfUrl?: string | null;
+  readonly aceptaReservas?: boolean;
+  readonly productosActivosCount?: number;
   readonly hasPinCaja: boolean;
   readonly hasPinCocina: boolean;
   readonly empleadosPin: readonly EmpleadoPinDto[];
@@ -120,6 +138,17 @@ function ConfiguracionContent() {
   const [minutosLimite, setMinutosLimite] = useState(5);
   const [telefonoEmergencia, setTelefonoEmergencia] = useState("");
 
+  // Fase 3: Datos del Local que Alimentan a tu Asistente IA
+  const [aceptaDelivery, setAceptaDelivery] = useState(true);
+  const [aceptaRetiro, setAceptaRetiro] = useState(true);
+  const [emiteFacturaRuc, setEmiteFacturaRuc] = useState(true);
+  const [datosTransferencia, setDatosTransferencia] = useState("");
+  const [horariosAtencionTexto, setHorariosAtencionTexto] = useState(
+    "Lunes a Domingo: 11:30 a 15:30 y 18:30 a 23:45"
+  );
+  const [instruccionesExtraLocal, setInstruccionesExtraLocal] = useState("");
+  const [logoUrlInput, setLogoUrlInput] = useState("");
+
   // Formulario de Nuevo Empleado con PIN Individual
   const [empNombre, setEmpNombre] = useState("");
   const [empCargo, setEmpCargo] = useState("");
@@ -180,6 +209,21 @@ function ConfiguracionContent() {
         setPermiteCancelacion(data.configuracion.permiteCancelacionCliente);
         setMinutosLimite(data.configuracion.minutosLimiteCancelacion);
         setTelefonoEmergencia(data.configuracion.telefonoEmergencia ?? "");
+        setAceptaDelivery(data.configuracion.aceptaDelivery ?? true);
+        setAceptaRetiro(data.configuracion.aceptaRetiro ?? true);
+        setEmiteFacturaRuc(data.configuracion.emiteFacturaRuc ?? true);
+        setDatosTransferencia(data.configuracion.datosTransferencia ?? "");
+        if (data.configuracion.horariosAtencionJson) {
+          setHorariosAtencionTexto(
+            typeof data.configuracion.horariosAtencionJson === "string"
+              ? data.configuracion.horariosAtencionJson
+              : JSON.stringify(data.configuracion.horariosAtencionJson)
+          );
+        }
+        setInstruccionesExtraLocal(
+          data.configuracion.instruccionesExtraLocal ?? ""
+        );
+        setLogoUrlInput(data.configuracion.logoUrl ?? "");
       } catch {
         setErrorMessage("Error de red al obtener la configuración.");
       } finally {
@@ -348,7 +392,16 @@ function ConfiguracionContent() {
             codigo_acceso: codigoAccesoInput.trim().toUpperCase(),
             permite_cancelacion_cliente: permiteCancelacion,
             minutos_limite_cancelacion: minutosLimite,
-            telefono_emergencia: telefonoEmergencia.trim() || null
+            telefono_emergencia: telefonoEmergencia.trim() || null,
+            acepta_delivery: aceptaDelivery,
+            acepta_retiro: aceptaRetiro,
+            emite_factura_ruc: emiteFacturaRuc,
+            datos_transferencia: datosTransferencia.trim() || null,
+            horarios_atencion_json: {
+              resumen: horariosAtencionTexto.trim()
+            },
+            instrucciones_extra_local: instruccionesExtraLocal.trim() || null,
+            logo_url: logoUrlInput.trim() || null
           })
         }
       );
@@ -585,6 +638,238 @@ function ConfiguracionContent() {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            {/* ================================================================
+                0. CEREBRO VIVO: DATOS DEL LOCAL QUE ALIMENTAN A TU ASISTENTE IA (FASE 3)
+                ================================================================ */}
+            <section className="voxly-widget rounded-2xl border border-[#007BFF]/45 bg-voxly-surface p-6 shadow-sm lg:col-span-2">
+              <div className="flex flex-col justify-between gap-4 border-b border-voxly-border pb-4 sm:flex-row sm:items-center">
+                <div className="flex items-center gap-3">
+                  {config.logoUrl ? (
+                    <img
+                      src={config.logoUrl}
+                      alt={config.restauranteNombre ?? "Logo"}
+                      className="h-11 w-11 rounded-xl border border-voxly-border object-cover"
+                    />
+                  ) : null}
+                  <div>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#2CEAA3]/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#2CEAA3]">
+                      Cerebro Vivo en Tiempo Real • WhatsApp IA
+                    </span>
+                    <h2 className="mt-1 text-base font-bold text-voxly-text sm:text-lg">
+                      Datos del Local que Alimentan a tu Asistente IA
+                    </h2>
+                    <p className="text-xs text-voxly-muted">
+                      Todo lo que actualices aquí (alias bancario, horarios,
+                      modalidades y notas) se inyecta al instante en las
+                      respuestas del bot sin intervención técnica.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  <span className="rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-1.5 font-bold text-voxly-text">
+                    Tono: {config.nivelFormalidad ?? "PROFESIONAL_CERCANO"}
+                  </span>
+                  <span className="rounded-xl border border-[#2CEAA3]/40 bg-[#2CEAA3]/10 px-3 py-1.5 font-bold text-[#2CEAA3]">
+                    Emojis: {config.nivelEmojis ?? "NINGUNO"}
+                  </span>
+                  <span className="rounded-xl border border-[#007BFF]/40 bg-[#007BFF]/10 px-3 py-1.5 font-bold text-[#007BFF]">
+                    Audio: {config.modoAudioWhatsapp ?? "ESPEJO_AUDIO"}
+                  </span>
+                </div>
+              </div>
+
+              {/* Indicadores Visuales de Fuentes Conectadas */}
+              <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+                <div className="rounded-xl border border-voxly-border bg-voxly-elevated p-3">
+                  <p className="text-[10px] font-bold uppercase text-voxly-muted">
+                    Menú Redis + Extras
+                  </p>
+                  <p className="mt-1 text-xs font-extrabold text-[#2CEAA3]">
+                    {(config.productosActivosCount ?? 0) > 0
+                      ? `${config.productosActivosCount} platos activos`
+                      : "Pendiente cargar"}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-voxly-border bg-voxly-elevated p-3">
+                  <p className="text-[10px] font-bold uppercase text-voxly-muted">
+                    Carta PDF Oficial
+                  </p>
+                  <p className="mt-1 text-xs font-extrabold text-[#007BFF]">
+                    {config.menuPdfUrl ? "PDF Listo" : "Sin PDF aún"}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-voxly-border bg-voxly-elevated p-3">
+                  <p className="text-[10px] font-bold uppercase text-voxly-muted">
+                    Zonas de Delivery
+                  </p>
+                  <p className="mt-1 text-xs font-extrabold text-[#2CEAA3]">
+                    {config.zonasDelivery.length} zonas activas
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-voxly-border bg-voxly-elevated p-3">
+                  <p className="text-[10px] font-bold uppercase text-voxly-muted">
+                    Alias Bancario
+                  </p>
+                  <p className="mt-1 text-xs font-extrabold text-[#007BFF]">
+                    {datosTransferencia.trim()
+                      ? "Configurado"
+                      : "Pendiente cargar"}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-voxly-border bg-voxly-elevated p-3">
+                  <p className="text-[10px] font-bold uppercase text-voxly-muted">
+                    Reservas y Cupos
+                  </p>
+                  <p className="mt-1 text-xs font-extrabold text-[#2CEAA3]">
+                    {config.aceptaReservas !== false
+                      ? "Habilitadas"
+                      : "Desactivadas"}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-voxly-border bg-voxly-elevated p-3">
+                  <p className="text-[10px] font-bold uppercase text-voxly-muted">
+                    Cancelación IA
+                  </p>
+                  <p className="mt-1 text-xs font-extrabold text-[#007BFF]">
+                    {permiteCancelacion
+                      ? `Hasta ${minutosLimite} min`
+                      : "Solo Encargado"}
+                  </p>
+                </div>
+              </div>
+
+              <form
+                onSubmit={(e) => void handleSaveRules(e)}
+                className="mt-5 space-y-4"
+              >
+                {/* Switches de Modalidades Operativas */}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-voxly-border bg-voxly-elevated p-3.5">
+                    <div>
+                      <span className="block text-xs font-bold text-voxly-text">
+                        Acepta Delivery
+                      </span>
+                      <span className="text-[11px] text-voxly-muted">
+                        Habilita envíos y cálculo por zona
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={aceptaDelivery}
+                      onChange={(e) => setAceptaDelivery(e.target.checked)}
+                      className="h-4 w-4 accent-[#007BFF]"
+                    />
+                  </label>
+
+                  <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-voxly-border bg-voxly-elevated p-3.5">
+                    <div>
+                      <span className="block text-xs font-bold text-voxly-text">
+                        Acepta Retiro en Local
+                      </span>
+                      <span className="text-[11px] text-voxly-muted">
+                        Pick-up sin costo de envío
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={aceptaRetiro}
+                      onChange={(e) => setAceptaRetiro(e.target.checked)}
+                      className="h-4 w-4 accent-[#007BFF]"
+                    />
+                  </label>
+
+                  <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-voxly-border bg-voxly-elevated p-3.5">
+                    <div>
+                      <span className="block text-xs font-bold text-voxly-text">
+                        Emite Factura con RUC
+                      </span>
+                      <span className="text-[11px] text-voxly-muted">
+                        El bot solicita o confirma RUC
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={emiteFacturaRuc}
+                      onChange={(e) => setEmiteFacturaRuc(e.target.checked)}
+                      className="h-4 w-4 accent-[#007BFF]"
+                    />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-semibold text-voxly-text">
+                      Datos de Transferencia / Alias Bancario Oficial
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={datosTransferencia}
+                      onChange={(e) => setDatosTransferencia(e.target.value)}
+                      placeholder="Ej. Banco Itaú • Alias: CABRERA.PY • Titular: Gastronomía S.A. • RUC: 80094512-1"
+                      className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2.5 text-xs text-voxly-text"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-voxly-text">
+                      Horarios de Atención y Toma de Pedidos
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={horariosAtencionTexto}
+                      onChange={(e) => setHorariosAtencionTexto(e.target.value)}
+                      placeholder="Ej. Lunes a Domingo de 11:30 a 15:30 y de 18:30 a 23:45 hs"
+                      className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2.5 text-xs text-voxly-text"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-voxly-text">
+                      Notas e Instrucciones Extra del Local para el Bot
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={instruccionesExtraLocal}
+                      onChange={(e) =>
+                        setInstruccionesExtraLocal(e.target.value)
+                      }
+                      placeholder="Ej. Tiempo estimado de delivery 35 min. Contamos con estacionamiento propio sin costo."
+                      className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2.5 text-xs text-voxly-text"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-voxly-text">
+                      URL o Data-URI del Logo del Restaurante (Tickets 80mm y
+                      Encabezado)
+                    </label>
+                    <input
+                      type="text"
+                      value={logoUrlInput}
+                      onChange={(e) => setLogoUrlInput(e.target.value)}
+                      placeholder="https://... o /brand/voxly_logo_transparente_blanco.png"
+                      className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2.5 text-xs text-voxly-text"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    className="min-h-[42px] rounded-xl bg-[#007BFF] px-5 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#0069D9]"
+                  >
+                    Guardar Datos Vivos del Asistente IA
+                  </button>
+                </div>
+              </form>
+            </section>
+
             {/* ================================================================
                 1. PERSONAL OPERATIVO CON PIN INDIVIDUAL (ALTA Y BAJA INSTANTÁNEA)
                 ================================================================ */}

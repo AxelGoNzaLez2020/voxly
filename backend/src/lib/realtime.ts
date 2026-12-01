@@ -4,7 +4,10 @@ export type RealtimeEventType =
   | "pedido:nuevo"
   | "pedido:actualizado"
   | "pedido:cancelado_en_cocina"
-  | "menu:actualizado";
+  | "menu:actualizado"
+  | "chat:mensaje_nuevo"
+  | "chat:estado_actualizado"
+  | "chat:alerta_humana";
 
 export interface RealtimeBranchEvent {
   readonly event: RealtimeEventType;

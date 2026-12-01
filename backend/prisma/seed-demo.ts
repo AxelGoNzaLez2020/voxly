@@ -500,8 +500,169 @@ export async function runSeedDemo(): Promise<void> {
     });
   }
 
+  // 8. Fase 3: Datos Operativos del Dueño que alimentan al Bot + Conversaciones WhatsApp en vivo
+  await prisma.sucursal.update({
+    where: { id: casaMatriz.id },
+    data: {
+      whatsapp_numero: "+595 981 555 100",
+      whatsapp_conectado: true,
+      menu_pdf_url: "/uploads/menus/Menu_La_Cabrera_Asuncion.pdf",
+      acepta_delivery: true,
+      acepta_retiro: true,
+      emite_factura_ruc: true,
+      datos_transferencia:
+        "Banco Itaú Paraguay • Alias: CABRERA.PY • Titular: Gastronomía Asunción S.A. • RUC: 80094512-1",
+      horarios_atencion_json: {
+        dias: "Lunes a Domingo",
+        almuerzo: "11:30 a 15:30",
+        cena: "18:30 a 23:45"
+      },
+      instrucciones_extra_local:
+        "Tiempo estimado de delivery: 30 a 40 minutos en Villa Morra y Santa Teresa. Contamos con estacionamiento propio con valet parking sin costo."
+    }
+  });
+
+  const existingMsgCount = await prisma.mensajeConversacion.count({
+    where: { sucursal_id: casaMatriz.id }
+  });
+  const clientesDemo = await prisma.cliente.findMany({
+    where: { organizacion_id: demoOrg.id },
+    orderBy: { createdAt: "asc" },
+    take: 2
+  });
+
+  if (existingMsgCount === 0 && clientesDemo.length >= 2) {
+    const c1 = clientesDemo[0];
+    const c2 = clientesDemo[1];
+
+    if (c1) {
+      await prisma.cliente.update({
+        where: { id: c1.id },
+        data: {
+          ultima_lat: -25.28482,
+          ultima_lng: -57.56294
+        }
+      });
+
+      const conv1 = await prisma.conversacion.create({
+        data: {
+          organizacion_id: demoOrg.id,
+          sucursal_id: casaMatriz.id,
+          cliente_id: c1.id,
+          canal: "WHATSAPP",
+          whatsapp_jid: `${c1.telefono.replace(/[^0-9]/g, "")}@s.whatsapp.net`,
+          bot_pausado: false,
+          termino_en_pedido: true,
+          ultimo_mensaje_at: new Date()
+        }
+      });
+
+      await prisma.mensajeConversacion.createMany({
+        data: [
+          {
+            organizacion_id: demoOrg.id,
+            sucursal_id: casaMatriz.id,
+            conversacion_id: conv1.id,
+            direccion: "ENTRANTE",
+            tipo: "AUDIO",
+            contenido_texto:
+              "Buenas noches, ¿me podés pasar la carta en PDF y decirme si tienen Hamburguesa Doble Cabrera?",
+            transcripcion:
+              "Buenas noches, ¿me podés pasar la carta en PDF y decirme si tienen Hamburguesa Doble Cabrera?",
+            createdAt: new Date(Date.now() - 8 * 60 * 1000)
+          },
+          {
+            organizacion_id: demoOrg.id,
+            sucursal_id: casaMatriz.id,
+            conversacion_id: conv1.id,
+            direccion: "SALIENTE_IA",
+            tipo: "DOCUMENTO",
+            contenido_texto: "Menu_Casa_Matriz_Santa_Teresa.pdf",
+            media_url: "/uploads/menus/Menu_La_Cabrera_Asuncion.pdf",
+            createdAt: new Date(Date.now() - 7 * 60 * 1000)
+          },
+          {
+            organizacion_id: demoOrg.id,
+            sucursal_id: casaMatriz.id,
+            conversacion_id: conv1.id,
+            direccion: "SALIENTE_IA",
+            tipo: "AUDIO",
+            contenido_texto:
+              "Buenas noches Roberto. Te acabo de enviar nuestra carta oficial en PDF. Sí tenemos disponible la Hamburguesa Doble Cabrera por Gs. 52.000. ¿Te gustaría que la enviemos a tu ubicación guardada en Av. Aviadores del Chaco 1450 y con factura a tu RUC 4589123-4?",
+            transcripcion:
+              "Buenas noches Roberto. Te acabo de enviar nuestra carta oficial en PDF. Sí tenemos disponible la Hamburguesa Doble Cabrera por Gs. 52.000. ¿Te gustaría que la enviemos a tu ubicación guardada en Av. Aviadores del Chaco 1450 y con factura a tu RUC 4589123-4?",
+            createdAt: new Date(Date.now() - 6 * 60 * 1000)
+          },
+          {
+            organizacion_id: demoOrg.id,
+            sucursal_id: casaMatriz.id,
+            conversacion_id: conv1.id,
+            direccion: "ENTRANTE",
+            tipo: "UBICACION",
+            contenido_texto:
+              "[Cliente compartió su ubicación GPS: -25.28482, -57.56294]",
+            lat: -25.28482,
+            lng: -57.56294,
+            createdAt: new Date(Date.now() - 4 * 60 * 1000)
+          },
+          {
+            organizacion_id: demoOrg.id,
+            sucursal_id: casaMatriz.id,
+            conversacion_id: conv1.id,
+            direccion: "SALIENTE_IA",
+            tipo: "TEXTO",
+            contenido_texto:
+              "Confirmado. Tu pedido #103 por Gs. 62.000 con envío a Santa Teresa ya está en cocina.",
+            createdAt: new Date(Date.now() - 3 * 60 * 1000)
+          }
+        ]
+      });
+    }
+
+    if (c2) {
+      const conv2 = await prisma.conversacion.create({
+        data: {
+          organizacion_id: demoOrg.id,
+          sucursal_id: casaMatriz.id,
+          cliente_id: c2.id,
+          canal: "WHATSAPP",
+          whatsapp_jid: `${c2.telefono.replace(/[^0-9]/g, "")}@s.whatsapp.net`,
+          bot_pausado: false,
+          requiere_atencion_humana: true,
+          termino_en_pedido: true,
+          ultimo_mensaje_at: new Date(Date.now() - 2 * 60 * 1000)
+        }
+      });
+
+      await prisma.mensajeConversacion.createMany({
+        data: [
+          {
+            organizacion_id: demoOrg.id,
+            sucursal_id: casaMatriz.id,
+            conversacion_id: conv2.id,
+            direccion: "ENTRANTE",
+            tipo: "TEXTO",
+            contenido_texto:
+              "Hola, ¿me pasan el alias para transferir el pedido #111?",
+            createdAt: new Date(Date.now() - 5 * 60 * 1000)
+          },
+          {
+            organizacion_id: demoOrg.id,
+            sucursal_id: casaMatriz.id,
+            conversacion_id: conv2.id,
+            direccion: "SALIENTE_IA",
+            tipo: "TEXTO",
+            contenido_texto:
+              "Con gusto Valeria. Podés transferir a Banco Itaú Paraguay, Alias: CABRERA.PY a nombre de Gastronomía Asunción S.A. por Gs. 206.000.",
+            createdAt: new Date(Date.now() - 2 * 60 * 1000)
+          }
+        ]
+      });
+    }
+  }
+
   console.log(
-    "[SEED:DEMO OK] Datos ejecutivos de 14 días (Pedidos, Llamadas IA, Heatmap, Reservas con Google Calendar y Empleados con PIN individual) listos."
+    "[SEED:DEMO OK] Datos ejecutivos de 14 días (Pedidos, Llamadas IA, Heatmap, Reservas con Google Calendar, Empleados con PIN individual y Chats de WhatsApp IA) listos."
   );
 }
 

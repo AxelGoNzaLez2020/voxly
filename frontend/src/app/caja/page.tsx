@@ -130,6 +130,8 @@ function CajaKanbanContent() {
   const [sucursal, setSucursal] = useState<{
     id: string;
     nombre: string;
+    restauranteNombre?: string;
+    logoUrl?: string | null;
     codigoAcceso: string | null;
   } | null>(null);
   const [sessionRole, setSessionRole] = useState<string>("DUENO");
@@ -812,6 +814,13 @@ function CajaKanbanContent() {
             variant={isLightMode ? "light-bg" : "dark-bg"}
             className="h-8 w-auto"
           />
+          {sucursal?.logoUrl ? (
+            <img
+              src={sucursal.logoUrl}
+              alt={sucursal.restauranteNombre ?? sucursal.nombre}
+              className="h-8 w-8 rounded-lg border border-voxly-border object-cover"
+            />
+          ) : null}
           <div>
             <div className="flex items-center gap-2">
               <span className="h-2.5 w-2.5 animate-ping rounded-full bg-[#007BFF]" />
@@ -851,6 +860,19 @@ function CajaKanbanContent() {
           >
             <span>{soundEnabled ? "Alarma Activa" : "Alarma Silenciada"}</span>
           </button>
+
+          <Link
+            href={
+              sucursal?.id
+                ? `/dashboard/chats?sucursalId=${encodeURIComponent(
+                    sucursal.id
+                  )}`
+                : "/dashboard/chats"
+            }
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#2CEAA3]/45 bg-[#2CEAA3]/15 px-3 py-1.5 text-xs font-bold text-[#2CEAA3] transition hover:bg-[#2CEAA3] hover:text-slate-950"
+          >
+            <span>Monitoreo de Chats</span>
+          </Link>
 
           {sessionRole !== "PIN_CAJA" ? (
             <>
@@ -1086,8 +1108,17 @@ function CajaKanbanContent() {
 
               <div className="mt-4 rounded-2xl border border-slate-300 bg-white p-4 font-mono text-xs text-slate-900 shadow-inner">
                 <div className="border-b border-dashed border-slate-400 pb-2 text-center">
+                  {sucursal?.logoUrl ? (
+                    <img
+                      src={sucursal.logoUrl}
+                      alt={sucursal.restauranteNombre ?? sucursal.nombre}
+                      className="mx-auto mb-1.5 h-10 w-auto object-contain"
+                    />
+                  ) : null}
                   <p className="text-sm font-extrabold uppercase">
-                    {sucursal?.nombre ?? "VOXLY RESTAURANTE"}
+                    {sucursal?.restauranteNombre
+                      ? `${sucursal.restauranteNombre} • ${sucursal.nombre}`
+                      : sucursal?.nombre ?? "VOXLY RESTAURANTE"}
                   </p>
                   <p className="mt-0.5 text-base font-extrabold">
                     TICKET PEDIDO #{printingOrder.numeroDiario}

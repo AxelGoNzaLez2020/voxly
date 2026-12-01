@@ -15,6 +15,8 @@ export type WhatsAppNormalizedStatus =
   | "PENDIENTE_QR"
   | "DESCONECTADO";
 
+export type WhatsAppPresenceType = "composing" | "recording";
+
 export interface WhatsAppCreateInstanceInput {
   readonly restauranteId: string;
   readonly instanceName: string;
@@ -53,8 +55,14 @@ export interface WhatsAppInstanceStatus {
   readonly normalizedStatus: WhatsAppNormalizedStatus;
 }
 
+export interface WhatsAppDownloadedMedia {
+  readonly ok: boolean;
+  readonly buffer: Buffer | null;
+  readonly mimeType: string;
+}
+
 /**
- * Contrato base para el motor de mensajería WhatsApp (Evolution API).
+ * Contrato desacoplado para el motor de mensajería WhatsApp (Evolution API / futuro Meta Cloud API).
  * Jamás debe exponer tokens de instancia, URLs internas ni headers hacia /frontend.
  */
 export interface WhatsAppProvider {
@@ -75,6 +83,33 @@ export interface WhatsAppProvider {
     instanceName: string
   ): Promise<{ readonly loggedOut: boolean }>;
   sendTextMessage(request: WhatsAppSendTextRequest): Promise<WhatsAppSendResult>;
+  sendText(
+    instanceName: string,
+    to: string,
+    text: string
+  ): Promise<WhatsAppSendResult>;
+  sendAudioPTT(
+    instanceName: string,
+    to: string,
+    audioBase64OrBuffer: string | Buffer
+  ): Promise<WhatsAppSendResult>;
+  sendDocument(
+    instanceName: string,
+    to: string,
+    fileUrlOrBase64: string,
+    fileName: string,
+    caption?: string
+  ): Promise<WhatsAppSendResult>;
+  sendPresence(
+    instanceName: string,
+    to: string,
+    type: WhatsAppPresenceType,
+    delayMs?: number
+  ): Promise<{ readonly ok: boolean }>;
+  downloadMedia(
+    instanceName: string,
+    messagePayload: Record<string, unknown>
+  ): Promise<WhatsAppDownloadedMedia>;
   getInstanceStatus(
     restauranteId: string,
     instanceName: string

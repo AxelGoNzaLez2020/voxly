@@ -27,12 +27,24 @@ export {
   type PlatoExtraidoIA
 } from "./openai/menu-extractor.client.js";
 
+export {
+  OpenAIWhatsAppAgentClient,
+  type ExecuteWhatsAppToolFn,
+  type RunWhatsAppAgentInput,
+  type RunWhatsAppAgentResult,
+  type WhatsAppAgentMessage,
+  type WhatsAppAgentToolDefinition,
+  type WhisperTranscriptionResult
+} from "./openai/whatsapp-agent.client.js";
+
 export type {
   WhatsAppConnectionState,
   WhatsAppCreateInstanceInput,
   WhatsAppCreateInstanceResult,
+  WhatsAppDownloadedMedia,
   WhatsAppInstanceStatus,
   WhatsAppNormalizedStatus,
+  WhatsAppPresenceType,
   WhatsAppProvider,
   WhatsAppQrCodeResult,
   WhatsAppSendResult,
@@ -52,6 +64,13 @@ export type {
   TextToSpeechResult,
   VoiceProvider
 } from "./voz/index.js";
+
+export {
+  ElevenLabsClient,
+  type ElevenLabsClientConfig,
+  type ElevenLabsTtsResult,
+  type ResolveVoiceSelectionInput
+} from "./voz/elevenlabs.client.js";
 
 export {
   GoogleCalendarClient,

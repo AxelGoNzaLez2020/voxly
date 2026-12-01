@@ -4,9 +4,11 @@ import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 import { DEFAULT_PARAGUAY_TIMEZONE } from "@voxly/logica";
 import {
+  ElevenLabsClient,
   EvolutionWhatsAppProvider,
   GoogleCalendarClient,
   OpenAIMenuExtractorClient,
+  OpenAIWhatsAppAgentClient,
   type LLMProvider,
   type VoiceProvider,
   type WhatsAppProvider
@@ -18,6 +20,7 @@ import { registerHealthRoutes } from "./routes/health.js";
 import { registerOperacionRoutes } from "./routes/operacion.js";
 import { registerReservasRoutes } from "./routes/reservas.js";
 import { registerTenantRoutes } from "./routes/tenant.js";
+import { registerWhatsAppChatsRoutes } from "./routes/whatsapp-chats.js";
 
 export interface BackendPrivateProviders {
   readonly whatsapp?: WhatsAppProvider;
@@ -113,6 +116,15 @@ export async function buildServer(env: AppEnv): Promise<FastifyInstance> {
     apiKey: env.OPENAI_API_KEY
   });
 
+  const whatsappAgentClient = new OpenAIWhatsAppAgentClient({
+    apiKey: env.OPENAI_API_KEY
+  });
+
+  const elevenLabsClient = new ElevenLabsClient({
+    apiKey: env.ELEVENLABS_API_KEY ?? env.VOICE_PROVIDER_API_KEY,
+    defaultVoiceId: env.VOXLY_DEFAULT_VOICE_ID
+  });
+
   const googleCalendarClient = new GoogleCalendarClient({
     clientId: env.GOOGLE_CLIENT_ID,
     clientSecret: env.GOOGLE_CLIENT_SECRET,
@@ -124,10 +136,16 @@ export async function buildServer(env: AppEnv): Promise<FastifyInstance> {
 
   await registerHealthRoutes(app, env);
   await registerAuthRoutes(app, env);
-  await registerAdminRoutes(app, env, whatsappProvider);
+  await registerAdminRoutes(app, env, whatsappProvider, elevenLabsClient);
   await registerTenantRoutes(app, env, whatsappProvider);
-  await registerOperacionRoutes(app, env, menuExtractor);
-  await registerReservasRoutes(app, env, googleCalendarClient);
+  await registerOperacionRoutes(app, env, menuExtractor, whatsappProvider);
+  await registerReservasRoutes(app, env, googleCalendarClient, whatsappProvider);
+  await registerWhatsAppChatsRoutes(app, env, {
+    whatsappProvider,
+    whatsappAgentClient,
+    elevenLabsClient,
+    googleCalendarClient
+  });
 
   return app;
 }

@@ -2,8 +2,10 @@ import type {
   WhatsAppConnectionState,
   WhatsAppCreateInstanceInput,
   WhatsAppCreateInstanceResult,
+  WhatsAppDownloadedMedia,
   WhatsAppInstanceStatus,
   WhatsAppNormalizedStatus,
+  WhatsAppPresenceType,
   WhatsAppProvider,
   WhatsAppQrCodeResult,
   WhatsAppSendResult,
@@ -343,13 +345,27 @@ export class EvolutionWhatsAppProvider implements WhatsAppProvider {
   public async sendTextMessage(
     request: WhatsAppSendTextRequest
   ): Promise<WhatsAppSendResult> {
+    return this.sendText(
+      request.instanceName,
+      request.recipientPhoneE164,
+      request.text
+    );
+  }
+
+  public async sendText(
+    instanceName: string,
+    to: string,
+    text: string
+  ): Promise<WhatsAppSendResult> {
+    const cleanTo = to.replace(/[^0-9+]/g, "");
     const res = await this.safeRequest(
-      `/message/sendText/${encodeURIComponent(request.instanceName)}`,
+      `/message/sendText/${encodeURIComponent(instanceName)}`,
       {
         method: "POST",
         body: JSON.stringify({
-          number: request.recipientPhoneE164,
-          textMessage: { text: request.text }
+          number: cleanTo,
+          text,
+          textMessage: { text }
         })
       }
     );
@@ -360,9 +376,166 @@ export class EvolutionWhatsAppProvider implements WhatsAppProvider {
         res.data["key"] !== null &&
         typeof (res.data["key"] as Record<string, unknown>)["id"] === "string"
           ? ((res.data["key"] as Record<string, unknown>)["id"] as string)
-          : `msg_${Date.now()}`,
+          : `msg_txt_${Date.now()}`,
       deliveredToGateway: res.ok,
       timestampIso: new Date().toISOString()
+    };
+  }
+
+  public async sendAudioPTT(
+    instanceName: string,
+    to: string,
+    audioBase64OrBuffer: string | Buffer
+  ): Promise<WhatsAppSendResult> {
+    const cleanTo = to.replace(/[^0-9+]/g, "");
+    const rawBase64 = Buffer.isBuffer(audioBase64OrBuffer)
+      ? audioBase64OrBuffer.toString("base64")
+      : audioBase64OrBuffer.replace(/^data:audio\/[^;]+;base64,/, "");
+
+    const res = await this.safeRequest(
+      `/message/sendWhatsAppAudio/${encodeURIComponent(instanceName)}`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          number: cleanTo,
+          audio: rawBase64,
+          audioMessage: { audio: rawBase64 },
+          options: {
+            delay: 200,
+            presence: "recording",
+            encoding: true
+          }
+        })
+      }
+    );
+
+    return {
+      messageId:
+        typeof res.data?.["key"] === "object" &&
+        res.data["key"] !== null &&
+        typeof (res.data["key"] as Record<string, unknown>)["id"] === "string"
+          ? ((res.data["key"] as Record<string, unknown>)["id"] as string)
+          : `msg_ptt_${Date.now()}`,
+      deliveredToGateway: res.ok,
+      timestampIso: new Date().toISOString()
+    };
+  }
+
+  public async sendDocument(
+    instanceName: string,
+    to: string,
+    fileUrlOrBase64: string,
+    fileName: string,
+    caption?: string
+  ): Promise<WhatsAppSendResult> {
+    const cleanTo = to.replace(/[^0-9+]/g, "");
+    const cleanMedia = fileUrlOrBase64.replace(
+      /^data:application\/pdf;base64,/,
+      ""
+    );
+
+    const res = await this.safeRequest(
+      `/message/sendMedia/${encodeURIComponent(instanceName)}`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          number: cleanTo,
+          mediatype: "document",
+          mimetype: "application/pdf",
+          caption: caption ?? "",
+          media: cleanMedia,
+          fileName
+        })
+      }
+    );
+
+    return {
+      messageId:
+        typeof res.data?.["key"] === "object" &&
+        res.data["key"] !== null &&
+        typeof (res.data["key"] as Record<string, unknown>)["id"] === "string"
+          ? ((res.data["key"] as Record<string, unknown>)["id"] as string)
+          : `msg_doc_${Date.now()}`,
+      deliveredToGateway: res.ok,
+      timestampIso: new Date().toISOString()
+    };
+  }
+
+  public async sendPresence(
+    instanceName: string,
+    to: string,
+    type: WhatsAppPresenceType,
+    delayMs = 2000
+  ): Promise<{ readonly ok: boolean }> {
+    const cleanTo = to.replace(/[^0-9+]/g, "");
+    const res = await this.safeRequest(
+      `/chat/sendPresence/${encodeURIComponent(instanceName)}`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          number: cleanTo,
+          presence: type,
+          delay: delayMs
+        })
+      }
+    );
+    return { ok: res.ok };
+  }
+
+  public async downloadMedia(
+    instanceName: string,
+    messagePayload: Record<string, unknown>
+  ): Promise<WhatsAppDownloadedMedia> {
+    // 1. Si el webhook ya incluye audio base64 directo
+    const directBase64 =
+      typeof messagePayload["base64"] === "string"
+        ? messagePayload["base64"]
+        : typeof (messagePayload["message"] as Record<string, unknown> | undefined)?.[
+              "base64"
+            ] === "string"
+          ? ((messagePayload["message"] as Record<string, unknown>)[
+              "base64"
+            ] as string)
+          : null;
+
+    if (directBase64) {
+      const cleaned = directBase64.replace(/^data:[^;]+;base64,/, "");
+      return {
+        ok: true,
+        buffer: Buffer.from(cleaned, "base64"),
+        mimeType: "audio/ogg"
+      };
+    }
+
+    // 2. Descarga vía endpoint de Evolution API getBase64FromMediaMessage
+    const res = await this.safeRequest(
+      `/chat/getBase64FromMediaMessage/${encodeURIComponent(instanceName)}`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          message: messagePayload,
+          convertToMp4: false
+        })
+      }
+    );
+
+    if (res.ok && res.data && typeof res.data["base64"] === "string") {
+      const cleaned = res.data["base64"].replace(/^data:[^;]+;base64,/, "");
+      const mimeType =
+        typeof res.data["mimetype"] === "string"
+          ? res.data["mimetype"]
+          : "audio/ogg";
+      return {
+        ok: true,
+        buffer: Buffer.from(cleaned, "base64"),
+        mimeType
+      };
+    }
+
+    return {
+      ok: false,
+      buffer: null,
+      mimeType: "audio/ogg"
     };
   }
 

@@ -89,7 +89,16 @@ const EnvSchema = z.object({
     .min(1, "OPENAI_API_KEY es obligatoria para la capa privada /apis"),
   VOICE_PROVIDER_API_KEY: z
     .string()
-    .min(1, "VOICE_PROVIDER_API_KEY es obligatoria para la capa privada /apis")
+    .min(1, "VOICE_PROVIDER_API_KEY es obligatoria para la capa privada /apis"),
+  ELEVENLABS_API_KEY: z.string().optional(),
+  VOXLY_DEFAULT_VOICE_ID: z
+    .string()
+    .min(3)
+    .default("JBFqnCBsd6RMkjVDRZzb"),
+  WHATSAPP_WEBHOOK_SECRET: z
+    .string()
+    .min(6)
+    .default("voxly_webhook_secret_2026")
 });
 
 export type AppEnv = z.infer<typeof EnvSchema>;

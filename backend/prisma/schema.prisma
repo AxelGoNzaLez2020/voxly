@@ -41,6 +41,37 @@ enum ConceptoPagoSaaS {
   MENSUALIDAD
   SUCURSAL_EXTRA
   EXCEDENTE_MINUTOS
+  VOZ_PERSONALIZADA
+}
+
+enum ModoAudioWhatsApp {
+  SOLO_TEXTO
+  ESPEJO_AUDIO
+  SIEMPRE_AUDIO
+}
+
+enum NivelFormalidadBot {
+  FORMAL_EJECUTIVO
+  PROFESIONAL_CERCANO
+  CERCANO_LOCAL
+}
+
+enum NivelEmojisBot {
+  NINGUNO
+  MINIMO
+}
+
+enum DireccionMensaje {
+  ENTRANTE
+  SALIENTE_IA
+  SALIENTE_HUMANO
+}
+
+enum TipoMensajeConversacion {
+  TEXTO
+  AUDIO
+  UBICACION
+  DOCUMENTO
 }
 
 enum EstadoPagoSaaS {
@@ -125,6 +156,18 @@ model Organizacion {
   minutos_voz_usados_mes Int               @default(0)
   activo                 Boolean           @default(true)
   notas_internas         String?           @db.Text
+
+  // Identidad, Voz Oficial/Personalizada y Personalidad del Bot (Fase 3)
+  logo_url                 String?             @db.Text
+  usa_voz_personalizada    Boolean             @default(false)
+  costo_addon_voz          Int                 @default(0)
+  elevenlabs_voice_id_org  String?
+  modo_audio_whatsapp      ModoAudioWhatsApp   @default(ESPEJO_AUDIO)
+  nivel_formalidad         NivelFormalidadBot  @default(PROFESIONAL_CERCANO)
+  nivel_emojis             NivelEmojisBot      @default(NINGUNO)
+  nombre_asistente         String?
+  ritmo_humano_seg         Int                 @default(3)
+
   createdAt              DateTime          @default(now()) @map("created_at")
   updatedAt              DateTime          @updatedAt @map("updated_at")
 
@@ -139,6 +182,7 @@ model Organizacion {
   pedidos        Pedido[]
   items_pedido   ItemPedido[]
   conversaciones Conversacion[]
+  mensajes       MensajeConversacion[]
   reservas       Reserva[]
   empleados_pin  EmpleadoPin[]
 
@@ -181,8 +225,18 @@ model Sucursal {
   evolution_instance          String?  @unique
   evolution_token_enc         String?  @db.Text
   whatsapp_conectado          Boolean  @default(false)
+  whatsapp_numero             String?
   vapi_assistant_id           String?
   elevenlabs_voice_id         String?
+
+  // Cerebro Vivo del Local: Datos Operativos del Dueño (Fase 3)
+  acepta_delivery             Boolean  @default(true)
+  acepta_retiro               Boolean  @default(true)
+  emite_factura_ruc           Boolean  @default(true)
+  datos_transferencia         String?  @db.Text
+  horarios_atencion_json      Json?
+  instrucciones_extra_local   String?  @db.Text
+
   activo                      Boolean  @default(true)
   createdAt                   DateTime @default(now()) @map("created_at")
   updatedAt                   DateTime @updatedAt @map("updated_at")
@@ -195,6 +249,7 @@ model Sucursal {
   pedidos        Pedido[]
   items_pedido   ItemPedido[]
   conversaciones Conversacion[]
+  mensajes       MensajeConversacion[]
   reservas       Reserva[]
   empleados_pin  EmpleadoPin[]
 
@@ -439,30 +494,66 @@ model ItemPedido {
   @@map("items_pedido")
 }
 
-/// 11. Conversacion (Aislada por organizacion_id y sucursal_id)
+/// 11. Conversacion (Aislada por organizacion_id y sucursal_id + Control Takeover Fase 3)
 model Conversacion {
-  id                String         @id @default(uuid()) @db.Uuid
-  organizacion_id   String         @db.Uuid
-  sucursal_id       String         @db.Uuid
-  cliente_id        String         @db.Uuid
-  canal             CanalOperativo
-  transcripcion     String?        @db.Text
-  audio_url         String?
-  duracion_segundos Int?
-  resumen_ia        String?        @db.Text
-  sentimiento       String?
-  termino_en_pedido Boolean        @default(false)
-  createdAt         DateTime       @default(now()) @map("created_at")
-  updatedAt         DateTime       @updatedAt @map("updated_at")
+  id                       String                @id @default(uuid()) @db.Uuid
+  organizacion_id          String                @db.Uuid
+  sucursal_id              String                @db.Uuid
+  cliente_id               String                @db.Uuid
+  canal                    CanalOperativo
+  whatsapp_jid             String?
+  bot_pausado              Boolean               @default(false)
+  bot_pausado_hasta        DateTime?
+  requiere_atencion_humana Boolean               @default(false)
+  ultimo_mensaje_at        DateTime              @default(now())
+  transcripcion            String?               @db.Text
+  audio_url                String?
+  duracion_segundos        Int?
+  resumen_ia               String?               @db.Text
+  sentimiento              String?
+  termino_en_pedido        Boolean               @default(false)
+  createdAt                DateTime              @default(now()) @map("created_at")
+  updatedAt                DateTime              @updatedAt @map("updated_at")
 
-  organizacion Organizacion @relation(fields: [organizacion_id], references: [id], onDelete: Restrict)
-  sucursal     Sucursal     @relation(fields: [sucursal_id], references: [id], onDelete: Restrict)
-  cliente      Cliente      @relation(fields: [cliente_id], references: [id], onDelete: Restrict)
+  organizacion Organizacion          @relation(fields: [organizacion_id], references: [id], onDelete: Restrict)
+  sucursal     Sucursal              @relation(fields: [sucursal_id], references: [id], onDelete: Restrict)
+  cliente      Cliente               @relation(fields: [cliente_id], references: [id], onDelete: Restrict)
+  mensajes     MensajeConversacion[]
 
   @@index([organizacion_id])
   @@index([sucursal_id])
+  @@index([whatsapp_jid])
+  @@index([ultimo_mensaje_at])
+  @@index([organizacion_id, sucursal_id, ultimo_mensaje_at])
   @@index([organizacion_id, sucursal_id, createdAt])
   @@map("conversaciones")
+}
+
+/// 11.1 MensajeConversacion (Burbujas en vivo de WhatsApp: Texto, Audio+Transcripción, GPS y PDF con idempotencia)
+model MensajeConversacion {
+  id              String                  @id @default(uuid()) @db.Uuid
+  organizacion_id String                  @db.Uuid
+  sucursal_id     String                  @db.Uuid
+  conversacion_id String                  @db.Uuid
+  direccion       DireccionMensaje
+  tipo            TipoMensajeConversacion @default(TEXTO)
+  contenido_texto String?                 @db.Text
+  transcripcion   String?                 @db.Text
+  media_url       String?                 @db.Text
+  lat             Float?
+  lng             Float?
+  whatsapp_msg_id String?                 @unique
+  createdAt       DateTime                @default(now()) @map("created_at")
+
+  organizacion Organizacion @relation(fields: [organizacion_id], references: [id], onDelete: Restrict)
+  sucursal     Sucursal     @relation(fields: [sucursal_id], references: [id], onDelete: Restrict)
+  conversacion Conversacion @relation(fields: [conversacion_id], references: [id], onDelete: Cascade)
+
+  @@index([organizacion_id])
+  @@index([sucursal_id])
+  @@index([conversacion_id])
+  @@index([organizacion_id, sucursal_id, conversacion_id, createdAt])
+  @@map("mensajes_conversacion")
 }
 
 /// 12. Reserva (Aislada por organizacion_id y sucursal_id + Sincronización con Google Calendar)

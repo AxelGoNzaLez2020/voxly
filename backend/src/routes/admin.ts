@@ -8,7 +8,10 @@ import {
   slugifyTenantName
 } from "@voxly/logica";
 import { encryptSecretAes256Gcm } from "@voxly/logica/crypto";
-import type { EvolutionWhatsAppProvider } from "@voxly/apis";
+import type {
+  ElevenLabsClient,
+  EvolutionWhatsAppProvider
+} from "@voxly/apis";
 import type { AppEnv } from "../config/env.js";
 import { checkDatabaseConnection, getPrismaClient } from "../lib/prisma.js";
 import { checkRedisConnection } from "../lib/redis.js";
@@ -67,7 +70,8 @@ const CreatePagoSchema = z.object({
     "SETUP_INICIAL",
     "MENSUALIDAD",
     "SUCURSAL_EXTRA",
-    "EXCEDENTE_MINUTOS"
+    "EXCEDENTE_MINUTOS",
+    "VOZ_PERSONALIZADA"
   ]),
   periodo_mes: z.string().regex(/^\d{4}-\d{2}$/, "Formato YYYY-MM requerido"),
   monto: z.coerce.number().int().min(0),
@@ -86,7 +90,25 @@ const UpdateCanalesSucursalSchema = z.object({
   vapi_assistant_id: z.string().nullable().optional(),
   elevenlabs_voice_id: z.string().nullable().optional(),
   telefono_emergencia: z.string().nullable().optional(),
-  telefono_local: z.string().nullable().optional()
+  telefono_local: z.string().nullable().optional(),
+  whatsapp_numero: z.string().nullable().optional()
+});
+
+const UpdateIdentidadVozBotSchema = z.object({
+  logo_url: z.string().nullable().optional(),
+  modo_canales: z.enum(["POR_SUCURSAL", "CENTRALIZADO"]).optional(),
+  usa_voz_personalizada: z.boolean().optional(),
+  costo_addon_voz: z.coerce.number().int().min(0).optional(),
+  elevenlabs_voice_id_org: z.string().nullable().optional(),
+  modo_audio_whatsapp: z
+    .enum(["SOLO_TEXTO", "ESPEJO_AUDIO", "SIEMPRE_AUDIO"])
+    .optional(),
+  nivel_formalidad: z
+    .enum(["FORMAL_EJECUTIVO", "PROFESIONAL_CERCANO", "CERCANO_LOCAL"])
+    .optional(),
+  nivel_emojis: z.enum(["NINGUNO", "MINIMO"]).optional(),
+  nombre_asistente: z.string().max(80).nullable().optional(),
+  ritmo_humano_seg: z.coerce.number().int().min(1).max(5).optional()
 });
 
 const UpdateVoiceQuotaSchema = z.object({
@@ -114,7 +136,8 @@ function getCurrentPeriodMonth(): string {
 export async function registerAdminRoutes(
   app: FastifyInstance,
   env: AppEnv,
-  whatsappProvider: EvolutionWhatsAppProvider
+  whatsappProvider: EvolutionWhatsAppProvider,
+  elevenLabsClient?: ElevenLabsClient
 ): Promise<void> {
   const prisma = getPrismaClient();
   const { requireSuperAdmin } = createAuthMiddleware(env);
@@ -263,7 +286,15 @@ export async function registerAdminRoutes(
         orderBy: { createdAt: "desc" },
         include: {
           sucursales: {
-            orderBy: [{ es_casa_matriz: "desc" }, { createdAt: "asc" }]
+            orderBy: [{ es_casa_matriz: "desc" }, { createdAt: "asc" }],
+            include: {
+              _count: {
+                select: {
+                  productos: true,
+                  zonas_delivery: true
+                }
+              }
+            }
           },
           usuarios: {
             orderBy: [{ rol: "asc" }, { createdAt: "asc" }]
@@ -307,6 +338,15 @@ export async function registerAdminRoutes(
           quotaNivel: quota.level,
           activo: org.activo,
           notasInternas: org.notas_internas,
+          logoUrl: org.logo_url,
+          usaVozPersonalizada: org.usa_voz_personalizada,
+          costoAddonVoz: org.costo_addon_voz,
+          elevenlabsVoiceIdOrg: org.elevenlabs_voice_id_org,
+          modoAudioWhatsapp: org.modo_audio_whatsapp,
+          nivelFormalidad: org.nivel_formalidad,
+          nivelEmojis: org.nivel_emojis,
+          nombreAsistente: org.nombre_asistente,
+          ritmoHumanoSeg: org.ritmo_humano_seg,
           estadoPago: tieneVencidos
             ? "VENCIDO"
             : tienePendientes
@@ -331,8 +371,17 @@ export async function registerAdminRoutes(
             evolutionInstance: s.evolution_instance,
             maskedToken: maskEncryptedSecret(s.evolution_token_enc),
             whatsappConectado: s.whatsapp_conectado,
+            whatsappNumero: s.whatsapp_numero,
             vapiAssistantId: s.vapi_assistant_id,
             elevenlabsVoiceId: s.elevenlabs_voice_id,
+            menuPdfUrl: s.menu_pdf_url,
+            aceptaDelivery: s.acepta_delivery,
+            aceptaRetiro: s.acepta_retiro,
+            emiteFacturaRuc: s.emite_factura_ruc,
+            datosTransferencia: s.datos_transferencia,
+            aceptaReservas: s.acepta_reservas,
+            productosCount: s._count.productos,
+            zonasCount: s._count.zonas_delivery,
             activo: s.activo
           })),
           usuarios: org.usuarios.map((u) => ({
@@ -1386,6 +1435,9 @@ export async function registerAdminRoutes(
             : {}),
           ...(d.telefono_local !== undefined
             ? { telefono_local: d.telefono_local?.trim() || null }
+            : {}),
+          ...(d.whatsapp_numero !== undefined
+            ? { whatsapp_numero: d.whatsapp_numero?.trim() || null }
             : {})
         }
       });
@@ -1400,7 +1452,8 @@ export async function registerAdminRoutes(
             sucursalNombre: updated.nombre,
             vapiAssistantId: updated.vapi_assistant_id,
             elevenlabsVoiceId: updated.elevenlabs_voice_id,
-            telefonoEmergencia: updated.telefono_emergencia
+            telefonoEmergencia: updated.telefono_emergencia,
+            whatsappNumero: updated.whatsapp_numero
           },
           ip: request.ip
         }
@@ -1412,8 +1465,140 @@ export async function registerAdminRoutes(
           id: updated.id,
           vapiAssistantId: updated.vapi_assistant_id,
           elevenlabsVoiceId: updated.elevenlabs_voice_id,
-          telefonoEmergencia: updated.telefono_emergencia
+          telefonoEmergencia: updated.telefono_emergencia,
+          whatsappNumero: updated.whatsapp_numero
         }
+      });
+    }
+  );
+
+  // Configurar Identidad (Logo), Motor de Voz IA (Oficial vs Personalizada) y Personalidad/Seriedad del Bot (Fase 3)
+  app.patch(
+    "/admin/organizaciones/:id/identidad-voz-bot",
+    { preHandler: [requireSuperAdmin] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const parsed = UpdateIdentidadVozBotSchema.safeParse(request.body);
+      const actorId = request.authSession?.userId;
+
+      if (!parsed.success || !actorId) {
+        return reply.code(400).send({
+          status: "error",
+          code: "INVALID_IDENTITY_VOICE_BOT_PAYLOAD",
+          message:
+            parsed.error?.issues[0]?.message ??
+            "Configuración de identidad/voz/bot inválida."
+        });
+      }
+
+      const d = parsed.data;
+      const updated = await prisma.organizacion.update({
+        where: { id },
+        data: {
+          ...(d.logo_url !== undefined
+            ? { logo_url: d.logo_url?.trim() || null }
+            : {}),
+          ...(d.modo_canales !== undefined
+            ? { modo_canales: d.modo_canales }
+            : {}),
+          ...(d.usa_voz_personalizada !== undefined
+            ? { usa_voz_personalizada: d.usa_voz_personalizada }
+            : {}),
+          ...(d.costo_addon_voz !== undefined
+            ? { costo_addon_voz: d.costo_addon_voz }
+            : {}),
+          ...(d.elevenlabs_voice_id_org !== undefined
+            ? {
+                elevenlabs_voice_id_org:
+                  d.elevenlabs_voice_id_org?.trim() || null
+              }
+            : {}),
+          ...(d.modo_audio_whatsapp !== undefined
+            ? { modo_audio_whatsapp: d.modo_audio_whatsapp }
+            : {}),
+          ...(d.nivel_formalidad !== undefined
+            ? { nivel_formalidad: d.nivel_formalidad }
+            : {}),
+          ...(d.nivel_emojis !== undefined
+            ? { nivel_emojis: d.nivel_emojis }
+            : {}),
+          ...(d.nombre_asistente !== undefined
+            ? { nombre_asistente: d.nombre_asistente?.trim() || null }
+            : {}),
+          ...(d.ritmo_humano_seg !== undefined
+            ? { ritmo_humano_seg: d.ritmo_humano_seg }
+            : {})
+        }
+      });
+
+      await prisma.auditLog.create({
+        data: {
+          actor_id: actorId,
+          organizacion_id: updated.id,
+          accion: "CONFIGURAR_IDENTIDAD_VOZ_BOT_IA",
+          detalle_json: {
+            usaVozPersonalizada: updated.usa_voz_personalizada,
+            costoAddonVoz: updated.costo_addon_voz,
+            modoAudioWhatsapp: updated.modo_audio_whatsapp,
+            nivelFormalidad: updated.nivel_formalidad,
+            nivelEmojis: updated.nivel_emojis,
+            nombreAsistente: updated.nombre_asistente,
+            ritmoHumanoSeg: updated.ritmo_humano_seg
+          },
+          ip: request.ip
+        }
+      });
+
+      return reply.send({
+        status: "ok",
+        organizacion: {
+          id: updated.id,
+          logoUrl: updated.logo_url,
+          modoCanales: updated.modo_canales,
+          usaVozPersonalizada: updated.usa_voz_personalizada,
+          costoAddonVoz: updated.costo_addon_voz,
+          elevenlabsVoiceIdOrg: updated.elevenlabs_voice_id_org,
+          modoAudioWhatsapp: updated.modo_audio_whatsapp,
+          nivelFormalidad: updated.nivel_formalidad,
+          nivelEmojis: updated.nivel_emojis,
+          nombreAsistente: updated.nombre_asistente,
+          ritmoHumanoSeg: updated.ritmo_humano_seg
+        }
+      });
+    }
+  );
+
+  // Reproductor de prueba de voz en /admin (Voz Oficial Voxly o Voz Personalizada ElevenLabs)
+  app.post(
+    "/admin/voces/preview",
+    { preHandler: [requireSuperAdmin] },
+    async (request, reply) => {
+      const parsed = z
+        .object({
+          voice_id: z.string().nullable().optional(),
+          sample_text: z.string().max(400).optional()
+        })
+        .safeParse(request.body ?? {});
+
+      if (!parsed.success || !elevenLabsClient) {
+        return reply.code(400).send({
+          status: "error",
+          code: "VOICE_PREVIEW_UNAVAILABLE",
+          message: "No se pudo generar la vista previa de voz."
+        });
+      }
+
+      const preview = await elevenLabsClient.createVoicePreview(
+        parsed.data.voice_id,
+        parsed.data.sample_text
+      );
+
+      return reply.send({
+        status: "ok",
+        audioBase64: preview.audioBase64,
+        mimeType: preview.mimeType,
+        usedElevenLabs: preview.usedElevenLabs,
+        warningMessage: preview.warningMessage
       });
     }
   );

@@ -13,11 +13,13 @@ import {
   encryptSecretAes256Gcm
 } from "@voxly/logica/crypto";
 import type {
+  EvolutionWhatsAppProvider,
   GoogleCalendarClient,
   GoogleCalendarStoredTokens
 } from "@voxly/apis";
 import type { AppEnv } from "../config/env.js";
 import { getPrismaClient } from "../lib/prisma.js";
+import { sendOrderOrReservationWhatsAppNotification } from "../lib/whatsapp-notifier.js";
 import {
   createAuthMiddleware,
   type AuthenticatedSession
@@ -172,7 +174,8 @@ function decryptBranchCalendarTokens(
 export async function registerReservasRoutes(
   app: FastifyInstance,
   env: AppEnv,
-  googleCalendarClient: GoogleCalendarClient
+  googleCalendarClient: GoogleCalendarClient,
+  whatsappProvider?: EvolutionWhatsAppProvider
 ): Promise<void> {
   const prisma = getPrismaClient();
   const { requireTenantMember } = createAuthMiddleware(env);
@@ -657,6 +660,35 @@ export async function registerReservasRoutes(
         where: { id: reserva.id },
         data: { estado: parsed.data.estado }
       });
+
+      // Notificación automática limpia al WhatsApp del cliente al confirmar o cancelar reserva (Tarea 4.D)
+      if (
+        whatsappProvider &&
+        updated.telefono_cliente &&
+        (parsed.data.estado === "CONFIRMADA" ||
+          parsed.data.estado === "CANCELADA")
+      ) {
+        const fechaStr = updated.fecha_hora_inicio.toLocaleString("es-PY", {
+          timeZone: reserva.sucursal.organizacion.zona_horaria,
+          day: "2-digit",
+          month: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit"
+        });
+        const rawMessage =
+          parsed.data.estado === "CONFIRMADA"
+            ? `Hola ${updated.nombre_cliente}, tu reserva para ${updated.cantidad_personas} personas el ${fechaStr} en ${reserva.sucursal.nombre} está confirmada.`
+            : `Hola ${updated.nombre_cliente}, te confirmamos que tu reserva del ${fechaStr} en ${reserva.sucursal.nombre} fue cancelada.`;
+
+        void sendOrderOrReservationWhatsAppNotification({
+          whatsappProvider,
+          organizacionId: resolved.organizacionId,
+          sucursalId: resolved.sucursalId,
+          clienteId: updated.cliente_id,
+          telefonoCliente: updated.telefono_cliente,
+          rawMessage
+        });
+      }
 
       if (
         reserva.sucursal.google_calendar_conectado &&
