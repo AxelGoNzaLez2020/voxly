@@ -7,7 +7,9 @@ export type RealtimeEventType =
   | "menu:actualizado"
   | "chat:mensaje_nuevo"
   | "chat:estado_actualizado"
-  | "chat:alerta_humana";
+  | "chat:alerta_humana"
+  | "llamada:actualizada"
+  | "llamada:concurrencia";
 
 export interface RealtimeBranchEvent {
   readonly event: RealtimeEventType;

@@ -9,6 +9,7 @@ import {
   GoogleCalendarClient,
   OpenAIMenuExtractorClient,
   OpenAIWhatsAppAgentClient,
+  VapiTelephonyClient,
   type LLMProvider,
   type VoiceProvider,
   type WhatsAppProvider
@@ -20,6 +21,7 @@ import { registerHealthRoutes } from "./routes/health.js";
 import { registerOperacionRoutes } from "./routes/operacion.js";
 import { registerReservasRoutes } from "./routes/reservas.js";
 import { registerTenantRoutes } from "./routes/tenant.js";
+import { registerVozLlamadasRoutes } from "./routes/voz-llamadas.js";
 import { registerWhatsAppChatsRoutes } from "./routes/whatsapp-chats.js";
 
 export interface BackendPrivateProviders {
@@ -43,6 +45,8 @@ export async function buildServer(env: AppEnv): Promise<FastifyInstance> {
           "req.headers.authorization",
           "req.headers.cookie",
           "req.headers['x-api-key']",
+          "req.headers['x-vapi-secret']",
+          "req.headers['x-webhook-secret']",
           "*.password",
           "*.pin",
           "*.pin_caja_hash",
@@ -55,7 +59,11 @@ export async function buildServer(env: AppEnv): Promise<FastifyInstance> {
           "*.DATABASE_URL",
           "*.REDIS_PASSWORD",
           "*.OPENAI_API_KEY",
-          "*.EVOLUTION_API_KEY"
+          "*.EVOLUTION_API_KEY",
+          "*.VAPI_API_KEY",
+          "*.VAPI_WEBHOOK_SECRET",
+          "*.ELEVENLABS_API_KEY",
+          "*.RETELL_API_KEY"
         ],
         censor: "[REDACTED_ZERO_TRUST]"
       }
@@ -125,6 +133,12 @@ export async function buildServer(env: AppEnv): Promise<FastifyInstance> {
     defaultVoiceId: env.VOXLY_DEFAULT_VOICE_ID
   });
 
+  const vapiTelephonyClient = new VapiTelephonyClient({
+    apiKey: env.VAPI_API_KEY,
+    elevenLabsApiKey: env.ELEVENLABS_API_KEY ?? env.VOICE_PROVIDER_API_KEY,
+    webhookSecret: env.VAPI_WEBHOOK_SECRET
+  });
+
   const googleCalendarClient = new GoogleCalendarClient({
     clientId: env.GOOGLE_CLIENT_ID,
     clientSecret: env.GOOGLE_CLIENT_SECRET,
@@ -136,13 +150,25 @@ export async function buildServer(env: AppEnv): Promise<FastifyInstance> {
 
   await registerHealthRoutes(app, env);
   await registerAuthRoutes(app, env);
-  await registerAdminRoutes(app, env, whatsappProvider, elevenLabsClient);
+  await registerAdminRoutes(
+    app,
+    env,
+    whatsappProvider,
+    elevenLabsClient,
+    vapiTelephonyClient
+  );
   await registerTenantRoutes(app, env, whatsappProvider);
   await registerOperacionRoutes(app, env, menuExtractor, whatsappProvider);
   await registerReservasRoutes(app, env, googleCalendarClient, whatsappProvider);
   await registerWhatsAppChatsRoutes(app, env, {
     whatsappProvider,
     whatsappAgentClient,
+    elevenLabsClient,
+    googleCalendarClient
+  });
+  await registerVozLlamadasRoutes(app, env, {
+    vapiClient: vapiTelephonyClient,
+    whatsappProvider,
     elevenLabsClient,
     googleCalendarClient
   });

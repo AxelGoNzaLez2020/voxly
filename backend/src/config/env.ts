@@ -98,7 +98,17 @@ const EnvSchema = z.object({
   WHATSAPP_WEBHOOK_SECRET: z
     .string()
     .min(6)
-    .default("voxly_webhook_secret_2026")
+    .default("voxly_webhook_secret_2026"),
+  VAPI_API_KEY: z.string().optional(),
+  VAPI_WEBHOOK_SECRET: z
+    .string()
+    .min(6)
+    .default("voxly_vapi_webhook_secret_2026"),
+  RETELL_API_KEY: z.string().optional(),
+  BACKEND_PUBLIC_URL: z
+    .string()
+    .url()
+    .default("http://localhost:4000")
 });
 
 export type AppEnv = z.infer<typeof EnvSchema>;

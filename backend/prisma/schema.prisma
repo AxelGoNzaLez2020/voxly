@@ -135,6 +135,56 @@ enum PuestoEmpleadoPin {
   AMBOS
 }
 
+enum ProveedorTelefonia {
+  VAPI
+  RETELL
+}
+
+enum PoliticaExcesoMinutos {
+  DESVIAR_HUMANO
+  PERMITIR_Y_COBRAR_EXCEDENTE
+}
+
+enum PoliticaDesbordeConcurrencia {
+  DESVIAR_HUMANO
+  RECHAZAR_OCUPADO
+}
+
+enum EstadoLlamadaVoz {
+  EN_CURSO
+  COMPLETADA
+  DERIVADA_HUMANO
+  FALLIDA
+  RECHAZADA_CUOTA
+  DESBORDADA_CONCURRENCIA
+}
+
+enum VozUtilizadaTipo {
+  PREDETERMINADA_VOXLY
+  PERSONALIZADA_CLIENTE
+}
+
+enum SentimientoLlamada {
+  POSITIVO
+  NEUTRO
+  NEGATIVO
+}
+
+/// 0. ConfiguracionGlobalVoz (Singleton global para Desarrolladores: Voz Oficial y Matriz de Planes)
+model ConfiguracionGlobalVoz {
+  id                             String             @id @default("default")
+  proveedor_telefonia            ProveedorTelefonia @default(VAPI)
+  voz_predeterminada_nombre      String             @default("Voz Oficial Voxly")
+  voz_predeterminada_provider_id String?
+  voz_estabilidad                Float              @default(0.55)
+  voz_similitud                  Float              @default(0.80)
+  voz_velocidad                  Float              @default(1.0)
+  planes_config_json             Json
+  updatedAt                      DateTime           @updatedAt @map("updated_at")
+
+  @@map("configuracion_global_voz")
+}
+
 /// 1. Organizacion (La Marca / Restaurante que paga la suscripción SaaS)
 model Organizacion {
   id                     String            @id @default(uuid()) @db.Uuid
@@ -168,6 +218,12 @@ model Organizacion {
   nombre_asistente         String?
   ritmo_humano_seg         Int                 @default(3)
 
+  // Control de Telefonía IA, Concurrencia Escalable y Overrides Comerciales (Fase 4)
+  habilitar_voz_telefonica       Boolean?
+  max_llamadas_simultaneas       Int?
+  politica_exceso_minutos        PoliticaExcesoMinutos        @default(DESVIAR_HUMANO)
+  politica_desborde_concurrencia PoliticaDesbordeConcurrencia @default(DESVIAR_HUMANO)
+
   createdAt              DateTime          @default(now()) @map("created_at")
   updatedAt              DateTime          @updatedAt @map("updated_at")
 
@@ -185,6 +241,7 @@ model Organizacion {
   mensajes       MensajeConversacion[]
   reservas       Reserva[]
   empleados_pin  EmpleadoPin[]
+  llamadas_voz   LlamadaVoz[]
 
   @@index([activo])
   @@index([plan, activo])
@@ -237,6 +294,22 @@ model Sucursal {
   horarios_atencion_json      Json?
   instrucciones_extra_local   String?  @db.Text
 
+  // Configuración Dedicada por Canal: Chatbot WhatsApp y Bot de Llamadas (Fase 4)
+  bot_whatsapp_activo            Boolean  @default(true)
+  saludo_whatsapp_personalizado  String?  @db.Text
+  notif_whatsapp_pedidos         Boolean  @default(true)
+  notif_whatsapp_reservas        Boolean  @default(true)
+  bot_voz_activo                 Boolean  @default(true)
+  telefono_voz_ia                String?
+  vapi_phone_number_id           String?
+  usa_voz_personalizada_sucursal Boolean  @default(false)
+  voz_personalizada_nombre       String?
+  saludo_voz_personalizado       String?  @db.Text
+  despedida_voz_personalizada    String?  @db.Text
+  puente_pdf_en_llamada          Boolean  @default(true)
+  puente_gps_en_llamada          Boolean  @default(true)
+  puente_resumen_alias_whatsapp  Boolean  @default(true)
+
   activo                      Boolean  @default(true)
   createdAt                   DateTime @default(now()) @map("created_at")
   updatedAt                   DateTime @updatedAt @map("updated_at")
@@ -252,6 +325,7 @@ model Sucursal {
   mensajes       MensajeConversacion[]
   reservas       Reserva[]
   empleados_pin  EmpleadoPin[]
+  llamadas_voz   LlamadaVoz[]
 
   @@index([organizacion_id])
   @@index([organizacion_id, activo])
@@ -415,6 +489,7 @@ model Cliente {
   pedidos        Pedido[]
   conversaciones Conversacion[]
   reservas       Reserva[]
+  llamadas_voz   LlamadaVoz[]
 
   @@unique([organizacion_id, telefono])
   @@index([organizacion_id])
@@ -457,6 +532,7 @@ model Pedido {
   cliente       Cliente       @relation(fields: [cliente_id], references: [id], onDelete: Restrict)
   zona_delivery ZonaDelivery? @relation(fields: [zona_delivery_id], references: [id], onDelete: SetNull)
   items         ItemPedido[]
+  llamadas_voz  LlamadaVoz[]
 
   @@index([organizacion_id])
   @@index([sucursal_id])
@@ -519,6 +595,7 @@ model Conversacion {
   sucursal     Sucursal              @relation(fields: [sucursal_id], references: [id], onDelete: Restrict)
   cliente      Cliente               @relation(fields: [cliente_id], references: [id], onDelete: Restrict)
   mensajes     MensajeConversacion[]
+  llamadas_voz LlamadaVoz[]
 
   @@index([organizacion_id])
   @@index([sucursal_id])
@@ -578,6 +655,7 @@ model Reserva {
   organizacion Organizacion @relation(fields: [organizacion_id], references: [id], onDelete: Restrict)
   sucursal     Sucursal     @relation(fields: [sucursal_id], references: [id], onDelete: Restrict)
   cliente      Cliente?     @relation(fields: [cliente_id], references: [id], onDelete: SetNull)
+  llamadas_voz LlamadaVoz[]
 
   @@index([organizacion_id])
   @@index([sucursal_id])
@@ -608,4 +686,46 @@ model EmpleadoPin {
   @@index([sucursal_id])
   @@index([organizacion_id, sucursal_id, activo])
   @@map("empleados_pin")
+}
+
+/// 14. LlamadaVoz (Registro concurrente e idempotente de llamadas telefónicas IA con transcripción y puente WhatsApp)
+model LlamadaVoz {
+  id                            String              @id @default(uuid()) @db.Uuid
+  organizacion_id               String              @db.Uuid
+  sucursal_id                   String              @db.Uuid
+  cliente_id                    String?             @db.Uuid
+  conversacion_id               String?             @db.Uuid
+  provider_call_id              String              @unique
+  telefono_origen               String
+  telefono_destino              String?
+  estado                        EstadoLlamadaVoz    @default(EN_CURSO)
+  voz_utilizada_tipo            VozUtilizadaTipo    @default(PREDETERMINADA_VOXLY)
+  iniciada_at                   DateTime            @default(now())
+  finalizada_at                 DateTime?
+  duracion_segundos             Int                 @default(0)
+  audio_url                     String?             @db.Text
+  transcripcion_json            Json?
+  resumen_ia                    String?             @db.Text
+  sentimiento                   SentimientoLlamada?
+  motivo_fin                    String?
+  pedido_id                     String?             @db.Uuid
+  reserva_id                    String?             @db.Uuid
+  acciones_puente_whatsapp_json Json?
+  createdAt                     DateTime            @default(now()) @map("created_at")
+  updatedAt                     DateTime            @updatedAt @map("updated_at")
+
+  organizacion Organizacion  @relation(fields: [organizacion_id], references: [id], onDelete: Restrict)
+  sucursal     Sucursal      @relation(fields: [sucursal_id], references: [id], onDelete: Restrict)
+  cliente      Cliente?      @relation(fields: [cliente_id], references: [id], onDelete: SetNull)
+  conversacion Conversacion? @relation(fields: [conversacion_id], references: [id], onDelete: SetNull)
+  pedido       Pedido?       @relation(fields: [pedido_id], references: [id], onDelete: SetNull)
+  reserva      Reserva?      @relation(fields: [reserva_id], references: [id], onDelete: SetNull)
+
+  @@index([organizacion_id])
+  @@index([sucursal_id])
+  @@index([telefono_origen])
+  @@index([iniciada_at])
+  @@index([organizacion_id, sucursal_id, iniciada_at])
+  @@index([organizacion_id, sucursal_id, estado])
+  @@map("llamadas_voz")
 }

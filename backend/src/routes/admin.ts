@@ -1,21 +1,31 @@
 import crypto from "node:crypto";
 import type { FastifyInstance } from "fastify";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import {
   calculateVoiceQuotaStatus,
+  construirSystemPromptVoz,
   maskEncryptedSecret,
+  normalizarMatrizPlanesVoz,
   normalizeEmail,
-  slugifyTenantName
+  resolverCapacidadesPlan,
+  resolverVozActiva,
+  slugifyTenantName,
+  type NivelFormalidadBot
 } from "@voxly/logica";
 import { encryptSecretAes256Gcm } from "@voxly/logica/crypto";
 import type {
   ElevenLabsClient,
-  EvolutionWhatsAppProvider
+  EvolutionWhatsAppProvider,
+  VapiTelephonyClient
 } from "@voxly/apis";
 import type { AppEnv } from "../config/env.js";
+import { getOrCreateGlobalVoiceConfig } from "../lib/concurrency-locks.js";
+import { getCachedBranchMenu } from "../lib/menu-cache.js";
 import { checkDatabaseConnection, getPrismaClient } from "../lib/prisma.js";
 import { checkRedisConnection } from "../lib/redis.js";
 import { createAuthMiddleware } from "../middleware/auth.js";
+import { buildVoiceTelephonyTools } from "./voz-llamadas.js";
 
 const CreateOrganizacionSchema = z.object({
   nombre: z.string().min(2).max(120),
@@ -137,7 +147,8 @@ export async function registerAdminRoutes(
   app: FastifyInstance,
   env: AppEnv,
   whatsappProvider: EvolutionWhatsAppProvider,
-  elevenLabsClient?: ElevenLabsClient
+  elevenLabsClient?: ElevenLabsClient,
+  vapiTelephonyClient?: VapiTelephonyClient
 ): Promise<void> {
   const prisma = getPrismaClient();
   const { requireSuperAdmin } = createAuthMiddleware(env);
@@ -347,6 +358,10 @@ export async function registerAdminRoutes(
           nivelEmojis: org.nivel_emojis,
           nombreAsistente: org.nombre_asistente,
           ritmoHumanoSeg: org.ritmo_humano_seg,
+          habilitarVozTelefonica: org.habilitar_voz_telefonica,
+          maxLlamadasSimultaneas: org.max_llamadas_simultaneas,
+          politicaExcesoMinutos: org.politica_exceso_minutos,
+          politicaDesbordeConcurrencia: org.politica_desborde_concurrencia,
           estadoPago: tieneVencidos
             ? "VENCIDO"
             : tienePendientes
@@ -373,7 +388,21 @@ export async function registerAdminRoutes(
             whatsappConectado: s.whatsapp_conectado,
             whatsappNumero: s.whatsapp_numero,
             vapiAssistantId: s.vapi_assistant_id,
+            vapiPhoneNumberId: s.vapi_phone_number_id,
+            telefonoVozIa: s.telefono_voz_ia,
             elevenlabsVoiceId: s.elevenlabs_voice_id,
+            usaVozPersonalizadaSucursal: s.usa_voz_personalizada_sucursal,
+            vozPersonalizadaNombre: s.voz_personalizada_nombre,
+            botWhatsappActivo: s.bot_whatsapp_activo,
+            saludoWhatsappPersonalizado: s.saludo_whatsapp_personalizado,
+            notifWhatsappPedidos: s.notif_whatsapp_pedidos,
+            notifWhatsappReservas: s.notif_whatsapp_reservas,
+            botVozActivo: s.bot_voz_activo,
+            saludoVozPersonalizado: s.saludo_voz_personalizado,
+            despedidaVozPersonalizada: s.despedida_voz_personalizada,
+            puentePdfEnLlamada: s.puente_pdf_en_llamada,
+            puenteGpsEnLlamada: s.puente_gps_en_llamada,
+            puenteResumenAliasWhatsapp: s.puente_resumen_alias_whatsapp,
             menuPdfUrl: s.menu_pdf_url,
             aceptaDelivery: s.acepta_delivery,
             aceptaRetiro: s.acepta_retiro,
@@ -1599,6 +1628,496 @@ export async function registerAdminRoutes(
         mimeType: preview.mimeType,
         usedElevenLabs: preview.usedElevenLabs,
         warningMessage: preview.warningMessage
+      });
+    }
+  );
+
+  // ==========================================================================
+  // MÓDULO FASE 4: BOTS, VOCES GLOBALES, MATRIZ DE PLANES Y CONCURRENCIA (/admin)
+  // ==========================================================================
+  app.get(
+    "/admin/configuracion-global-voz",
+    { preHandler: [requireSuperAdmin] },
+    async (_request, reply) => {
+      const cfg = await getOrCreateGlobalVoiceConfig();
+      const planes = normalizarMatrizPlanesVoz(cfg.planes_config_json);
+      return reply.send({
+        status: "ok",
+        configuracionGlobal: {
+          id: cfg.id,
+          proveedorTelefonia: cfg.proveedor_telefonia,
+          vozPredeterminadaNombre: cfg.voz_predeterminada_nombre,
+          vozPredeterminadaProviderId: cfg.voz_predeterminada_provider_id ?? "",
+          vozEstabilidad: cfg.voz_estabilidad,
+          vozSimilitud: cfg.voz_similitud,
+          vozVelocidad: cfg.voz_velocidad,
+          planesConfig: planes,
+          missingTelephonyKeys: vapiTelephonyClient?.getMissingEnvKeys() ?? [],
+          updatedAt: cfg.updatedAt.toISOString()
+        }
+      });
+    }
+  );
+
+  const SinglePlanMatrixSchema = z.object({
+    vozTelefonica: z.boolean(),
+    vozPersonalizada: z.boolean(),
+    minutosIncluidos: z.coerce.number().int().min(0).max(50000),
+    maxLlamadasSimultaneas: z.coerce.number().int().min(0).max(200)
+  });
+
+  const UpdateGlobalVoiceConfigSchema = z.object({
+    proveedor_telefonia: z.enum(["VAPI", "RETELL"]).optional(),
+    voz_predeterminada_nombre: z.string().min(2).max(100).optional(),
+    voz_predeterminada_provider_id: z.string().max(120).nullable().optional(),
+    voz_estabilidad: z.coerce.number().min(0).max(1).optional(),
+    voz_similitud: z.coerce.number().min(0).max(1).optional(),
+    voz_velocidad: z.coerce.number().min(0.5).max(1.5).optional(),
+    planes_config_json: z
+      .object({
+        ESENCIAL: SinglePlanMatrixSchema,
+        PRO: SinglePlanMatrixSchema,
+        ENTERPRISE: SinglePlanMatrixSchema
+      })
+      .optional()
+  });
+
+  app.put(
+    "/admin/configuracion-global-voz",
+    { preHandler: [requireSuperAdmin] },
+    async (request, reply) => {
+      const parsed = UpdateGlobalVoiceConfigSchema.safeParse(
+        request.body ?? {}
+      );
+      const actorId = request.authSession?.userId;
+      if (!parsed.success || !actorId) {
+        return reply.code(400).send({
+          status: "error",
+          code: "INVALID_GLOBAL_VOICE_CONFIG",
+          message:
+            parsed.error?.issues[0]?.message ??
+            "Configuración global de voz inválida."
+        });
+      }
+
+      const d = parsed.data;
+      await getOrCreateGlobalVoiceConfig();
+
+      const updated = await prisma.configuracionGlobalVoz.update({
+        where: { id: "default" },
+        data: {
+          ...(d.proveedor_telefonia !== undefined
+            ? { proveedor_telefonia: d.proveedor_telefonia }
+            : {}),
+          ...(d.voz_predeterminada_nombre !== undefined
+            ? { voz_predeterminada_nombre: d.voz_predeterminada_nombre.trim() }
+            : {}),
+          ...(d.voz_predeterminada_provider_id !== undefined
+            ? {
+                voz_predeterminada_provider_id:
+                  d.voz_predeterminada_provider_id?.trim() || null
+              }
+            : {}),
+          ...(d.voz_estabilidad !== undefined
+            ? { voz_estabilidad: d.voz_estabilidad }
+            : {}),
+          ...(d.voz_similitud !== undefined
+            ? { voz_similitud: d.voz_similitud }
+            : {}),
+          ...(d.voz_velocidad !== undefined
+            ? { voz_velocidad: d.voz_velocidad }
+            : {}),
+          ...(d.planes_config_json !== undefined
+            ? {
+                planes_config_json:
+                  d.planes_config_json as unknown as Prisma.InputJsonValue
+              }
+            : {})
+        }
+      });
+
+      await prisma.auditLog.create({
+        data: {
+          actor_id: actorId,
+          accion: "ACTUALIZAR_CONFIG_GLOBAL_VOZ_PLANES",
+          detalle_json: {
+            proveedorTelefonia: updated.proveedor_telefonia,
+            vozPredeterminadaNombre: updated.voz_predeterminada_nombre
+          },
+          ip: request.ip
+        }
+      });
+
+      return reply.send({
+        status: "ok",
+        configuracionGlobal: {
+          id: updated.id,
+          proveedorTelefonia: updated.proveedor_telefonia,
+          vozPredeterminadaNombre: updated.voz_predeterminada_nombre,
+          vozPredeterminadaProviderId:
+            updated.voz_predeterminada_provider_id ?? "",
+          vozEstabilidad: updated.voz_estabilidad,
+          vozSimilitud: updated.voz_similitud,
+          vozVelocidad: updated.voz_velocidad,
+          planesConfig: normalizarMatrizPlanesVoz(updated.planes_config_json),
+          updatedAt: updated.updatedAt.toISOString()
+        }
+      });
+    }
+  );
+
+  // Override comercial de Plan, Telefonía, Concurrencia y Políticas por Organización
+  app.patch(
+    "/admin/organizaciones/:id/plan-voz-concurrencia",
+    { preHandler: [requireSuperAdmin] },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const actorId = request.authSession?.userId;
+      const parsed = z
+        .object({
+          plan: z.enum(["ESENCIAL", "PRO", "ENTERPRISE"]).optional(),
+          habilitar_voz_telefonica: z.boolean().nullable().optional(),
+          max_llamadas_simultaneas: z.coerce
+            .number()
+            .int()
+            .min(0)
+            .max(200)
+            .nullable()
+            .optional(),
+          limite_minutos_voz: z.coerce.number().int().min(0).max(50000).optional(),
+          politica_exceso_minutos: z
+            .enum(["DESVIAR_HUMANO", "PERMITIR_Y_COBRAR_EXCEDENTE"])
+            .optional(),
+          politica_desborde_concurrencia: z
+            .enum(["DESVIAR_HUMANO", "RECHAZAR_OCUPADO"])
+            .optional()
+        })
+        .safeParse(request.body ?? {});
+
+      if (!parsed.success || !actorId) {
+        return reply.code(400).send({ status: "error", code: "INVALID_PAYLOAD" });
+      }
+
+      const d = parsed.data;
+      const updated = await prisma.organizacion.update({
+        where: { id },
+        data: {
+          ...(d.plan !== undefined ? { plan: d.plan } : {}),
+          ...(d.habilitar_voz_telefonica !== undefined
+            ? { habilitar_voz_telefonica: d.habilitar_voz_telefonica }
+            : {}),
+          ...(d.max_llamadas_simultaneas !== undefined
+            ? { max_llamadas_simultaneas: d.max_llamadas_simultaneas }
+            : {}),
+          ...(d.limite_minutos_voz !== undefined
+            ? { limite_minutos_voz: d.limite_minutos_voz }
+            : {}),
+          ...(d.politica_exceso_minutos !== undefined
+            ? { politica_exceso_minutos: d.politica_exceso_minutos }
+            : {}),
+          ...(d.politica_desborde_concurrencia !== undefined
+            ? {
+                politica_desborde_concurrencia:
+                  d.politica_desborde_concurrencia
+              }
+            : {})
+        }
+      });
+
+      await prisma.auditLog.create({
+        data: {
+          actor_id: actorId,
+          organizacion_id: updated.id,
+          accion: "ACTUALIZAR_CONCURRENCIA_Y_PLAN_VOZ",
+          detalle_json: {
+            plan: updated.plan,
+            habilitarVozTelefonica: updated.habilitar_voz_telefonica,
+            maxLlamadasSimultaneas: updated.max_llamadas_simultaneas,
+            limiteMinutosVoz: updated.limite_minutos_voz
+          },
+          ip: request.ip
+        }
+      });
+
+      return reply.send({ status: "ok", organizacionId: updated.id });
+    }
+  );
+
+  // Configurar Infraestructura de Bots (Chatbot WhatsApp + Bot Llamadas) por Sucursal desde HQ
+  app.patch(
+    "/admin/sucursales/:sucursalId/bots-canales",
+    { preHandler: [requireSuperAdmin] },
+    async (request, reply) => {
+      const { sucursalId } = request.params as { sucursalId: string };
+      const actorId = request.authSession?.userId;
+      const parsed = z
+        .object({
+          bot_whatsapp_activo: z.boolean().optional(),
+          saludo_whatsapp_personalizado: z.string().nullable().optional(),
+          notif_whatsapp_pedidos: z.boolean().optional(),
+          notif_whatsapp_reservas: z.boolean().optional(),
+          bot_voz_activo: z.boolean().optional(),
+          telefono_voz_ia: z.string().nullable().optional(),
+          vapi_phone_number_id: z.string().nullable().optional(),
+          vapi_assistant_id: z.string().nullable().optional(),
+          telefono_emergencia: z.string().nullable().optional(),
+          usa_voz_personalizada_sucursal: z.boolean().optional(),
+          voz_personalizada_nombre: z.string().nullable().optional(),
+          elevenlabs_voice_id: z.string().nullable().optional(),
+          saludo_voz_personalizado: z.string().nullable().optional(),
+          despedida_voz_personalizada: z.string().nullable().optional(),
+          puente_pdf_en_llamada: z.boolean().optional(),
+          puente_gps_en_llamada: z.boolean().optional(),
+          puente_resumen_alias_whatsapp: z.boolean().optional()
+        })
+        .safeParse(request.body ?? {});
+
+      if (!parsed.success || !actorId) {
+        return reply.code(400).send({ status: "error", code: "INVALID_PAYLOAD" });
+      }
+
+      const d = parsed.data;
+      const updated = await prisma.sucursal.update({
+        where: { id: sucursalId },
+        data: {
+          ...(d.bot_whatsapp_activo !== undefined
+            ? { bot_whatsapp_activo: d.bot_whatsapp_activo }
+            : {}),
+          ...(d.saludo_whatsapp_personalizado !== undefined
+            ? {
+                saludo_whatsapp_personalizado:
+                  d.saludo_whatsapp_personalizado?.trim() || null
+              }
+            : {}),
+          ...(d.notif_whatsapp_pedidos !== undefined
+            ? { notif_whatsapp_pedidos: d.notif_whatsapp_pedidos }
+            : {}),
+          ...(d.notif_whatsapp_reservas !== undefined
+            ? { notif_whatsapp_reservas: d.notif_whatsapp_reservas }
+            : {}),
+          ...(d.bot_voz_activo !== undefined
+            ? { bot_voz_activo: d.bot_voz_activo }
+            : {}),
+          ...(d.telefono_voz_ia !== undefined
+            ? { telefono_voz_ia: d.telefono_voz_ia?.trim() || null }
+            : {}),
+          ...(d.vapi_phone_number_id !== undefined
+            ? { vapi_phone_number_id: d.vapi_phone_number_id?.trim() || null }
+            : {}),
+          ...(d.vapi_assistant_id !== undefined
+            ? { vapi_assistant_id: d.vapi_assistant_id?.trim() || null }
+            : {}),
+          ...(d.telefono_emergencia !== undefined
+            ? { telefono_emergencia: d.telefono_emergencia?.trim() || null }
+            : {}),
+          ...(d.usa_voz_personalizada_sucursal !== undefined
+            ? {
+                usa_voz_personalizada_sucursal:
+                  d.usa_voz_personalizada_sucursal
+              }
+            : {}),
+          ...(d.voz_personalizada_nombre !== undefined
+            ? {
+                voz_personalizada_nombre:
+                  d.voz_personalizada_nombre?.trim() || null
+              }
+            : {}),
+          ...(d.elevenlabs_voice_id !== undefined
+            ? { elevenlabs_voice_id: d.elevenlabs_voice_id?.trim() || null }
+            : {}),
+          ...(d.saludo_voz_personalizado !== undefined
+            ? {
+                saludo_voz_personalizado:
+                  d.saludo_voz_personalizado?.trim() || null
+              }
+            : {}),
+          ...(d.despedida_voz_personalizada !== undefined
+            ? {
+                despedida_voz_personalizada:
+                  d.despedida_voz_personalizada?.trim() || null
+              }
+            : {}),
+          ...(d.puente_pdf_en_llamada !== undefined
+            ? { puente_pdf_en_llamada: d.puente_pdf_en_llamada }
+            : {}),
+          ...(d.puente_gps_en_llamada !== undefined
+            ? { puente_gps_en_llamada: d.puente_gps_en_llamada }
+            : {}),
+          ...(d.puente_resumen_alias_whatsapp !== undefined
+            ? {
+                puente_resumen_alias_whatsapp: d.puente_resumen_alias_whatsapp
+              }
+            : {})
+        }
+      });
+
+      await prisma.auditLog.create({
+        data: {
+          actor_id: actorId,
+          organizacion_id: updated.organizacion_id,
+          accion: "CONFIGURAR_BOTS_SUCURSAL_HQ",
+          detalle_json: {
+            sucursalId: updated.id,
+            sucursalNombre: updated.nombre,
+            botWhatsappActivo: updated.bot_whatsapp_activo,
+            botVozActivo: updated.bot_voz_activo,
+            telefonoVozIa: updated.telefono_voz_ia
+          },
+          ip: request.ip
+        }
+      });
+
+      return reply.send({ status: "ok", sucursalId: updated.id });
+    }
+  );
+
+  // Botón Plug-and-Play "Sincronizar Asistente de Voz" en /admin
+  app.post(
+    "/admin/sucursales/:sucursalId/sincronizar-asistente-voz",
+    { preHandler: [requireSuperAdmin] },
+    async (request, reply) => {
+      const { sucursalId } = request.params as { sucursalId: string };
+      const actorId = request.authSession?.userId;
+
+      if (!vapiTelephonyClient || !actorId) {
+        return reply.code(400).send({
+          status: "error",
+          code: "TELEPHONY_CLIENT_UNAVAILABLE",
+          message: "Cliente de telefonía no disponible."
+        });
+      }
+
+      const [sucursal, globalCfg] = await Promise.all([
+        prisma.sucursal.findUnique({
+          where: { id: sucursalId },
+          include: {
+            organizacion: true,
+            zonas_delivery: { orderBy: { costo_envio: "asc" } }
+          }
+        }),
+        getOrCreateGlobalVoiceConfig()
+      ]);
+
+      if (!sucursal) {
+        return reply.code(404).send({ status: "error", code: "NOT_FOUND" });
+      }
+
+      const org = sucursal.organizacion;
+      const capacidades = resolverCapacidadesPlan(org, globalCfg);
+      const vozResuelta = resolverVozActiva(
+        org,
+        sucursal,
+        globalCfg,
+        env.VOXLY_DEFAULT_VOICE_ID
+      );
+      const cachedMenu = await getCachedBranchMenu(env, sucursal.id);
+      const platosDisponibles =
+        cachedMenu?.categorias.flatMap((c) =>
+          c.productos.map((p) => ({
+            id: p.id,
+            categoria: c.nombre,
+            nombre: p.nombre,
+            descripcion: p.descripcion,
+            precioVenta: p.precioVenta,
+            modificadores: p.modificadores
+          }))
+        ) ?? [];
+
+      const systemPrompt = construirSystemPromptVoz({
+        organizacionNombre: org.nombre,
+        sucursalNombre: sucursal.nombre,
+        nivelFormalidad: (org.nivel_formalidad ??
+          "PROFESIONAL_CERCANO") as NivelFormalidadBot,
+        nombreAsistente: org.nombre_asistente,
+        saludoVozPersonalizado: sucursal.saludo_voz_personalizado,
+        despedidaVozPersonalizada: sucursal.despedida_voz_personalizada,
+        telefonoEmergencia: sucursal.telefono_emergencia,
+        tieneMenuPdf: Boolean(sucursal.menu_pdf_url),
+        aceptaDelivery: sucursal.acepta_delivery,
+        aceptaRetiro: sucursal.acepta_retiro,
+        emiteFacturaRuc: sucursal.emite_factura_ruc,
+        datosTransferencia: sucursal.datos_transferencia,
+        horariosAtencionTexto: sucursal.horarios_atencion_json
+          ? JSON.stringify(sucursal.horarios_atencion_json)
+          : null,
+        instruccionesExtraLocal: sucursal.instrucciones_extra_local,
+        permiteCancelacionCliente: sucursal.permite_cancelacion_cliente,
+        minutosLimiteCancelacion: sucursal.minutos_limite_cancelacion,
+        aceptaReservas: sucursal.acepta_reservas,
+        capacidadMaximaReservas: sucursal.capacidad_maxima_reservas,
+        duracionReservaMin: sucursal.duracion_reserva_min,
+        puentePdfEnLlamada: sucursal.puente_pdf_en_llamada,
+        puenteGpsEnLlamada: sucursal.puente_gps_en_llamada,
+        puenteResumenAliasWhatsapp: sucursal.puente_resumen_alias_whatsapp,
+        platosDisponibles,
+        zonasDelivery: sucursal.zonas_delivery.map((z) => ({
+          id: z.id,
+          nombreZona: z.nombre_zona,
+          costoEnvio: z.costo_envio
+        }))
+      });
+
+      const tools = buildVoiceTelephonyTools({
+        puentePdf: sucursal.puente_pdf_en_llamada,
+        puenteGps: sucursal.puente_gps_en_llamada,
+        puenteResumen: sucursal.puente_resumen_alias_whatsapp
+      });
+
+      const webhookUrl = new URL(
+        "/api/webhooks/voz",
+        env.BACKEND_PUBLIC_URL
+      ).toString();
+
+      const syncRes = await vapiTelephonyClient.syncAssistant({
+        organizacion: { id: org.id, nombre: org.nombre },
+        sucursal: {
+          id: sucursal.id,
+          nombre: sucursal.nombre,
+          vapiAssistantId: sucursal.vapi_assistant_id,
+          telefonoEmergencia: sucursal.telefono_emergencia,
+          saludoVozPersonalizado: sucursal.saludo_voz_personalizado,
+          despedidaVozPersonalizada: sucursal.despedida_voz_personalizada
+        },
+        voiceConfig: {
+          voiceId: vozResuelta.voiceId,
+          estabilidad: vozResuelta.estabilidad,
+          similitud: vozResuelta.similitud,
+          velocidad: vozResuelta.velocidad
+        },
+        systemPrompt,
+        webhookUrl,
+        webhookSecret: env.VAPI_WEBHOOK_SECRET,
+        tools
+      });
+
+      if (syncRes.synced && syncRes.assistantId) {
+        await prisma.sucursal.update({
+          where: { id: sucursal.id },
+          data: { vapi_assistant_id: syncRes.assistantId }
+        });
+      }
+
+      await prisma.auditLog.create({
+        data: {
+          actor_id: actorId,
+          organizacion_id: org.id,
+          accion: "SINCRONIZAR_ASISTENTE_VOZ_IA",
+          detalle_json: {
+            sucursalId: sucursal.id,
+            configured: syncRes.configured,
+            synced: syncRes.synced,
+            vozTipo: vozResuelta.tipo,
+            maxLlamadasSimultaneas: capacidades.maxLlamadasSimultaneas
+          },
+          ip: request.ip
+        }
+      });
+
+      return reply.send({
+        status: "ok",
+        sync: syncRes,
+        vozActivaTipo: vozResuelta.tipo,
+        vozActivaNombre: vozResuelta.nombre
       });
     }
   );

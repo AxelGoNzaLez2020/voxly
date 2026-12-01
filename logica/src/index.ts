@@ -57,6 +57,31 @@ export {
   type ZonaDeliveryResumenInput
 } from "./whatsapp-brain.js";
 
+export {
+  construirSystemPromptVoz,
+  DEFAULT_PLANES_CONFIG_VOZ,
+  evaluarAdmisionLlamada,
+  normalizarMatrizPlanesVoz,
+  resolverCapacidadesPlan,
+  resolverVozActiva,
+  type CapacidadesPlanResueltas,
+  type ConfigGlobalVozInput,
+  type ContextoSucursalVozInput,
+  type EstadoLlamadaVozOperativo,
+  type EvaluarAdmisionLlamadaInput,
+  type MatrizPlanesVozConfig,
+  type OrganizacionPlanVozInput,
+  type PlanCapacidadVozConfig,
+  type PoliticaDesbordeConcurrencia,
+  type PoliticaExcesoMinutos,
+  type ProveedorTelefonia,
+  type ResultadoAdmisionLlamada,
+  type SentimientoLlamadaOperativo,
+  type SucursalVozInput,
+  type VozActivaResuelta,
+  type VozUtilizadaTipoOperativo
+} from "./voz-concurrencia.js";
+
 /**
  * Devuelve una máscara segura (`••••••••9f3a`) a partir de un payload cifrado v1:iv:tag:cipher
  * sin desencriptar ni requerir `node:crypto`.

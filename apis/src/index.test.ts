@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {
   EvolutionWhatsAppProvider,
   GoogleCalendarClient,
-  OpenAIMenuExtractorClient
+  OpenAIMenuExtractorClient,
+  VapiTelephonyClient
 } from "./index.js";
 
 describe("@voxly/apis — Adaptadores Privados Evolution API y OpenAI Menu Extractor", () => {
@@ -94,5 +95,58 @@ describe("@voxly/apis — Adaptadores Privados Evolution API y OpenAI Menu Extra
 
     assert.equal(createdEvt.ok, true);
     assert.equal(createdEvt.googleEventId?.startsWith("gcal_evt_"), true);
+  });
+
+  it("VapiTelephonyClient opera plug-and-play sin API keys y valida/normaliza webhooks de voz", async () => {
+    const vapi = new VapiTelephonyClient({
+      apiKey: "placeholder_vapi_key",
+      elevenLabsApiKey: "placeholder_11labs_key",
+      webhookSecret: "secret_vapi_test_2026"
+    });
+
+    const syncRes = await vapi.syncAssistant({
+      organizacion: { id: "org-1", nombre: "La Cabrera Asunción" },
+      sucursal: { id: "suc-1", nombre: "Casa Matriz Santa Teresa" },
+      voiceConfig: {
+        voiceId: "JBFqnCBsd6RMkjVDRZzb",
+        estabilidad: 0.55,
+        similitud: 0.8,
+        velocidad: 1.0
+      },
+      systemPrompt: "Sos la recepcionista de La Cabrera.",
+      webhookUrl: "http://localhost:4000/api/webhooks/voz",
+      webhookSecret: "secret_vapi_test_2026",
+      tools: []
+    });
+
+    assert.equal(syncRes.ok, true);
+    assert.equal(syncRes.configured, false);
+    assert.equal(syncRes.missingKeys.includes("VAPI_API_KEY"), true);
+    assert.equal(syncRes.missingKeys.includes("ELEVENLABS_API_KEY"), true);
+
+    const badWebhook = vapi.parseIncomingWebhook(
+      { "x-vapi-secret": "wrong_secret" },
+      { message: { type: "call-started" } }
+    );
+    assert.equal(badWebhook.authorized, false);
+
+    const okWebhook = vapi.parseIncomingWebhook(
+      { "x-vapi-secret": "secret_vapi_test_2026" },
+      {
+        message: {
+          type: "end-of-call-report",
+          durationSeconds: 94,
+          summary: "Cliente pidió 2 hamburguesas.",
+          call: {
+            id: "vapi_call_001",
+            customer: { number: "+595981777888" }
+          }
+        }
+      }
+    );
+    assert.equal(okWebhook.authorized, true);
+    assert.equal(okWebhook.eventType, "end-of-call-report");
+    assert.equal(okWebhook.providerCallId, "vapi_call_001");
+    assert.equal(okWebhook.durationSeconds, 94);
   });
 });

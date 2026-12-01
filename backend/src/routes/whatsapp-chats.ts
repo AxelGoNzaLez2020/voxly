@@ -7,6 +7,7 @@ import {
   DEFAULT_HORARIOS_RESERVA,
   evaluarCancelacionPedido,
   formatGuaranies,
+  resolverVozActiva,
   sanitizarRespuestaHumana,
   verificarDisponibilidadReserva,
   type BloqueOcupadoExternoInput,
@@ -27,6 +28,11 @@ import type {
   WhatsAppAgentToolDefinition
 } from "@voxly/apis";
 import type { AppEnv } from "../config/env.js";
+import {
+  getOrCreateGlobalVoiceConfig,
+  getReservationLockRedisKey,
+  withDistributedResourceLock
+} from "../lib/concurrency-locks.js";
 import { getCachedBranchMenu } from "../lib/menu-cache.js";
 import { getPrismaClient } from "../lib/prisma.js";
 import { emitBranchRealtimeEvent } from "../lib/realtime.js";
@@ -1120,26 +1126,33 @@ export async function registerWhatsAppChatsRoutes(
             }
           }
 
-          const createdReserva = await prisma.reserva.create({
-            data: {
-              organizacion_id: org.id,
-              sucursal_id: sucursal.id,
-              cliente_id: params.clienteId,
-              nombre_cliente: nombreReserva,
-              telefono_cliente: params.telefonoCliente,
-              cantidad_personas: cantPersonas,
-              fecha_hora_inicio: fechaInicio,
-              fecha_hora_fin: disp.fechaHoraFin,
-              zona_o_mesa:
-                typeof args["zona_o_mesa"] === "string"
-                  ? args["zona_o_mesa"]
-                  : "Salón Principal",
-              canal: "WHATSAPP",
-              estado: "CONFIRMADA",
-              notas: typeof args["notas"] === "string" ? args["notas"] : null,
-              google_event_id: googleEventId
-            }
-          });
+          const createdReserva = await withDistributedResourceLock(
+            env,
+            getReservationLockRedisKey(sucursal.id, fechaInicio),
+            4000,
+            async () =>
+              prisma.reserva.create({
+                data: {
+                  organizacion_id: org.id,
+                  sucursal_id: sucursal.id,
+                  cliente_id: params.clienteId,
+                  nombre_cliente: nombreReserva,
+                  telefono_cliente: params.telefonoCliente,
+                  cantidad_personas: cantPersonas,
+                  fecha_hora_inicio: fechaInicio,
+                  fecha_hora_fin: disp.fechaHoraFin,
+                  zona_o_mesa:
+                    typeof args["zona_o_mesa"] === "string"
+                      ? args["zona_o_mesa"]
+                      : "Salón Principal",
+                  canal: "WHATSAPP",
+                  estado: "CONFIRMADA",
+                  notas:
+                    typeof args["notas"] === "string" ? args["notas"] : null,
+                  google_event_id: googleEventId
+                }
+              })
+          );
 
           return {
             ok: true,
@@ -1197,11 +1210,13 @@ export async function registerWhatsAppChatsRoutes(
     let finalTipo: "TEXTO" | "AUDIO" = "TEXTO";
 
     if (shouldReplyWithVoice) {
-      const resolvedVoice = deps.elevenLabsClient.resolveVoiceId({
-        usaVozPersonalizada: org.usa_voz_personalizada,
-        elevenlabsVoiceIdOrg: org.elevenlabs_voice_id_org,
-        elevenlabsVoiceIdSucursal: sucursal.elevenlabs_voice_id
-      });
+      const globalVoiceCfg = await getOrCreateGlobalVoiceConfig();
+      const resolvedVoice = resolverVozActiva(
+        org,
+        sucursal,
+        globalVoiceCfg,
+        env.VOXLY_DEFAULT_VOICE_ID
+      );
       const ttsRes = await deps.elevenLabsClient.textToSpeech(
         cleanReplyText,
         resolvedVoice.voiceId
@@ -1550,7 +1565,15 @@ export async function registerWhatsAppChatsRoutes(
       }
     });
 
-    // 6. Control de Pausa Humana (Takeover)
+    // 6. Switch Maestro del Chatbot WhatsApp + Control de Pausa Humana (Takeover)
+    if (!sucursal.bot_whatsapp_activo) {
+      return reply.code(200).send({
+        status: "saved_bot_whatsapp_disabled",
+        botPaused: true,
+        conversacionId: conversacion.id
+      });
+    }
+
     const pauseStatus = await isBotPausedForCustomer(
       env,
       sucursal.id,

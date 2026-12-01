@@ -14,6 +14,7 @@ export async function sendOrderOrReservationWhatsAppNotification(input: {
   readonly clienteId?: string | null;
   readonly telefonoCliente: string;
   readonly rawMessage: string;
+  readonly categoriaNotificacion?: "PEDIDO" | "RESERVA" | "PUENTE_VOZ";
 }): Promise<{ readonly sent: boolean; readonly text: string }> {
   const prisma = getPrismaClient();
 
@@ -33,6 +34,19 @@ export async function sendOrderOrReservationWhatsAppNotification(input: {
   });
 
   if (!sucursal || !sucursal.activo || !sucursal.organizacion.activo) {
+    return { sent: false, text: "" };
+  }
+
+  if (
+    input.categoriaNotificacion === "PEDIDO" &&
+    !sucursal.notif_whatsapp_pedidos
+  ) {
+    return { sent: false, text: "" };
+  }
+  if (
+    input.categoriaNotificacion === "RESERVA" &&
+    !sucursal.notif_whatsapp_reservas
+  ) {
     return { sent: false, text: "" };
   }
 

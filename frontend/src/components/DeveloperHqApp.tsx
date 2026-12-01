@@ -2,7 +2,12 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { formatGuaranies } from "@voxly/logica";
+import {
+  DEFAULT_PLANES_CONFIG_VOZ,
+  formatGuaranies,
+  type PlanCapacidadVozConfig,
+  type ProveedorTelefonia
+} from "@voxly/logica";
 import { GuaraniesAmountInput } from "./GuaraniesAmountInput";
 import { VoxlyLogo } from "./VoxlyLogo";
 import { API_BASE_URL } from "../lib/session";
@@ -12,6 +17,7 @@ export type AdminModuleKey =
   | "empresas"
   | "pagos"
   | "canales"
+  | "bots_planes"
   | "consumo"
   | "sistema"
   | "terminos"
@@ -40,7 +46,21 @@ interface SucursalAdminItem {
   readonly whatsappConectado: boolean;
   readonly whatsappNumero?: string | null;
   readonly vapiAssistantId: string | null;
+  readonly vapiPhoneNumberId?: string | null;
+  readonly telefonoVozIa?: string | null;
   readonly elevenlabsVoiceId: string | null;
+  readonly usaVozPersonalizadaSucursal?: boolean;
+  readonly vozPersonalizadaNombre?: string | null;
+  readonly botWhatsappActivo?: boolean;
+  readonly saludoWhatsappPersonalizado?: string | null;
+  readonly notifWhatsappPedidos?: boolean;
+  readonly notifWhatsappReservas?: boolean;
+  readonly botVozActivo?: boolean;
+  readonly saludoVozPersonalizado?: string | null;
+  readonly despedidaVozPersonalizada?: string | null;
+  readonly puentePdfEnLlamada?: boolean;
+  readonly puenteGpsEnLlamada?: boolean;
+  readonly puenteResumenAliasWhatsapp?: boolean;
   readonly menuPdfUrl?: string | null;
   readonly aceptaDelivery?: boolean;
   readonly aceptaRetiro?: boolean;
@@ -93,6 +113,14 @@ interface OrganizacionAdminItem {
   readonly nivelEmojis?: "NINGUNO" | "MINIMO";
   readonly nombreAsistente?: string | null;
   readonly ritmoHumanoSeg?: number;
+  readonly habilitarVozTelefonica?: boolean | null;
+  readonly maxLlamadasSimultaneas?: number | null;
+  readonly politicaExcesoMinutos?:
+    | "DESVIAR_HUMANO"
+    | "PERMITIR_Y_COBRAR_EXCEDENTE";
+  readonly politicaDesbordeConcurrencia?:
+    | "DESVIAR_HUMANO"
+    | "RECHAZAR_OCUPADO";
   readonly estadoPago: "AL_DIA" | "PENDIENTE" | "VENCIDO";
   readonly dueno: {
     readonly id: string;
@@ -187,6 +215,19 @@ interface QrModalState {
   readonly maskedToken: string | null;
 }
 
+interface ConfigGlobalVozAdmin {
+  readonly id: string;
+  readonly proveedorTelefonia: ProveedorTelefonia;
+  readonly vozPredeterminadaNombre: string;
+  readonly vozPredeterminadaProviderId: string;
+  readonly vozEstabilidad: number;
+  readonly vozSimilitud: number;
+  readonly vozVelocidad: number;
+  readonly planesConfig: Record<PlanOption, PlanCapacidadVozConfig>;
+  readonly missingTelephonyKeys: readonly string[];
+  readonly updatedAt: string;
+}
+
 /* ==========================================================================
    ICONOGRAFÍA 100% VECTORIAL SVG (CERO EMOJIS)
    ========================================================================== */
@@ -199,6 +240,7 @@ function SvgIcon({
     | "empresas"
     | "pagos"
     | "canales"
+    | "bots_planes"
     | "consumo"
     | "sistema"
     | "terminos"
@@ -259,6 +301,16 @@ function SvgIcon({
       return (
         <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+        </svg>
+      );
+    case "bots_planes":
+      return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <rect x="4" y="8" width="16" height="12" rx="3" />
+          <path d="M12 4v4" />
+          <circle cx="12" cy="3" r="1" />
+          <path d="M9 14h.01M15 14h.01" strokeLinecap="round" strokeWidth="2.5" />
+          <path d="M9.5 17h5" strokeLinecap="round" />
         </svg>
       );
     case "consumo":
@@ -377,6 +429,11 @@ const NAV_MODULES: ReadonlyArray<{
     shortLabel: "Canales"
   },
   {
+    key: "bots_planes",
+    label: "Bots, Voces y Planes",
+    shortLabel: "Bots"
+  },
+  {
     key: "consumo",
     label: "Consumo y Cuotas",
     shortLabel: "Consumo"
@@ -428,12 +485,233 @@ export function DeveloperHqApp({
   const [filterPlan, setFilterPlan] = useState<string>("ALL");
   const [filterPagoEstado, setFilterPagoEstado] = useState<string>("ALL");
 
-  // Fase 3: Setup de Identidad, Voz Oficial/Personalizada y Personalidad del Bot en /admin
+  // Fase 3 & Fase 4: Setup de Identidad, Voz Oficial/Personalizada, Concurrencia y Planes en /admin
   const [botSetupStatus, setBotSetupStatus] = useState<string | null>(null);
   const [previewingVoice, setPreviewingVoice] = useState(false);
   const [voicePreviewWarning, setVoicePreviewWarning] = useState<string | null>(
     null
   );
+  const [globalVoiceCfg, setGlobalVoiceCfg] =
+    useState<ConfigGlobalVozAdmin | null>(null);
+  const [globalVoiceDraft, setGlobalVoiceDraft] = useState<{
+    proveedorTelefonia: ProveedorTelefonia;
+    vozPredeterminadaNombre: string;
+    vozPredeterminadaProviderId: string;
+    vozEstabilidad: number;
+    vozSimilitud: number;
+    vozVelocidad: number;
+    planesConfig: Record<PlanOption, PlanCapacidadVozConfig>;
+  }>({
+    proveedorTelefonia: "VAPI",
+    vozPredeterminadaNombre: "Voz Oficial Voxly",
+    vozPredeterminadaProviderId: "",
+    vozEstabilidad: 0.55,
+    vozSimilitud: 0.78,
+    vozVelocidad: 1.0,
+    planesConfig: {
+      ESENCIAL: { ...DEFAULT_PLANES_CONFIG_VOZ.ESENCIAL },
+      PRO: { ...DEFAULT_PLANES_CONFIG_VOZ.PRO },
+      ENTERPRISE: { ...DEFAULT_PLANES_CONFIG_VOZ.ENTERPRISE }
+    }
+  });
+  const [savingGlobalVoice, setSavingGlobalVoice] = useState(false);
+  const [globalVoiceFeedback, setGlobalVoiceFeedback] = useState<{
+    readonly kind: "ok" | "error";
+    readonly text: string;
+  } | null>(null);
+  const [syncingBranchId, setSyncingBranchId] = useState<string | null>(null);
+  const [syncBranchFeedback, setSyncBranchFeedback] = useState<
+    Record<
+      string,
+      {
+        readonly kind: "ok" | "warn" | "error";
+        readonly text: string;
+      }
+    >
+  >({});
+
+  async function handleSaveGlobalVoiceConfig(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingGlobalVoice(true);
+    setGlobalVoiceFeedback(null);
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/configuracion-global-voz`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          proveedor_telefonia: globalVoiceDraft.proveedorTelefonia,
+          voz_predeterminada_nombre:
+            globalVoiceDraft.vozPredeterminadaNombre.trim() ||
+            "Voz Oficial Voxly",
+          voz_predeterminada_provider_id:
+            globalVoiceDraft.vozPredeterminadaProviderId.trim() || null,
+          voz_estabilidad: globalVoiceDraft.vozEstabilidad,
+          voz_similitud: globalVoiceDraft.vozSimilitud,
+          voz_velocidad: globalVoiceDraft.vozVelocidad,
+          planes_config_json: globalVoiceDraft.planesConfig
+        })
+      });
+      const json = (await res.json()) as {
+        status?: string;
+        message?: string;
+      };
+      if (!res.ok) {
+        setGlobalVoiceFeedback({
+          kind: "error",
+          text:
+            json.message ??
+            "No se pudo guardar la configuración global de voz y planes."
+        });
+        return;
+      }
+      setGlobalVoiceFeedback({
+        kind: "ok",
+        text: "Voz predeterminada global y matriz de planes con concurrencia guardadas en PostgreSQL."
+      });
+      await loadAllHqData();
+    } catch {
+      setGlobalVoiceFeedback({
+        kind: "error",
+        text: "Error de red al guardar la configuración global."
+      });
+    } finally {
+      setSavingGlobalVoice(false);
+    }
+  }
+
+  async function handleUpdateOrgPlanConcurrency(
+    orgId: string,
+    patch: Record<string, unknown>
+  ) {
+    setBotSetupStatus(null);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/admin/organizaciones/${encodeURIComponent(
+          orgId
+        )}/plan-voz-concurrencia`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify(patch)
+        }
+      );
+      if (res.ok) {
+        setBotSetupStatus(
+          "Plan, límite de llamadas simultáneas y políticas de desborde actualizados al instante."
+        );
+        await loadAllHqData();
+      } else {
+        setBotSetupStatus(
+          "No se pudo actualizar la concurrencia o políticas de la empresa."
+        );
+      }
+    } catch {
+      setBotSetupStatus(
+        "Error de red al actualizar la concurrencia de llamadas."
+      );
+    }
+  }
+
+  async function handleUpdateBranchBotsAdmin(
+    sucursalId: string,
+    patch: Record<string, unknown>
+  ) {
+    setBotSetupStatus(null);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/admin/sucursales/${encodeURIComponent(
+          sucursalId
+        )}/bots-canales`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify(patch)
+        }
+      );
+      if (res.ok) {
+        setBotSetupStatus(
+          "Infraestructura de Chatbot y Bot de Llamadas guardada para la sucursal."
+        );
+        await loadAllHqData();
+      } else {
+        setBotSetupStatus("No se pudo guardar la configuración de la sucursal.");
+      }
+    } catch {
+      setBotSetupStatus("Error de red al guardar la sucursal.");
+    }
+  }
+
+  async function handleSyncVoiceAssistant(sucursalId: string) {
+    setSyncingBranchId(sucursalId);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/admin/sucursales/${encodeURIComponent(
+          sucursalId
+        )}/sincronizar-asistente-voz`,
+        {
+          method: "POST",
+          credentials: "include"
+        }
+      );
+      const json = (await res.json()) as {
+        sync?: {
+          configured: boolean;
+          synced: boolean;
+          assistantId?: string | null;
+          missingKeys?: readonly string[];
+          message?: string;
+        };
+        vozActivaNombre?: string;
+        message?: string;
+      };
+      if (!res.ok) {
+        setSyncBranchFeedback((prev) => ({
+          ...prev,
+          [sucursalId]: {
+            kind: "error",
+            text: json.message ?? "Error al sincronizar el asistente de voz."
+          }
+        }));
+        return;
+      }
+
+      if (json.sync?.synced) {
+        setSyncBranchFeedback((prev) => ({
+          ...prev,
+          [sucursalId]: {
+            kind: "ok",
+            text: `Sincronizado en vivo (${json.sync?.assistantId ?? "ID activo"}) con voz "${json.vozActivaNombre ?? "Voz Oficial Voxly"}".`
+          }
+        }));
+        await loadAllHqData();
+      } else {
+        const missing =
+          json.sync?.missingKeys && json.sync.missingKeys.length > 0
+            ? ` Falta configurar en .env: ${json.sync.missingKeys.join(", ")}.`
+            : "";
+        setSyncBranchFeedback((prev) => ({
+          ...prev,
+          [sucursalId]: {
+            kind: "warn",
+            text: `${json.sync?.message ?? "Modo Plug-and-Play listo en espera de credenciales."}${missing}`
+          }
+        }));
+      }
+    } catch {
+      setSyncBranchFeedback((prev) => ({
+        ...prev,
+        [sucursalId]: {
+          kind: "error",
+          text: "No se pudo contactar con el backend para sincronizar el asistente."
+        }
+      }));
+    } finally {
+      setSyncingBranchId(null);
+    }
+  }
 
   async function handleUpdateOrgBotSetup(
     orgId: string,
@@ -616,12 +894,18 @@ export function DeveloperHqApp({
       }
       setAdminEmail(meData.user.email);
 
-      const [resumenRes, orgsRes, pagosRes, sisRes] = await Promise.all([
-        fetch(`${API_BASE_URL}/admin/resumen`, { credentials: "include" }),
-        fetch(`${API_BASE_URL}/admin/organizaciones`, { credentials: "include" }),
-        fetch(`${API_BASE_URL}/admin/pagos`, { credentials: "include" }),
-        fetch(`${API_BASE_URL}/admin/sistema`, { credentials: "include" })
-      ]);
+      const [resumenRes, orgsRes, pagosRes, sisRes, globalVozRes] =
+        await Promise.all([
+          fetch(`${API_BASE_URL}/admin/resumen`, { credentials: "include" }),
+          fetch(`${API_BASE_URL}/admin/organizaciones`, {
+            credentials: "include"
+          }),
+          fetch(`${API_BASE_URL}/admin/pagos`, { credentials: "include" }),
+          fetch(`${API_BASE_URL}/admin/sistema`, { credentials: "include" }),
+          fetch(`${API_BASE_URL}/admin/configuracion-global-voz`, {
+            credentials: "include"
+          })
+        ]);
 
       if (resumenRes.ok) {
         const d = (await resumenRes.json()) as { resumen: ResumenSaaSData };
@@ -640,6 +924,26 @@ export function DeveloperHqApp({
       if (sisRes.ok) {
         const d = (await sisRes.json()) as SistemaSaludData;
         setSistema(d);
+      }
+      if (globalVozRes.ok) {
+        const d = (await globalVozRes.json()) as {
+          configuracionGlobal: ConfigGlobalVozAdmin;
+        };
+        const cfg = d.configuracionGlobal;
+        setGlobalVoiceCfg(cfg);
+        setGlobalVoiceDraft({
+          proveedorTelefonia: cfg.proveedorTelefonia,
+          vozPredeterminadaNombre: cfg.vozPredeterminadaNombre,
+          vozPredeterminadaProviderId: cfg.vozPredeterminadaProviderId ?? "",
+          vozEstabilidad: cfg.vozEstabilidad,
+          vozSimilitud: cfg.vozSimilitud,
+          vozVelocidad: cfg.vozVelocidad,
+          planesConfig: {
+            ESENCIAL: { ...cfg.planesConfig.ESENCIAL },
+            PRO: { ...cfg.planesConfig.PRO },
+            ENTERPRISE: { ...cfg.planesConfig.ENTERPRISE }
+          }
+        });
       }
     } catch {
       setFetchError(
@@ -1632,23 +1936,34 @@ export function DeveloperHqApp({
                   </section>
 
                   {/* ==========================================================
-                      ONBOARDING TÉCNICO FASE 3: IDENTIDAD, MOTOR DE VOZ IA Y PERSONALIDAD DEL BOT
+                      ONBOARDING TÉCNICO FASES 3 Y 4: CHATBOT WHATSAPP, BOT DE LLAMADAS, VOZ Y CONCURRENCIA
                       ========================================================== */}
                   <section className="voxly-widget space-y-6 rounded-2xl border border-[#007BFF]/45 bg-voxly-surface p-6 shadow-sm">
                     <div className="flex flex-col justify-between gap-2 border-b border-voxly-border pb-4 sm:flex-row sm:items-center">
                       <div>
                         <span className="rounded-full bg-[#007BFF]/15 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#007BFF]">
-                          Setup Centralizado de Onboarding • Fase 3
+                          Configuración de Chatbot y Bot de Llamadas • Fases 3 y 4
                         </span>
                         <h2 className="mt-1.5 text-base font-bold text-voxly-text sm:text-lg">
-                          Identidad de Marca, Motor de Voz IA y Seriedad del Bot
+                          Identidad, Motor de Voz IA, Concurrencia y Canales del Bot
                         </h2>
                         <p className="text-xs text-voxly-muted">
-                          Configura el logo del cliente, la Voz Oficial Voxly vs
-                          Voz Personalizada de Marca y el perfil humano cero
-                          emojis.
+                          Configura el logo del cliente, la Voz Predeterminada Voxly vs
+                          Voz Personalizada de Marca, el límite de llamadas simultáneas
+                          y el puente Plug-and-Play de telefonía por sucursal.
                         </p>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveModule("bots_planes");
+                          setSelectedOrgId(null);
+                        }}
+                        className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2 text-xs font-bold text-voxly-text transition hover:border-[#007BFF] hover:text-[#007BFF]"
+                      >
+                        <SvgIcon name="bots_planes" className="h-4 w-4" />
+                        <span>Editar Voz Global y Planes</span>
+                      </button>
                     </div>
 
                     {botSetupStatus && (
@@ -2020,6 +2335,485 @@ export function DeveloperHqApp({
                             className="mt-2.5 w-full accent-[#007BFF]"
                           />
                         </div>
+                      </div>
+                    </div>
+
+                    {/* 4. Fase 4: Plan, Concurrencia Escalable y Políticas de Desborde Telefónico */}
+                    <div className="space-y-4 border-t border-voxly-border pt-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-xs font-bold uppercase tracking-wider text-voxly-muted">
+                            Plan Telefónico IA, Concurrencia Escalable y Políticas de Desborde
+                          </h3>
+                          <p className="mt-0.5 text-[11px] text-voxly-muted">
+                            Define cuántas llamadas en simultáneo puede atender este cliente (override comercial 1, 3, 5, 10...) y qué ocurre al llegar al cupo.
+                          </p>
+                        </div>
+                        <span className="rounded-full bg-[#007BFF]/15 px-3 py-1 text-[11px] font-bold text-[#007BFF]">
+                          Plan base heredado:{" "}
+                          {globalVoiceCfg?.planesConfig[selectedOrg.plan]
+                            ?.maxLlamadasSimultaneas ??
+                            DEFAULT_PLANES_CONFIG_VOZ[selectedOrg.plan]
+                              .maxLlamadasSimultaneas}{" "}
+                          llamadas simultáneas
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                        <div>
+                          <label className="block text-xs font-bold text-voxly-text">
+                            Plan Comercial de la Empresa
+                          </label>
+                          <select
+                            value={selectedOrg.plan}
+                            onChange={(e) =>
+                              void handleUpdateOrgPlanConcurrency(
+                                selectedOrg.id,
+                                { plan: e.target.value as PlanOption }
+                              )
+                            }
+                            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2 text-xs font-semibold text-voxly-text"
+                          >
+                            <option value="ESENCIAL">ESENCIAL (Solo WhatsApp base)</option>
+                            <option value="PRO">PRO (WhatsApp + Telefonía IA)</option>
+                            <option value="ENTERPRISE">ENTERPRISE (Alta Concurrencia + Voz Propia)</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-voxly-text">
+                            Override de Voz Telefónica IA
+                          </label>
+                          <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+                            {(
+                              [
+                                { value: null, label: "Heredar" },
+                                { value: true, label: "Activar" },
+                                { value: false, label: "Bloquear" }
+                              ] as const
+                            ).map((opt) => {
+                              const currentVal =
+                                selectedOrg.habilitarVozTelefonica ?? null;
+                              const isSelected = currentVal === opt.value;
+                              return (
+                                <button
+                                  key={String(opt.value)}
+                                  type="button"
+                                  onClick={() =>
+                                    void handleUpdateOrgPlanConcurrency(
+                                      selectedOrg.id,
+                                      { habilitar_voz_telefonica: opt.value }
+                                    )
+                                  }
+                                  className={`min-h-[44px] rounded-xl border px-2 py-2 text-[11px] font-bold transition ${
+                                    isSelected
+                                      ? "border-[#007BFF] bg-[#007BFF] text-white"
+                                      : "border-voxly-border bg-voxly-elevated text-voxly-muted hover:text-voxly-text"
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-voxly-text">
+                            Llamadas Simultáneas (Override Cliente)
+                          </label>
+                          <div className="mt-1.5 flex gap-2">
+                            <input
+                              key={`max-conc-${selectedOrg.id}-${selectedOrg.maxLlamadasSimultaneas ?? "inherit"}`}
+                              type="number"
+                              min={0}
+                              max={200}
+                              defaultValue={
+                                selectedOrg.maxLlamadasSimultaneas ?? ""
+                              }
+                              placeholder={`Hereda ${
+                                globalVoiceCfg?.planesConfig[selectedOrg.plan]
+                                  ?.maxLlamadasSimultaneas ??
+                                DEFAULT_PLANES_CONFIG_VOZ[selectedOrg.plan]
+                                  .maxLlamadasSimultaneas
+                              }`}
+                              onBlur={(e) => {
+                                const raw = e.target.value.trim();
+                                const parsedVal =
+                                  raw === "" ? null : Number(raw);
+                                if (
+                                  parsedVal !== null &&
+                                  (!Number.isInteger(parsedVal) ||
+                                    parsedVal < 0 ||
+                                    parsedVal > 200)
+                                ) {
+                                  return;
+                                }
+                                void handleUpdateOrgPlanConcurrency(
+                                  selectedOrg.id,
+                                  { max_llamadas_simultaneas: parsedVal }
+                                );
+                              }}
+                              className="min-h-[44px] w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2 font-mono text-xs text-voxly-text"
+                            />
+                            {selectedOrg.maxLlamadasSimultaneas !== null &&
+                              selectedOrg.maxLlamadasSimultaneas !== undefined && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleUpdateOrgPlanConcurrency(
+                                      selectedOrg.id,
+                                      { max_llamadas_simultaneas: null }
+                                    )
+                                  }
+                                  className="min-h-[44px] shrink-0 rounded-xl border border-voxly-border bg-voxly-elevated px-3 text-[11px] font-bold text-voxly-muted hover:border-[#007BFF] hover:text-voxly-text"
+                                >
+                                  Heredar
+                                </button>
+                              )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                        <div>
+                          <label className="block text-xs font-bold text-voxly-text">
+                            Límite de Minutos de Voz / Mes
+                          </label>
+                          <input
+                            key={`lim-min-${selectedOrg.id}-${selectedOrg.limiteMinutosVoz}`}
+                            type="number"
+                            min={0}
+                            max={50000}
+                            defaultValue={selectedOrg.limiteMinutosVoz}
+                            onBlur={(e) => {
+                              const nextVal = Number(e.target.value);
+                              if (
+                                Number.isFinite(nextVal) &&
+                                nextVal >= 0 &&
+                                nextVal !== selectedOrg.limiteMinutosVoz
+                              ) {
+                                void handleUpdateOrgPlanConcurrency(
+                                  selectedOrg.id,
+                                  { limite_minutos_voz: Math.round(nextVal) }
+                                );
+                              }
+                            }}
+                            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2 font-mono text-xs text-voxly-text"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-voxly-text">
+                            Política al Agotar Minutos del Mes
+                          </label>
+                          <select
+                            value={
+                              selectedOrg.politicaExcesoMinutos ??
+                              "DESVIAR_HUMANO"
+                            }
+                            onChange={(e) =>
+                              void handleUpdateOrgPlanConcurrency(
+                                selectedOrg.id,
+                                { politica_exceso_minutos: e.target.value }
+                              )
+                            }
+                            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2 text-xs text-voxly-text"
+                          >
+                            <option value="DESVIAR_HUMANO">
+                              Desviar automáticamente al teléfono humano
+                            </option>
+                            <option value="PERMITIR_Y_COBRAR_EXCEDENTE">
+                              Permitir atención y facturar excedente
+                            </option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-voxly-text">
+                            Política al Superar Concurrencia Simultánea
+                          </label>
+                          <select
+                            value={
+                              selectedOrg.politicaDesbordeConcurrencia ??
+                              "DESVIAR_HUMANO"
+                            }
+                            onChange={(e) =>
+                              void handleUpdateOrgPlanConcurrency(
+                                selectedOrg.id,
+                                {
+                                  politica_desborde_concurrencia: e.target.value
+                                }
+                              )
+                            }
+                            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2 text-xs text-voxly-text"
+                          >
+                            <option value="DESVIAR_HUMANO">
+                              Desviar al teléfono humano del local
+                            </option>
+                            <option value="RECHAZAR_OCUPADO">
+                              Informar línea ocupada e invitar a WhatsApp
+                            </option>
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 5. Fase 4: Infraestructura de Chatbot y Telefonía IA por Sucursal */}
+                    <div className="space-y-4 border-t border-voxly-border pt-5">
+                      <div>
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-voxly-muted">
+                          Infraestructura Plug-and-Play de Chatbot y Bot de Llamadas por Sucursal
+                        </h3>
+                        <p className="mt-0.5 text-[11px] text-voxly-muted">
+                          Asigna el número VoIP, IDs de Vapi/Retell, voz específica por sucursal y sincroniza el asistente en vivo cuando las credenciales estén cargadas.
+                        </p>
+                      </div>
+
+                      <div className="space-y-4">
+                        {selectedOrg.sucursales.map((suc) => {
+                          const syncFb = syncBranchFeedback[suc.id];
+                          return (
+                            <div
+                              key={`bots-hq-${suc.id}`}
+                              className="space-y-4 rounded-2xl border border-voxly-border bg-voxly-elevated p-4"
+                            >
+                              <div className="flex flex-col justify-between gap-3 border-b border-voxly-border pb-3 sm:flex-row sm:items-center">
+                                <div>
+                                  <p className="text-sm font-bold text-voxly-text">
+                                    {suc.nombre}
+                                    {suc.esCasaMatriz && (
+                                      <span className="ml-2 rounded bg-[#007BFF]/15 px-2 py-0.5 text-[10px] font-bold text-[#007BFF]">
+                                        Casa Matriz
+                                      </span>
+                                    )}
+                                  </p>
+                                  <p className="text-[11px] text-voxly-muted">
+                                    {suc.ciudad || "Paraguay"} • Menú:{" "}
+                                    {suc.productosCount ?? 0} platos • Zonas:{" "}
+                                    {suc.zonasCount ?? 0}
+                                  </p>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleUpdateBranchBotsAdmin(suc.id, {
+                                        bot_whatsapp_activo: !(
+                                          suc.botWhatsappActivo ?? true
+                                        )
+                                      })
+                                    }
+                                    className={`min-h-[38px] rounded-xl border px-3 py-1.5 text-[11px] font-bold transition ${
+                                      suc.botWhatsappActivo ?? true
+                                        ? "border-[#2CEAA3]/45 bg-[#2CEAA3]/15 text-[#2CEAA3]"
+                                        : "border-voxly-border bg-voxly-surface text-voxly-muted"
+                                    }`}
+                                  >
+                                    WhatsApp IA:{" "}
+                                    {suc.botWhatsappActivo ?? true
+                                      ? "ACTIVO"
+                                      : "PAUSADO"}
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleUpdateBranchBotsAdmin(suc.id, {
+                                        bot_voz_activo: !(
+                                          suc.botVozActivo ?? true
+                                        )
+                                      })
+                                    }
+                                    className={`min-h-[38px] rounded-xl border px-3 py-1.5 text-[11px] font-bold transition ${
+                                      suc.botVozActivo ?? true
+                                        ? "border-[#007BFF]/50 bg-[#007BFF]/15 text-[#007BFF]"
+                                        : "border-voxly-border bg-voxly-surface text-voxly-muted"
+                                    }`}
+                                  >
+                                    Llamadas IA:{" "}
+                                    {suc.botVozActivo ?? true
+                                      ? "ACTIVO"
+                                      : "PAUSADO"}
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    disabled={syncingBranchId === suc.id}
+                                    onClick={() =>
+                                      void handleSyncVoiceAssistant(suc.id)
+                                    }
+                                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#007BFF] px-3.5 py-1.5 text-[11px] font-extrabold text-white transition hover:bg-[#0069D9] disabled:opacity-50"
+                                  >
+                                    <SvgIcon
+                                      name="refresh"
+                                      className="h-3.5 w-3.5"
+                                    />
+                                    <span>
+                                      {syncingBranchId === suc.id
+                                        ? "Sincronizando..."
+                                        : "Sincronizar Asistente de Voz"}
+                                    </span>
+                                  </button>
+                                </div>
+                              </div>
+
+                              {syncFb && (
+                                <div
+                                  className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
+                                    syncFb.kind === "ok"
+                                      ? "border-[#2CEAA3]/40 bg-[#2CEAA3]/10 text-[#2CEAA3]"
+                                      : syncFb.kind === "warn"
+                                        ? "border-amber-500/40 bg-amber-500/10 text-amber-400"
+                                        : "border-rose-500/40 bg-rose-500/10 text-rose-400"
+                                  }`}
+                                >
+                                  {syncFb.text}
+                                </div>
+                              )}
+
+                              <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+                                <div>
+                                  <label className="block text-[11px] font-bold text-voxly-text">
+                                    Número VoIP / Teléfono Voz IA
+                                  </label>
+                                  <input
+                                    type="text"
+                                    defaultValue={suc.telefonoVozIa ?? ""}
+                                    placeholder="+59521..."
+                                    onBlur={(e) =>
+                                      void handleUpdateBranchBotsAdmin(suc.id, {
+                                        telefono_voz_ia:
+                                          e.target.value.trim() || null
+                                      })
+                                    }
+                                    className="mt-1 min-h-[40px] w-full rounded-xl border border-voxly-border bg-voxly-surface px-3 py-2 font-mono text-xs text-voxly-text"
+                                  />
+                                </div>
+
+                                <div>
+                                  <label className="block text-[11px] font-bold text-voxly-text">
+                                    Vapi Phone Number ID
+                                  </label>
+                                  <input
+                                    type="text"
+                                    defaultValue={suc.vapiPhoneNumberId ?? ""}
+                                    placeholder="pn_..."
+                                    onBlur={(e) =>
+                                      void handleUpdateBranchBotsAdmin(suc.id, {
+                                        vapi_phone_number_id:
+                                          e.target.value.trim() || null
+                                      })
+                                    }
+                                    className="mt-1 min-h-[40px] w-full rounded-xl border border-voxly-border bg-voxly-surface px-3 py-2 font-mono text-xs text-voxly-text"
+                                  />
+                                </div>
+
+                                <div>
+                                  <label className="block text-[11px] font-bold text-voxly-text">
+                                    Vapi Assistant ID
+                                  </label>
+                                  <input
+                                    type="text"
+                                    defaultValue={suc.vapiAssistantId ?? ""}
+                                    placeholder="asst_..."
+                                    onBlur={(e) =>
+                                      void handleUpdateBranchBotsAdmin(suc.id, {
+                                        vapi_assistant_id:
+                                          e.target.value.trim() || null
+                                      })
+                                    }
+                                    className="mt-1 min-h-[40px] w-full rounded-xl border border-voxly-border bg-voxly-surface px-3 py-2 font-mono text-xs text-voxly-text"
+                                  />
+                                </div>
+
+                                <div>
+                                  <label className="block text-[11px] font-bold text-voxly-text">
+                                    Teléfono Emergencia / Desvío Humano
+                                  </label>
+                                  <input
+                                    type="text"
+                                    defaultValue={suc.telefonoEmergencia ?? ""}
+                                    placeholder="+595981..."
+                                    onBlur={(e) =>
+                                      void handleUpdateBranchBotsAdmin(suc.id, {
+                                        telefono_emergencia:
+                                          e.target.value.trim() || null
+                                      })
+                                    }
+                                    className="mt-1 min-h-[40px] w-full rounded-xl border border-voxly-border bg-voxly-surface px-3 py-2 font-mono text-xs text-voxly-text"
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-1 gap-3 rounded-xl border border-voxly-border bg-voxly-surface p-3 md:grid-cols-3">
+                                <label className="flex cursor-pointer items-center justify-between gap-2 text-xs">
+                                  <div>
+                                    <span className="block font-bold text-voxly-text">
+                                      Voz Personalizada por Sucursal
+                                    </span>
+                                    <span className="text-[11px] text-voxly-muted">
+                                      Sobreescribe la voz de la organización solo
+                                      en este local
+                                    </span>
+                                  </div>
+                                  <input
+                                    type="checkbox"
+                                    checked={Boolean(
+                                      suc.usaVozPersonalizadaSucursal
+                                    )}
+                                    onChange={(e) =>
+                                      void handleUpdateBranchBotsAdmin(suc.id, {
+                                        usa_voz_personalizada_sucursal:
+                                          e.target.checked
+                                      })
+                                    }
+                                    className="h-4 w-4 accent-[#007BFF]"
+                                  />
+                                </label>
+
+                                <div>
+                                  <label className="block text-[11px] font-bold text-voxly-text">
+                                    Nombre Visible de Voz (Sucursal)
+                                  </label>
+                                  <input
+                                    type="text"
+                                    defaultValue={
+                                      suc.vozPersonalizadaNombre ?? ""
+                                    }
+                                    placeholder="Ej. Voz Santa Teresa"
+                                    onBlur={(e) =>
+                                      void handleUpdateBranchBotsAdmin(suc.id, {
+                                        voz_personalizada_nombre:
+                                          e.target.value.trim() || null
+                                      })
+                                    }
+                                    className="mt-1 min-h-[38px] w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-1.5 text-xs text-voxly-text"
+                                  />
+                                </div>
+
+                                <div>
+                                  <label className="block text-[11px] font-bold text-voxly-text">
+                                    ElevenLabs Voice ID (Sucursal)
+                                  </label>
+                                  <input
+                                    type="text"
+                                    defaultValue={suc.elevenlabsVoiceId ?? ""}
+                                    placeholder="Vacío = hereda org / Voxly"
+                                    onBlur={(e) =>
+                                      void handleUpdateBranchBotsAdmin(suc.id, {
+                                        elevenlabs_voice_id:
+                                          e.target.value.trim() || null
+                                      })
+                                    }
+                                    className="mt-1 min-h-[38px] w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-1.5 font-mono text-xs text-voxly-text"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   </section>
@@ -2513,6 +3307,506 @@ export function DeveloperHqApp({
               )}
 
               {/* ================================================================
+                  MÓDULO FASE 4: BOTS, VOCES PREDETERMINADAS Y MATRIZ DE PLANES
+                  ================================================================ */}
+              {activeModule === "bots_planes" && (
+                <div className="space-y-6">
+                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+                    <div>
+                      <span className="rounded-full bg-[#007BFF]/15 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#007BFF]">
+                        Centro Global de Telefonía IA • Fase 4
+                      </span>
+                      <h1 className="mt-2 text-xl font-bold text-voxly-text sm:text-2xl">
+                        Bots, Voces y Matriz de Planes
+                      </h1>
+                      <p className="mt-1 text-xs text-voxly-muted">
+                        Define la Voz Oficial Predeterminada de Voxly y la
+                        capacidad base de llamadas simultáneas por plan.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Estado Plug-and-Play de Credenciales Telefónicas */}
+                  {globalVoiceCfg &&
+                  globalVoiceCfg.missingTelephonyKeys.length > 0 ? (
+                    <div className="flex flex-col gap-2 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex items-start gap-3">
+                        <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-amber-400">
+                          <SvgIcon name="alert" className="h-4 w-4" />
+                        </span>
+                        <div>
+                          <p className="text-xs font-bold text-amber-400">
+                            Modo Plug-and-Play Activo — Credenciales de Telefonía
+                            Pendientes
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-voxly-muted">
+                            Toda tu configuración de voces, planes y sucursales se
+                            guarda en PostgreSQL ahora mismo. Para activar
+                            llamadas reales en vivo, agrega en{" "}
+                            <code className="font-mono text-voxly-text">.env</code>:{" "}
+                            <span className="font-mono font-semibold text-amber-300">
+                              {globalVoiceCfg.missingTelephonyKeys.join(", ")}
+                            </span>
+                            .
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-3 rounded-2xl border border-[#2CEAA3]/40 bg-[#2CEAA3]/10 p-4">
+                      <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#2CEAA3]/20 text-[#2CEAA3]">
+                        <SvgIcon name="check" className="h-4 w-4" />
+                      </span>
+                      <p className="text-xs font-semibold text-[#2CEAA3]">
+                        Motor de Telefonía IA ({globalVoiceDraft.proveedorTelefonia}
+                        ) listo y autenticado para sincronización en vivo.
+                      </p>
+                    </div>
+                  )}
+
+                  {globalVoiceFeedback && (
+                    <div
+                      className={`rounded-2xl border px-4 py-3 text-xs font-bold ${
+                        globalVoiceFeedback.kind === "ok"
+                          ? "border-[#2CEAA3]/40 bg-[#2CEAA3]/10 text-[#2CEAA3]"
+                          : "border-rose-500/40 bg-rose-500/10 text-rose-400"
+                      }`}
+                    >
+                      {globalVoiceFeedback.text}
+                    </div>
+                  )}
+
+                  <form
+                    onSubmit={(e) => void handleSaveGlobalVoiceConfig(e)}
+                    className="space-y-6"
+                  >
+                    {/* 1. Configuración Global de Voz Predeterminada */}
+                    <section className="voxly-widget space-y-5 rounded-2xl border border-voxly-border bg-voxly-surface p-5 shadow-sm sm:p-6">
+                      <div className="flex flex-col justify-between gap-3 border-b border-voxly-border pb-4 sm:flex-row sm:items-center">
+                        <div>
+                          <h2 className="text-base font-bold text-voxly-text">
+                            Configuración Global de Voz Predeterminada
+                          </h2>
+                          <p className="mt-0.5 text-xs text-voxly-muted">
+                            Esta voz se asigna automáticamente a todas las
+                            empresas y sucursales con configuración estándar
+                            (Predeterminada Voxly), sin costo adicional.
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={previewingVoice}
+                          onClick={() =>
+                            void handlePlayVoicePreview(
+                              globalVoiceDraft.vozPredeterminadaProviderId.trim() ||
+                                null
+                            )
+                          }
+                          className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-[#2CEAA3]/45 bg-[#2CEAA3]/15 px-4 py-2 text-xs font-extrabold text-[#2CEAA3] transition hover:bg-[#2CEAA3] hover:text-slate-950 disabled:opacity-50"
+                        >
+                          <span>
+                            {previewingVoice
+                              ? "Sintetizando muestra..."
+                              : "Escuchar Voz Predeterminada"}
+                          </span>
+                        </button>
+                      </div>
+
+                      {voicePreviewWarning && (
+                        <p className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-400">
+                          {voicePreviewWarning}
+                        </p>
+                      )}
+
+                      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                        <div>
+                          <label className="block text-xs font-bold text-voxly-text">
+                            Proveedor de Telefonía IA
+                          </label>
+                          <select
+                            value={globalVoiceDraft.proveedorTelefonia}
+                            onChange={(e) =>
+                              setGlobalVoiceDraft((prev) => ({
+                                ...prev,
+                                proveedorTelefonia: e.target
+                                  .value as ProveedorTelefonia
+                              }))
+                            }
+                            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2 text-xs font-semibold text-voxly-text"
+                          >
+                            <option value="VAPI">Vapi (Recomendado)</option>
+                            <option value="RETELL">Retell AI</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-voxly-text">
+                            Nombre Comercial de Voz Predeterminada
+                          </label>
+                          <input
+                            type="text"
+                            value={globalVoiceDraft.vozPredeterminadaNombre}
+                            onChange={(e) =>
+                              setGlobalVoiceDraft((prev) => ({
+                                ...prev,
+                                vozPredeterminadaNombre: e.target.value
+                              }))
+                            }
+                            placeholder="Voz Oficial Voxly"
+                            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2 text-xs text-voxly-text"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-voxly-text">
+                            ElevenLabs Voice ID Global (Privado HQ)
+                          </label>
+                          <input
+                            type="text"
+                            value={globalVoiceDraft.vozPredeterminadaProviderId}
+                            onChange={(e) =>
+                              setGlobalVoiceDraft((prev) => ({
+                                ...prev,
+                                vozPredeterminadaProviderId: e.target.value
+                              }))
+                            }
+                            placeholder="Ej. JBFqnCBsd6RMkjVDRZzb"
+                            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2 font-mono text-xs text-voxly-text"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-4 rounded-2xl border border-voxly-border bg-voxly-elevated p-4 md:grid-cols-3">
+                        <div>
+                          <div className="flex items-center justify-between text-xs font-bold text-voxly-text">
+                            <span>Estabilidad</span>
+                            <span className="font-mono text-[#007BFF]">
+                              {globalVoiceDraft.vozEstabilidad.toFixed(2)}
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={1}
+                            step={0.05}
+                            value={globalVoiceDraft.vozEstabilidad}
+                            onChange={(e) =>
+                              setGlobalVoiceDraft((prev) => ({
+                                ...prev,
+                                vozEstabilidad: Number(e.target.value)
+                              }))
+                            }
+                            className="mt-2.5 w-full accent-[#007BFF]"
+                          />
+                          <p className="mt-1 text-[11px] text-voxly-muted">
+                            Valores medios (0.50–0.65) suenan más humanos y menos
+                            monótonos.
+                          </p>
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between text-xs font-bold text-voxly-text">
+                            <span>Similitud</span>
+                            <span className="font-mono text-[#007BFF]">
+                              {globalVoiceDraft.vozSimilitud.toFixed(2)}
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={1}
+                            step={0.05}
+                            value={globalVoiceDraft.vozSimilitud}
+                            onChange={(e) =>
+                              setGlobalVoiceDraft((prev) => ({
+                                ...prev,
+                                vozSimilitud: Number(e.target.value)
+                              }))
+                            }
+                            className="mt-2.5 w-full accent-[#007BFF]"
+                          />
+                          <p className="mt-1 text-[11px] text-voxly-muted">
+                            Fidelidad respecto a la muestra original de la voz.
+                          </p>
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between text-xs font-bold text-voxly-text">
+                            <span>Velocidad de Habla</span>
+                            <span className="font-mono text-[#007BFF]">
+                              {globalVoiceDraft.vozVelocidad.toFixed(2)}x
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0.7}
+                            max={1.3}
+                            step={0.05}
+                            value={globalVoiceDraft.vozVelocidad}
+                            onChange={(e) =>
+                              setGlobalVoiceDraft((prev) => ({
+                                ...prev,
+                                vozVelocidad: Number(e.target.value)
+                              }))
+                            }
+                            className="mt-2.5 w-full accent-[#007BFF]"
+                          />
+                          <p className="mt-1 text-[11px] text-voxly-muted">
+                            1.00x es velocidad conversacional natural en Paraguay.
+                          </p>
+                        </div>
+                      </div>
+                    </section>
+
+                    {/* 2. Editor de Matriz de Planes con Concurrencia Escalable */}
+                    <section className="voxly-widget space-y-5 rounded-2xl border border-voxly-border bg-voxly-surface p-5 shadow-sm sm:p-6">
+                      <div>
+                        <h2 className="text-base font-bold text-voxly-text">
+                          Matriz Editable de Planes y Concurrencia Simultánea
+                        </h2>
+                        <p className="mt-0.5 text-xs text-voxly-muted">
+                          Al modificar un plan aquí, todas las organizaciones sin
+                          override comercial heredan instantáneamente los nuevos
+                          límites de llamadas simultáneas y minutos.
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+                        {(["ESENCIAL", "PRO", "ENTERPRISE"] as const).map(
+                          (planKey) => {
+                            const cfg = globalVoiceDraft.planesConfig[planKey];
+                            const accentBadge =
+                              planKey === "ENTERPRISE"
+                                ? "bg-[#2CEAA3]/15 text-[#2CEAA3]"
+                                : planKey === "PRO"
+                                  ? "bg-[#007BFF]/15 text-[#007BFF]"
+                                  : "bg-slate-500/20 text-voxly-muted";
+                            return (
+                              <div
+                                key={planKey}
+                                className="space-y-4 rounded-2xl border border-voxly-border bg-voxly-elevated p-4"
+                              >
+                                <div className="flex items-center justify-between border-b border-voxly-border pb-3">
+                                  <span className="text-sm font-extrabold text-voxly-text">
+                                    Plan {planKey}
+                                  </span>
+                                  <span
+                                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${accentBadge}`}
+                                  >
+                                    {cfg.maxLlamadasSimultaneas} en simultáneo
+                                  </span>
+                                </div>
+
+                                <label className="flex min-h-[44px] cursor-pointer items-center justify-between rounded-xl border border-voxly-border bg-voxly-surface px-3.5 py-2.5 text-xs">
+                                  <span className="font-semibold text-voxly-text">
+                                    Habilitar Bot de Llamadas IA
+                                  </span>
+                                  <input
+                                    type="checkbox"
+                                    checked={cfg.vozTelefonica}
+                                    onChange={(e) =>
+                                      setGlobalVoiceDraft((prev) => ({
+                                        ...prev,
+                                        planesConfig: {
+                                          ...prev.planesConfig,
+                                          [planKey]: {
+                                            ...prev.planesConfig[planKey],
+                                            vozTelefonica: e.target.checked
+                                          }
+                                        }
+                                      }))
+                                    }
+                                    className="h-4 w-4 accent-[#007BFF]"
+                                  />
+                                </label>
+
+                                <label className="flex min-h-[44px] cursor-pointer items-center justify-between rounded-xl border border-voxly-border bg-voxly-surface px-3.5 py-2.5 text-xs">
+                                  <span className="font-semibold text-voxly-text">
+                                    Permitir Voz Personalizada
+                                  </span>
+                                  <input
+                                    type="checkbox"
+                                    checked={cfg.vozPersonalizada}
+                                    onChange={(e) =>
+                                      setGlobalVoiceDraft((prev) => ({
+                                        ...prev,
+                                        planesConfig: {
+                                          ...prev.planesConfig,
+                                          [planKey]: {
+                                            ...prev.planesConfig[planKey],
+                                            vozPersonalizada: e.target.checked
+                                          }
+                                        }
+                                      }))
+                                    }
+                                    className="h-4 w-4 accent-[#007BFF]"
+                                  />
+                                </label>
+
+                                <div>
+                                  <label className="block text-[11px] font-bold text-voxly-text">
+                                    Llamadas Simultáneas Base
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={200}
+                                    value={cfg.maxLlamadasSimultaneas}
+                                    onChange={(e) =>
+                                      setGlobalVoiceDraft((prev) => ({
+                                        ...prev,
+                                        planesConfig: {
+                                          ...prev.planesConfig,
+                                          [planKey]: {
+                                            ...prev.planesConfig[planKey],
+                                            maxLlamadasSimultaneas: Math.max(
+                                              0,
+                                              Math.min(
+                                                200,
+                                                Number(e.target.value) || 0
+                                              )
+                                            )
+                                          }
+                                        }
+                                      }))
+                                    }
+                                    className="mt-1 min-h-[44px] w-full rounded-xl border border-voxly-border bg-voxly-surface px-3.5 py-2 font-mono text-xs text-voxly-text"
+                                  />
+                                </div>
+
+                                <div>
+                                  <label className="block text-[11px] font-bold text-voxly-text">
+                                    Minutos de Voz Incluidos / Mes
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={50000}
+                                    value={cfg.minutosIncluidos}
+                                    onChange={(e) =>
+                                      setGlobalVoiceDraft((prev) => ({
+                                        ...prev,
+                                        planesConfig: {
+                                          ...prev.planesConfig,
+                                          [planKey]: {
+                                            ...prev.planesConfig[planKey],
+                                            minutosIncluidos: Math.max(
+                                              0,
+                                              Math.min(
+                                                50000,
+                                                Number(e.target.value) || 0
+                                              )
+                                            )
+                                          }
+                                        }
+                                      }))
+                                    }
+                                    className="mt-1 min-h-[44px] w-full rounded-xl border border-voxly-border bg-voxly-surface px-3.5 py-2 font-mono text-xs text-voxly-text"
+                                  />
+                                </div>
+                              </div>
+                            );
+                          }
+                        )}
+                      </div>
+
+                      <div className="flex justify-end border-t border-voxly-border pt-4">
+                        <button
+                          type="submit"
+                          disabled={savingGlobalVoice}
+                          className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#007BFF] px-6 py-3 text-xs font-extrabold text-white shadow-sm transition hover:bg-[#0069D9] disabled:opacity-50 sm:w-auto"
+                        >
+                          <SvgIcon name="check" className="h-4 w-4" />
+                          <span>
+                            {savingGlobalVoice
+                              ? "Guardando cambios..."
+                              : "Guardar Voz Predeterminada y Matriz de Planes"}
+                          </span>
+                        </button>
+                      </div>
+                    </section>
+                  </form>
+
+                  {/* 3. Resumen Rápido de Concurrencia y Voces por Empresa */}
+                  <section className="voxly-widget space-y-4 rounded-2xl border border-voxly-border bg-voxly-surface p-5 shadow-sm sm:p-6">
+                    <div>
+                      <h2 className="text-base font-bold text-voxly-text">
+                        Concurrencia y Voces Activas por Empresa
+                      </h2>
+                      <p className="mt-0.5 text-xs text-voxly-muted">
+                        Accede directo al panel de cada restaurante para ajustar
+                        overrides de llamadas simultáneas, números VoIP o voz
+                        personalizada.
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                      {organizaciones.map((org) => {
+                        const basePlan =
+                          globalVoiceDraft.planesConfig[org.plan] ??
+                          DEFAULT_PLANES_CONFIG_VOZ[org.plan];
+                        const effectiveMax =
+                          org.maxLlamadasSimultaneas ??
+                          basePlan.maxLlamadasSimultaneas;
+                        const effectiveVoiceEnabled =
+                          org.habilitarVozTelefonica ?? basePlan.vozTelefonica;
+                        return (
+                          <div
+                            key={`org-plan-card-${org.id}`}
+                            className="flex flex-col justify-between gap-3 rounded-2xl border border-voxly-border bg-voxly-elevated p-4 sm:flex-row sm:items-center"
+                          >
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="text-sm font-bold text-voxly-text">
+                                  {org.nombre}
+                                </p>
+                                <span className="rounded bg-[#007BFF]/15 px-2 py-0.5 text-[10px] font-bold text-[#007BFF]">
+                                  {org.plan}
+                                </span>
+                                <span
+                                  className={`rounded px-2 py-0.5 text-[10px] font-bold ${
+                                    effectiveVoiceEnabled
+                                      ? "bg-[#2CEAA3]/15 text-[#2CEAA3]"
+                                      : "bg-slate-500/20 text-voxly-muted"
+                                  }`}
+                                >
+                                  {effectiveVoiceEnabled
+                                    ? `${effectiveMax} llamadas simultáneas`
+                                    : "Solo WhatsApp"}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-voxly-muted">
+                                Voz:{" "}
+                                <strong className="text-voxly-text">
+                                  {org.usaVozPersonalizada
+                                    ? "Personalizada de Marca"
+                                    : globalVoiceDraft.vozPredeterminadaNombre}
+                                </strong>{" "}
+                                • {org.minutosVozUsadosMes} /{" "}
+                                {org.limiteMinutosVoz} min usados
+                              </p>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedOrgId(org.id);
+                                setActiveModule("empresas");
+                              }}
+                              className="min-h-[42px] shrink-0 rounded-xl border border-voxly-border bg-voxly-surface px-4 py-2 text-xs font-bold text-voxly-text transition hover:border-[#007BFF] hover:text-[#007BFF]"
+                            >
+                              Configurar Bots
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                </div>
+              )}
+
+              {/* ================================================================
                   MÓDULO 7: TÉRMINOS DE USO
                   ================================================================ */}
               {activeModule === "terminos" && (
@@ -2746,7 +4040,7 @@ export function DeveloperHqApp({
           ==================================================================== */}
       <nav
         aria-label="Navegación móvil HQ"
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-white/10 bg-[#0B0F19] px-1 py-1.5 lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-1 overflow-x-auto border-t border-white/10 bg-[#0B0F19] px-2 py-1.5 lg:hidden"
       >
         {NAV_MODULES.map((mod) => {
           const isActive = activeModule === mod.key;
@@ -2758,8 +4052,8 @@ export function DeveloperHqApp({
                 setActiveModule(mod.key);
                 setSelectedOrgId(null);
               }}
-              className={`flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-[10px] font-semibold transition ${
-                isActive ? "text-[#007BFF]" : "text-slate-400"
+              className={`flex min-h-[46px] min-w-[68px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-2 py-1.5 text-[10px] font-semibold transition ${
+                isActive ? "bg-[#007BFF]/15 text-[#007BFF]" : "text-slate-400"
               }`}
             >
               <SvgIcon name={mod.key} className="h-4 w-4" />

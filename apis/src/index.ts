@@ -58,11 +58,19 @@ export {
 
 export type {
   AudioMimeType,
+  NormalizedTranscriptLine,
+  NormalizedVoiceToolCall,
+  NormalizedVoiceWebhookEventType,
+  ParsedVoiceWebhookEvent,
   SpeechToTextRequest,
   SpeechToTextResult,
+  SyncVoiceAssistantInput,
+  SyncVoiceAssistantResult,
   TextToSpeechRequest,
   TextToSpeechResult,
-  VoiceProvider
+  VoiceProvider,
+  VoiceTelephonyProvider,
+  VoiceTelephonyToolSpec
 } from "./voz/index.js";
 
 export {
@@ -71,6 +79,11 @@ export {
   type ElevenLabsTtsResult,
   type ResolveVoiceSelectionInput
 } from "./voz/elevenlabs.client.js";
+
+export {
+  VapiTelephonyClient,
+  type VapiTelephonyClientConfig
+} from "./voz/vapi-telephony.client.js";
 
 export {
   GoogleCalendarClient,

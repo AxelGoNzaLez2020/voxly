@@ -19,7 +19,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.json",
-    "test": "node --import tsx --test src/index.test.ts src/whatsapp-brain.test.ts"
+    "test": "node --import tsx --test src/index.test.ts src/whatsapp-brain.test.ts src/voz-concurrencia.test.ts"
   },
   "devDependencies": {
     "@types/node": "^22.13.5",

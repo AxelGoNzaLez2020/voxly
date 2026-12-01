@@ -686,7 +686,8 @@ export async function registerReservasRoutes(
           sucursalId: resolved.sucursalId,
           clienteId: updated.cliente_id,
           telefonoCliente: updated.telefono_cliente,
-          rawMessage
+          rawMessage,
+          categoriaNotificacion: "RESERVA"
         });
       }
 

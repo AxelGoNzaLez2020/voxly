@@ -2120,7 +2120,8 @@ export async function registerOperacionRoutes(
             sucursalId: resolved.sucursalId,
             clienteId: pedido.cliente_id,
             telefonoCliente: pedido.cliente.telefono,
-            rawMessage: `Confirmado. Tu pedido #${updated.numero_diario} ya está en cocina.`
+            rawMessage: `Confirmado. Tu pedido #${updated.numero_diario} ya está en cocina.`,
+            categoriaNotificacion: "PEDIDO"
           });
         } else if (nextEstado === "EN_CAMINO") {
           void sendOrderOrReservationWhatsAppNotification({
@@ -2129,7 +2130,8 @@ export async function registerOperacionRoutes(
             sucursalId: resolved.sucursalId,
             clienteId: pedido.cliente_id,
             telefonoCliente: pedido.cliente.telefono,
-            rawMessage: `Tu pedido #${updated.numero_diario} ya salió en camino.`
+            rawMessage: `Tu pedido #${updated.numero_diario} ya salió en camino.`,
+            categoriaNotificacion: "PEDIDO"
           });
         }
       }
@@ -2483,7 +2485,8 @@ export async function registerOperacionRoutes(
         sucursalId: resolved.sucursalId,
         clienteId: pedido.cliente_id,
         telefonoCliente: pedido.cliente.telefono,
-        rawMessage: `Tu pedido #${updated.numero_diario} ya está listo. Podés pasar a retirar por el local.`
+        rawMessage: `Tu pedido #${updated.numero_diario} ya está listo. Podés pasar a retirar por el local.`,
+        categoriaNotificacion: "PEDIDO"
       });
     }
 
