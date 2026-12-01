@@ -420,8 +420,8 @@ export function TenantNavSidebar({
       data-theme={isLightMode ? "hybrid-light" : "dark-bento"}
       className="flex min-h-[100dvh] flex-col bg-voxly-bg text-voxly-text transition-colors duration-200 lg:flex-row"
     >
-      {/* Sidebar fijo oscuro de alto contraste */}
-      <aside className="no-print flex w-full flex-col justify-between border-b border-white/10 bg-[#0B0F19] px-5 py-4 text-white lg:min-h-[100dvh] lg:w-72 lg:shrink-0 lg:border-b-0 lg:border-r">
+      {/* Sidebar fijo oscuro de alto contraste (acompaña el scroll en escritorio) */}
+      <aside className="no-print flex w-full flex-col justify-between border-b border-white/10 bg-[#0B0F19] px-5 py-4 text-white lg:sticky lg:top-0 lg:h-[100dvh] lg:w-72 lg:shrink-0 lg:overflow-y-auto lg:border-b-0 lg:border-r">
         <div>
           <div className="flex items-center justify-between">
             <VoxlyLogo variant="dark-bg" className="h-9 w-auto" />

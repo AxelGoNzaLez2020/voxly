@@ -214,10 +214,37 @@ function ConfiguracionContent() {
         setEmiteFacturaRuc(data.configuracion.emiteFacturaRuc ?? true);
         setDatosTransferencia(data.configuracion.datosTransferencia ?? "");
         if (data.configuracion.horariosAtencionJson) {
+          const extractReadableSchedule = (val: unknown): string => {
+            if (typeof val === "string") {
+              const trimmed = val.trim();
+              if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+                try {
+                  return extractReadableSchedule(JSON.parse(trimmed));
+                } catch {
+                  return trimmed;
+                }
+              }
+              return trimmed;
+            }
+            if (val && typeof val === "object") {
+              const obj = val as Record<string, unknown>;
+              if (typeof obj["resumen"] === "string") {
+                return extractReadableSchedule(obj["resumen"]);
+              }
+              const parts: string[] = [];
+              if (typeof obj["dias"] === "string") parts.push(obj["dias"]);
+              if (typeof obj["almuerzo"] === "string") {
+                parts.push(`Almuerzo: ${obj["almuerzo"]}`);
+              }
+              if (typeof obj["cena"] === "string") {
+                parts.push(`Cena: ${obj["cena"]}`);
+              }
+              if (parts.length > 0) return parts.join(" • ");
+            }
+            return "Lunes a Domingo • Almuerzo: 11:30 a 15:30 • Cena: 18:30 a 23:45";
+          };
           setHorariosAtencionTexto(
-            typeof data.configuracion.horariosAtencionJson === "string"
-              ? data.configuracion.horariosAtencionJson
-              : JSON.stringify(data.configuracion.horariosAtencionJson)
+            extractReadableSchedule(data.configuracion.horariosAtencionJson)
           );
         }
         setInstruccionesExtraLocal(

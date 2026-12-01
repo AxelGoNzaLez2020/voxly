@@ -981,9 +981,9 @@ export function DeveloperHqApp({
       className="flex min-h-[100dvh] flex-col bg-voxly-bg text-voxly-text transition-colors duration-200 lg:flex-row"
     >
       {/* ====================================================================
-          SIDEBAR FIJO EN ESCRITORIO (#0B0F19 — COLOR ÚNICO #007BFF)
+          SIDEBAR FIJO EN ESCRITORIO (#0B0F19 — ACOMPAÑA EL SCROLL)
           ==================================================================== */}
-      <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-white/10 bg-[#0B0F19] p-5 text-white lg:flex">
+      <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-white/10 bg-[#0B0F19] p-5 text-white lg:sticky lg:top-0 lg:flex lg:h-[100dvh] lg:overflow-y-auto">
         <div>
           <div className="flex items-center justify-between">
             <VoxlyLogo variant="dark-bg" className="h-9 w-auto" />
