@@ -33,6 +33,7 @@ interface ConfiguracionSucursalData {
   readonly nombre: string;
   readonly ciudad: string | null;
   readonly direccion: string | null;
+  readonly ubicacionMapsUrl?: string | null;
   readonly telefonoLocal: string | null;
   readonly telefonoEmergencia: string | null;
   readonly whatsappNumero?: string | null;
@@ -151,6 +152,9 @@ function ConfiguracionContent() {
     "Lunes a Domingo: 11:30 a 15:30 y 18:30 a 23:45"
   );
   const [instruccionesExtraLocal, setInstruccionesExtraLocal] = useState("");
+  const [direccionLocal, setDireccionLocal] = useState("");
+  const [ciudadLocal, setCiudadLocal] = useState("");
+  const [ubicacionMapsUrl, setUbicacionMapsUrl] = useState("");
   const [logoUrlInput, setLogoUrlInput] = useState("");
 
   // Formulario de Nuevo Empleado con PIN Individual
@@ -254,6 +258,9 @@ function ConfiguracionContent() {
         setInstruccionesExtraLocal(
           data.configuracion.instruccionesExtraLocal ?? ""
         );
+        setDireccionLocal(data.configuracion.direccion ?? "");
+        setCiudadLocal(data.configuracion.ciudad ?? "");
+        setUbicacionMapsUrl(data.configuracion.ubicacionMapsUrl ?? "");
         setLogoUrlInput(data.configuracion.logoUrl ?? "");
       } catch {
         setErrorMessage("Error de red al obtener la configuración.");
@@ -432,6 +439,9 @@ function ConfiguracionContent() {
               resumen: horariosAtencionTexto.trim()
             },
             instrucciones_extra_local: instruccionesExtraLocal.trim() || null,
+            direccion: direccionLocal.trim() || null,
+            ciudad: ciudadLocal.trim() || null,
+            ubicacion_maps_url: ubicacionMapsUrl.trim() || null,
             logo_url: logoUrlInput.trim() || null
           })
         }
@@ -582,10 +592,7 @@ function ConfiguracionContent() {
       <div className="space-y-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#007BFF]/15 px-3 py-1 text-xs font-bold text-[#007BFF]">
-              Seguridad de Planta • PIN Individual por Empleado
-            </span>
-            <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
+            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
               Configuración Operativa y PINs
             </h1>
             <p className="mt-1 text-xs text-voxly-muted">
@@ -882,6 +889,98 @@ function ConfiguracionContent() {
                       placeholder="Ej. Tiempo estimado de delivery 35 min. Contamos con estacionamiento propio sin costo."
                       className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2.5 text-xs text-voxly-text"
                     />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-voxly-text">
+                      Dirección Exacta del Local (para que la IA la comparta)
+                    </label>
+                    <input
+                      type="text"
+                      value={direccionLocal}
+                      onChange={(e) => setDireccionLocal(e.target.value)}
+                      placeholder="Ej. Av. Santa Teresa esq. Aviadores del Chaco 1450"
+                      className="mt-1 min-h-[42px] w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2 text-xs text-voxly-text"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-voxly-text">
+                      Ciudad / Barrio
+                    </label>
+                    <input
+                      type="text"
+                      value={ciudadLocal}
+                      onChange={(e) => setCiudadLocal(e.target.value)}
+                      placeholder="Ej. Asunción"
+                      className="mt-1 min-h-[42px] w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2 text-xs text-voxly-text"
+                    />
+                  </div>
+
+                  <div className="md:col-span-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="block text-xs font-semibold text-voxly-text">
+                        Enlace de Google Maps o Pin GPS Oficial del Local
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (
+                              typeof navigator === "undefined" ||
+                              !navigator.geolocation
+                            ) {
+                              setErrorMessage(
+                                "Tu navegador no soporta geolocalización; pega el enlace de Google Maps manualmente."
+                              );
+                              return;
+                            }
+                            navigator.geolocation.getCurrentPosition(
+                              (pos) => {
+                                const lat = pos.coords.latitude.toFixed(6);
+                                const lng = pos.coords.longitude.toFixed(6);
+                                setUbicacionMapsUrl(
+                                  `https://maps.google.com/?q=${lat},${lng}`
+                                );
+                                setStatusMessage(
+                                  "Coordenadas GPS capturadas. Pulsa Guardar Datos Vivos para aplicarlas a la IA."
+                                );
+                              },
+                              () => {
+                                setErrorMessage(
+                                  "No se pudo obtener permiso de ubicación. Pega el enlace de Google Maps manualmente."
+                                );
+                              }
+                            );
+                          }}
+                          className="min-h-[32px] rounded-lg border border-[#007BFF]/45 bg-[#007BFF]/10 px-2.5 py-1 text-[11px] font-bold text-[#007BFF] transition hover:bg-[#007BFF] hover:text-white"
+                        >
+                          Usar GPS actual
+                        </button>
+                        {ubicacionMapsUrl.trim() && (
+                          <a
+                            href={ubicacionMapsUrl.trim()}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="min-h-[32px] rounded-lg border border-voxly-border bg-voxly-elevated px-2.5 py-1 text-[11px] font-bold text-voxly-text hover:border-[#007BFF]"
+                          >
+                            Probar enlace
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                    <input
+                      type="text"
+                      value={ubicacionMapsUrl}
+                      onChange={(e) => setUbicacionMapsUrl(e.target.value)}
+                      placeholder="https://maps.app.goo.gl/... o https://maps.google.com/?q=-25.28219,-57.56312"
+                      className="mt-1 min-h-[42px] w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2 font-mono text-xs text-voxly-text"
+                    />
+                    <p className="mt-1 text-[11px] text-voxly-muted">
+                      Si un cliente pregunta dónde queda tu local, la IA
+                      compartirá la dirección exacta junto con este enlace de
+                      Google Maps.
+                    </p>
                   </div>
 
                   <div>

@@ -347,6 +347,19 @@ export function ChatBotSimulator({
             >
               Probar Reserva
             </button>
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() =>
+                void sendSimulatedMessage({
+                  mensaje:
+                    "¿Aceptan pago con cheque o tienen salón VIP privado con DJ para 80 personas?"
+                })
+              }
+              className="min-h-[38px] rounded-xl border border-amber-500/45 bg-amber-500/10 px-3 py-1.5 text-[11px] font-bold text-amber-400 transition hover:bg-amber-500 hover:text-slate-950 disabled:opacity-50"
+            >
+              Probar &ldquo;No sé&rdquo; → Alerta Caja
+            </button>
           </div>
 
           {/* Input de envío */}
@@ -438,6 +451,20 @@ export function ChatBotSimulator({
                     {lastInspector.vozResuelta}
                   </p>
                 </div>
+
+                {lastInspector.toolsEjecutadas.some(
+                  (t) => t.nombre === "derivarACajaHumano"
+                ) && (
+                  <div className="rounded-xl border border-amber-500/50 bg-amber-500/15 p-3">
+                    <p className="text-[10px] font-extrabold uppercase text-amber-400">
+                      Alerta Disparada a Terminal Caja
+                    </p>
+                    <p className="mt-1 text-xs font-semibold text-voxly-text">
+                      El bot pausó la conversación para que una persona real
+                      tome el control.
+                    </p>
+                  </div>
+                )}
 
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-wider text-voxly-muted">

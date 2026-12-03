@@ -399,21 +399,7 @@ export default function TenantDashboardPage() {
               ================================================================ */}
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-2 rounded-full bg-[#007BFF]/15 px-3 py-1 text-xs font-semibold text-[#007BFF]">
-                  {selectedBranchId === "ALL"
-                    ? "Centro Ejecutivo Multi-Sucursal"
-                    : `Sucursal: ${activeBranch?.nombre ?? "Casa Matriz"}`}
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-voxly-border bg-voxly-surface px-3 py-1 text-xs font-semibold text-voxly-muted">
-                  <span className="h-2 w-2 rounded-full bg-[#007BFF]" />
-                  <span>
-                    WhatsApp {activeBranch?.whatsappStatus ?? "DESCONECTADO"}
-                  </span>
-                </span>
-              </div>
-
-              <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
+              <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
                 Bienvenido, {cleanUserName}
               </h1>
               <p className="mt-1 text-xs text-voxly-muted sm:text-sm">

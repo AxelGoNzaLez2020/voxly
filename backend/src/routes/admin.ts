@@ -670,21 +670,45 @@ export async function registerAdminRoutes(
         return reply.code(400).send({ status: "error", code: "INVALID_PAYLOAD" });
       }
 
+      const targetActivo = body.data.activo;
+      const sucursalesOrg = await prisma.sucursal.findMany({
+        where: { organizacion_id: id },
+        select: { id: true, evolution_instance: true, whatsapp_conectado: true }
+      });
+
       const updated = await prisma.$transaction(async (tx) => {
         const org = await tx.organizacion.update({
           where: { id },
-          data: { activo: body.data.activo }
+          data: { activo: targetActivo }
+        });
+
+        // Baja total automática: si se suspende/da de baja, apaga bots de WhatsApp, Voz IA y marca WhatsApp desconectado
+        await tx.sucursal.updateMany({
+          where: { organizacion_id: id },
+          data: targetActivo
+            ? {
+                bot_whatsapp_activo: true,
+                bot_voz_activo: true
+              }
+            : {
+                bot_whatsapp_activo: false,
+                bot_voz_activo: false,
+                whatsapp_conectado: false
+              }
         });
 
         await tx.auditLog.create({
           data: {
             actor_id: actorId,
             organizacion_id: org.id,
-            accion: "TOGGLE_KILL_SWITCH",
+            accion: targetActivo
+              ? "REACTIVAR_ORG_Y_BOTS"
+              : "DAR_DE_BAJA_ORG_Y_APAGAR_BOTS",
             detalle_json: {
               nivel: "ORGANIZACION",
               nombre: org.nombre,
-              nuevoEstadoActivo: org.activo
+              nuevoEstadoActivo: org.activo,
+              sucursalesAfectadas: sucursalesOrg.length
             },
             ip: request.ip
           }
@@ -693,11 +717,28 @@ export async function registerAdminRoutes(
         return org;
       });
 
+      // Si se dio de baja, cerrar sesión de todas sus instancias en Evolution API de forma segura
+      if (!targetActivo) {
+        for (const suc of sucursalesOrg) {
+          if (suc.evolution_instance) {
+            try {
+              await whatsappProvider.logoutInstance(
+                id,
+                suc.evolution_instance
+              );
+            } catch {
+              // Tolerante a fallos si Evolution API no está levantado en local
+            }
+          }
+        }
+      }
+
       return reply.send({
         status: "ok",
         organizacion: {
           id: updated.id,
-          activo: updated.activo
+          activo: updated.activo,
+          sucursalesAfectadas: sucursalesOrg.length
         }
       });
     }

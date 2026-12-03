@@ -3881,10 +3881,7 @@ export function DeveloperHqApp({
                 <div className="space-y-6">
                   <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
                     <div>
-                      <span className="rounded-full bg-[#007BFF]/15 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#007BFF]">
-                        Centro Global de Telefonía IA • Fase 4
-                      </span>
-                      <h1 className="mt-2 text-xl font-bold text-voxly-text sm:text-2xl">
+                      <h1 className="text-xl font-bold text-voxly-text sm:text-2xl">
                         Bots, Voces y Matriz de Planes
                       </h1>
                       <p className="mt-1 text-xs text-voxly-muted">

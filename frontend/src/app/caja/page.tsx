@@ -196,6 +196,17 @@ function CajaKanbanContent() {
   });
 
   const alarmIntervalRef = useRef<number | null>(null);
+  const [humanAlerts, setHumanAlerts] = useState<
+    Array<{
+      readonly id: string;
+      readonly conversacionId: string;
+      readonly clienteNombre: string;
+      readonly telefono: string;
+      readonly motivo: string;
+      readonly resumenConsulta: string;
+      readonly hora: string;
+    }>
+  >([]);
 
   useEffect(() => {
     try {
@@ -315,6 +326,46 @@ function CajaKanbanContent() {
       void loadCajaOrders();
     });
 
+    es.addEventListener("chat:alerta_humana", (rawEvt) => {
+      if (soundEnabled) playCajaAlarmTone();
+      try {
+        const parsed = JSON.parse(
+          (rawEvt as MessageEvent<string>).data
+        ) as {
+          data?: {
+            conversacionId?: string;
+            clienteNombre?: string;
+            telefono?: string;
+            motivo?: string;
+            resumenConsulta?: string;
+          };
+        };
+        const d = parsed.data ?? {};
+        const hora = new Intl.DateTimeFormat("es-PY", {
+          timeZone: "America/Asuncion",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false
+        }).format(new Date());
+        setHumanAlerts((prev) => [
+          {
+            id: `ha_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            conversacionId: d.conversacionId ?? "",
+            clienteNombre: d.clienteNombre ?? "Cliente WhatsApp",
+            telefono: d.telefono ?? "",
+            motivo: d.motivo ?? "Consulta fuera del alcance del bot",
+            resumenConsulta:
+              d.resumenConsulta ??
+              "El bot pausó el chat y respondió 'Un segundo, ya te confirmo.'",
+            hora
+          },
+          ...prev.slice(0, 4)
+        ]);
+      } catch {
+        // Ignora
+      }
+    });
+
     const pollInterval = window.setInterval(() => {
       void loadCajaOrders();
     }, 12000);
@@ -336,7 +387,7 @@ function CajaKanbanContent() {
       window.clearInterval(alarmIntervalRef.current);
       alarmIntervalRef.current = null;
     }
-    if (soundEnabled && nuevosPedidos.length > 0) {
+    if (soundEnabled && (nuevosPedidos.length > 0 || humanAlerts.length > 0)) {
       playCajaAlarmTone();
       alarmIntervalRef.current = window.setInterval(() => {
         playCajaAlarmTone();
@@ -347,7 +398,7 @@ function CajaKanbanContent() {
         window.clearInterval(alarmIntervalRef.current);
       }
     };
-  }, [nuevosPedidos.length, soundEnabled]);
+  }, [nuevosPedidos.length, humanAlerts.length, soundEnabled]);
 
   async function handleTransitionStatus(
     pedido: CajaPedidoDto,
@@ -937,6 +988,60 @@ function CajaKanbanContent() {
           </button>
         </div>
       </header>
+
+      {humanAlerts.length > 0 && (
+        <div className="no-print mx-4 mt-3 space-y-2.5 sm:mx-6">
+          {humanAlerts.map((alert) => (
+            <div
+              key={alert.id}
+              role="alert"
+              className="flex flex-col justify-between gap-3 rounded-2xl border-2 border-amber-500 bg-amber-500/15 px-4 py-3.5 shadow-lg sm:flex-row sm:items-center"
+            >
+              <div className="space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="h-2.5 w-2.5 animate-ping rounded-full bg-amber-400" />
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-amber-400">
+                    Atención Humana Requerida • Bot Pausado ({alert.hora})
+                  </p>
+                </div>
+                <p className="text-sm font-bold text-voxly-text">
+                  {alert.clienteNombre}
+                  {alert.telefono ? ` (${alert.telefono})` : ""} — {alert.motivo}
+                </p>
+                <p className="text-xs text-voxly-muted">
+                  Consulta del cliente: &ldquo;{alert.resumenConsulta}&rdquo;
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {sessionRole !== "PIN_CAJA" && (
+                  <Link
+                    href={`/dashboard/chats${
+                      sucursal?.id
+                        ? `?sucursalId=${encodeURIComponent(sucursal.id)}`
+                        : ""
+                    }`}
+                    className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-amber-500 px-4 py-2 text-xs font-extrabold text-slate-950 transition hover:bg-amber-400"
+                  >
+                    Tomar Control en Chats
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setHumanAlerts((prev) =>
+                      prev.filter((item) => item.id !== alert.id)
+                    )
+                  }
+                  className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-amber-500/50 bg-voxly-surface px-3.5 py-2 text-xs font-bold text-voxly-text hover:border-amber-400"
+                >
+                  Ya lo atendí
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {statusBanner && (
         <div className="no-print mx-4 mt-3 rounded-xl border border-[#007BFF]/40 bg-[#007BFF]/10 px-4 py-2.5 text-xs font-semibold text-[#007BFF] sm:mx-6">

@@ -334,6 +334,34 @@ function getAgentToolsDefinition(): WhatsAppAgentToolDefinition[] {
         },
         required: ["nombre_cliente", "cantidad_personas", "fecha_hora_inicio"]
       }
+    },
+    {
+      name: "derivarACajaHumano",
+      description:
+        "OBLIGATORIO cuando el cliente pregunta algo que NO está en el menú, zonas, horarios ni notas del local, o pide algo fuera de tu alcance (alergias específicas, descuentos especiales, reclamos, eventos privados, formas de pago no listadas, ubicación del delivery). Activa una alerta inmediata en la Terminal de Caja y pausa el bot para que una persona real tome el control. Después de llamarla, responde ÚNICAMENTE 'Un segundo, ya te confirmo.' o 'Un segundo, ya se lo confirmo.'.",
+      parameters: {
+        type: "object",
+        properties: {
+          motivo: {
+            type: "string",
+            description: "Motivo corto (ej. 'Consulta sobre pago con cheque / evento privado')"
+          },
+          resumen_consulta: {
+            type: "string",
+            description: "Resumen breve de lo que preguntó el cliente para el cajero"
+          }
+        },
+        required: ["motivo", "resumen_consulta"]
+      }
+    },
+    {
+      name: "enviarUbicacionLocal",
+      description:
+        "Devuelve la dirección oficial y el enlace directo de Google Maps del restaurante para enviárselo al cliente cuando pregunta dónde queda el local.",
+      parameters: {
+        type: "object",
+        properties: {}
+      }
     }
   ];
 }
@@ -468,6 +496,10 @@ export async function registerWhatsAppChatsRoutes(
         "PROFESIONAL_CERCANO") as NivelFormalidadBot,
       nivelEmojis: (org.nivel_emojis ?? "NINGUNO") as NivelEmojisBot,
       nombreAsistente: org.nombre_asistente,
+      saludoWhatsappPersonalizado: sucursal.saludo_whatsapp_personalizado,
+      direccionLocal: sucursal.direccion,
+      ciudadLocal: sucursal.ciudad,
+      ubicacionMapsUrl: sucursal.ubicacion_maps_url,
       tieneMenuPdf: Boolean(sucursal.menu_pdf_url),
       aceptaDelivery: sucursal.acepta_delivery,
       aceptaRetiro: sucursal.acepta_retiro,
@@ -1160,6 +1192,77 @@ export async function registerWhatsAppChatsRoutes(
             reserva_id: createdReserva.id,
             sincronizado_google_calendar: Boolean(googleEventId),
             mensaje: `Reserva confirmada a nombre de ${nombreReserva} para ${cantPersonas} personas.`
+          };
+        }
+
+        case "derivarACajaHumano": {
+          const motivo =
+            typeof args["motivo"] === "string" && args["motivo"].trim()
+              ? args["motivo"].trim()
+              : "Consulta fuera del alcance del bot";
+          const resumenConsulta =
+            typeof args["resumen_consulta"] === "string" &&
+            args["resumen_consulta"].trim()
+              ? args["resumen_consulta"].trim()
+              : params.burstItems.map((b) => b.texto).join(" ").slice(0, 220);
+
+          await prisma.conversacion.update({
+            where: { id: params.conversacionId },
+            data: { requiere_atencion_humana: true }
+          });
+
+          await setBotPauseState(
+            env,
+            params.conversacionId,
+            sucursal.id,
+            params.telefonoCliente,
+            true
+          );
+
+          emitBranchRealtimeEvent({
+            event: "chat:alerta_humana",
+            organizacionId: org.id,
+            sucursalId: sucursal.id,
+            data: {
+              conversacionId: params.conversacionId,
+              clienteNombre: cliente?.nombre ?? "Cliente WhatsApp",
+              telefono: params.telefonoCliente,
+              motivo,
+              resumenConsulta
+            }
+          });
+
+          return {
+            ok: true,
+            derivado_a_caja: true,
+            bot_pausado: true,
+            instruccion_final:
+              'Responde ÚNICAMENTE con "Un segundo, ya te confirmo." (o "Un segundo, ya se lo confirmo." si usás trato formal) y no agregues nada más.'
+          };
+        }
+
+        case "enviarUbicacionLocal": {
+          const direccionTexto = [sucursal.direccion, sucursal.ciudad]
+            .filter(Boolean)
+            .join(", ");
+          const mapsUrl = sucursal.ubicacion_maps_url?.trim()
+            ? sucursal.ubicacion_maps_url.trim()
+            : direccionTexto
+              ? `https://maps.google.com/?q=${encodeURIComponent(
+                  `${org.nombre} ${sucursal.nombre} ${direccionTexto}`
+                )}`
+              : "";
+          if (!direccionTexto && !mapsUrl) {
+            return {
+              ok: false,
+              mensaje:
+                "La dirección aún no está cargada en la sucursal. Usa derivarACajaHumano."
+            };
+          }
+          return {
+            ok: true,
+            direccion: direccionTexto || sucursal.nombre,
+            google_maps_url: mapsUrl
           };
         }
 
@@ -2310,6 +2413,26 @@ export async function registerWhatsAppChatsRoutes(
           ? "Voz Personalizada"
           : "Voz Oficial Voxly";
 
+      if (!sucursal.bot_whatsapp_activo) {
+        return reply.send({
+          status: "ok",
+          openaiConfigurado: true,
+          avisoConfiguracion:
+            "El switch 'Bot Encendido' de WhatsApp está apagado para esta sucursal. Actívalo en la pestaña Chatbot WhatsApp para volver a responder automáticamente.",
+          respuesta:
+            "[Bot WhatsApp apagado en esta sucursal — no se enviaría respuesta automática al cliente.]",
+          adjuntoPdfUrl: null,
+          audioPreviewBase64: null,
+          modoReal: d.modoReal,
+          inspector: {
+            toolsEjecutadas: [],
+            latenciaTotalMs: Date.now() - startedAtMs,
+            emojisFiltrados: 0,
+            vozResuelta: vozResueltaLabel
+          }
+        });
+      }
+
       const isOpenAiConfigured =
         env.OPENAI_API_KEY.trim().length > 20 &&
         !env.OPENAI_API_KEY.includes("placeholder") &&
@@ -2432,6 +2555,10 @@ export async function registerWhatsAppChatsRoutes(
           "PROFESIONAL_CERCANO") as NivelFormalidadBot,
         nivelEmojis: (org.nivel_emojis ?? "NINGUNO") as NivelEmojisBot,
         nombreAsistente: org.nombre_asistente,
+        saludoWhatsappPersonalizado: sucursal.saludo_whatsapp_personalizado,
+        direccionLocal: sucursal.direccion,
+        ciudadLocal: sucursal.ciudad,
+        ubicacionMapsUrl: sucursal.ubicacion_maps_url,
         tieneMenuPdf: Boolean(sucursal.menu_pdf_url),
         aceptaDelivery: sucursal.acepta_delivery,
         aceptaRetiro: sucursal.acepta_retiro,
@@ -2910,6 +3037,87 @@ export async function registerWhatsAppChatsRoutes(
                 mensaje: `Reserva confirmada para ${nombreRes} (${cant} personas).`
               };
               summary = `Reserva REAL creada (${cant} pers.)`;
+              break;
+            }
+
+            case "derivarACajaHumano": {
+              const motivo =
+                typeof args["motivo"] === "string" && args["motivo"].trim()
+                  ? args["motivo"].trim()
+                  : "Consulta fuera del alcance del bot";
+              const resumenConsulta =
+                typeof args["resumen_consulta"] === "string" &&
+                args["resumen_consulta"].trim()
+                  ? args["resumen_consulta"].trim()
+                  : d.mensaje.slice(0, 220);
+
+              if (d.modoReal && conversacionId) {
+                await prisma.conversacion.update({
+                  where: { id: conversacionId },
+                  data: { requiere_atencion_humana: true }
+                });
+                await setBotPauseState(
+                  env,
+                  conversacionId,
+                  sucursal.id,
+                  telefonoClean,
+                  true
+                );
+              }
+
+              // Disparar alerta en tiempo real a la Terminal de Caja (/caja)
+              emitBranchRealtimeEvent({
+                event: "chat:alerta_humana",
+                organizacionId: org.id,
+                sucursalId: sucursal.id,
+                data: {
+                  conversacionId: conversacionId ?? `sim_${Date.now()}`,
+                  clienteNombre: cliente?.nombre ?? "Cliente Simulador",
+                  telefono: telefonoClean,
+                  motivo,
+                  resumenConsulta,
+                  esSimulacion: !d.modoReal
+                }
+              });
+
+              result = {
+                ok: true,
+                derivado_a_caja: true,
+                bot_pausado: true,
+                instruccion_final:
+                  'Responde ÚNICAMENTE con "Un segundo, ya te confirmo." (o "Un segundo, ya se lo confirmo." si usás trato formal) y no agregues nada más.'
+              };
+              summary = d.modoReal
+                ? `Alerta REAL enviada a /caja y bot pausado: ${motivo}`
+                : `Alerta disparada a /caja (sandbox): ${motivo}`;
+              break;
+            }
+
+            case "enviarUbicacionLocal": {
+              const direccionTexto = [sucursal.direccion, sucursal.ciudad]
+                .filter(Boolean)
+                .join(", ");
+              const mapsUrl = sucursal.ubicacion_maps_url?.trim()
+                ? sucursal.ubicacion_maps_url.trim()
+                : direccionTexto
+                  ? `https://maps.google.com/?q=${encodeURIComponent(
+                      `${org.nombre} ${sucursal.nombre} ${direccionTexto}`
+                    )}`
+                  : "";
+              if (!direccionTexto && !mapsUrl) {
+                result = {
+                  ok: false,
+                  mensaje: "Dirección no configurada en esta sucursal."
+                };
+                summary = "Sin dirección configurada en la sucursal";
+                break;
+              }
+              result = {
+                ok: true,
+                direccion: direccionTexto || sucursal.nombre,
+                google_maps_url: mapsUrl
+              };
+              summary = `Ubicación del local enviada (${direccionTexto || "Google Maps"})`;
               break;
             }
 

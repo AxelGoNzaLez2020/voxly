@@ -258,6 +258,7 @@ model Sucursal {
   codigo_acceso               String?  @unique
   direccion                   String?
   ciudad                      String?
+  ubicacion_maps_url          String?
   telefono_local              String?
   telefono_emergencia         String?
   es_casa_matriz              Boolean  @default(false)

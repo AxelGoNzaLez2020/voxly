@@ -553,10 +553,7 @@ function LlamadasHistoryContent() {
         {/* Cabecera + Simulador de Verificación */}
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#007BFF]/15 px-3 py-1 text-xs font-bold text-[#007BFF]">
-              Telefonía Concurrente IA • Registro y Auditoría de Voz
-            </span>
-            <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-voxly-text sm:text-3xl">
+            <h1 className="text-2xl font-bold tracking-tight text-voxly-text sm:text-3xl">
               Historial de Llamadas
             </h1>
           </div>

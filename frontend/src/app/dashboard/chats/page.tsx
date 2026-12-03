@@ -638,10 +638,7 @@ function ChatsMonitorContent() {
         {/* Encabezado + Barra de Prueba en Vivo del Pipeline Fase 3 */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#2CEAA3]/15 px-3 py-1 text-xs font-bold text-[#2CEAA3]">
-              WhatsApp IA Humano • Cero Emojis • Tiempo Real
-            </span>
-            <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-voxly-text">
+            <h1 className="text-2xl font-bold tracking-tight text-voxly-text">
               Monitoreo de Chats y Memoria del Cliente
             </h1>
           </div>

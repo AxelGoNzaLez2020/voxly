@@ -569,17 +569,7 @@ function MenuCatalogContent() {
         {/* Encabezado y Acciones Principales */}
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#007BFF]/15 px-3 py-1 text-xs font-bold text-[#007BFF]">
-                Catálogo Multi-Sucursal • Redis Live
-              </span>
-              {branchInfo?.menuPdfUrl && (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#007BFF]/40 bg-[#007BFF]/10 px-3 py-1 text-xs font-bold text-[#007BFF]">
-                  PDF de Carta Activo
-                </span>
-              )}
-            </div>
-            <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
+            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
               Catálogo, Costos e Importador IA
             </h1>
             <p className="mt-1 text-xs text-voxly-muted">

@@ -358,10 +358,7 @@ function ReportesContent() {
       <div className="no-print space-y-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#007BFF]/15 px-3 py-1 text-xs font-bold text-[#007BFF]">
-              Conciliación Digital • Costo Snapshot Congelado
-            </span>
-            <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
+            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
               Reportes y Conciliación
             </h1>
             <p className="mt-1 text-xs text-voxly-muted">

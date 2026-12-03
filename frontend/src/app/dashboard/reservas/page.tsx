@@ -552,27 +552,7 @@ function ReservasContent() {
         {/* Encabezado y Controles de Vista */}
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#007BFF]/15 px-3 py-1 text-xs font-bold text-[#007BFF]">
-                Control de Cupos en Vivo • Motor Determinista
-              </span>
-              {sucursal?.googleCalendarConectado ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#007BFF]/40 bg-[#007BFF]/10 px-3 py-1 text-xs font-bold text-[#007BFF]">
-                  <CalendarCheckSvgIcon />
-                  <span>Google Calendar Conectado</span>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setActiveView("AJUSTES")}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-voxly-border bg-voxly-surface px-3 py-1 text-xs font-semibold text-voxly-muted hover:border-[#007BFF] hover:text-voxly-text"
-                >
-                  <span>Vincular Google Calendar</span>
-                </button>
-              )}
-            </div>
-
-            <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
+            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
               Reservas y Calendario
             </h1>
             <p className="mt-1 text-xs text-voxly-muted">

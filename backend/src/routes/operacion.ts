@@ -129,6 +129,9 @@ const UpdateBranchConfigSchema = z.object({
   datos_transferencia: z.string().max(1500).nullable().optional(),
   horarios_atencion_json: z.unknown().optional(),
   instrucciones_extra_local: z.string().max(2000).nullable().optional(),
+  direccion: z.string().max(300).nullable().optional(),
+  ciudad: z.string().max(120).nullable().optional(),
+  ubicacion_maps_url: z.string().max(600).nullable().optional(),
   logo_url: z.string().nullable().optional()
 });
 
@@ -1143,6 +1146,7 @@ export async function registerOperacionRoutes(
           sucursalNombre: sucursal.nombre,
           ciudad: sucursal.ciudad,
           direccion: sucursal.direccion,
+          ubicacionMapsUrl: sucursal.ubicacion_maps_url,
           telefonoLocal: sucursal.telefono_local,
           telefonoEmergencia: sucursal.telefono_emergencia,
           whatsappNumero: sucursal.whatsapp_numero,
@@ -1262,6 +1266,13 @@ export async function registerOperacionRoutes(
               instrucciones_extra_local:
                 d.instrucciones_extra_local?.trim() || null
             }
+          : {}),
+        ...(d.direccion !== undefined
+          ? { direccion: d.direccion?.trim() || null }
+          : {}),
+        ...(d.ciudad !== undefined ? { ciudad: d.ciudad?.trim() || null } : {}),
+        ...(d.ubicacion_maps_url !== undefined
+          ? { ubicacion_maps_url: d.ubicacion_maps_url?.trim() || null }
           : {})
       }
     });
@@ -1277,7 +1288,10 @@ export async function registerOperacionRoutes(
         emiteFacturaRuc: updated.emite_factura_ruc,
         datosTransferencia: updated.datos_transferencia,
         horariosAtencionJson: updated.horarios_atencion_json,
-        instruccionesExtraLocal: updated.instrucciones_extra_local
+        instruccionesExtraLocal: updated.instrucciones_extra_local,
+        direccion: updated.direccion,
+        ciudad: updated.ciudad,
+        ubicacionMapsUrl: updated.ubicacion_maps_url
       }
     });
   };
