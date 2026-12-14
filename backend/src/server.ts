@@ -23,6 +23,7 @@ import { registerReservasRoutes } from "./routes/reservas.js";
 import { registerTenantRoutes } from "./routes/tenant.js";
 import { registerVozLlamadasRoutes } from "./routes/voz-llamadas.js";
 import { registerWhatsAppChatsRoutes } from "./routes/whatsapp-chats.js";
+import { startWhatsAppStatusReconciler } from "./lib/whatsapp-status.js";
 
 export interface BackendPrivateProviders {
   readonly whatsapp?: WhatsAppProvider;
@@ -33,13 +34,59 @@ export interface BackendPrivateProviders {
 /**
  * Construye el servidor Fastify blindado bajo políticas Zero-Trust (AGENT_SECURITY_DB.md).
  */
-export async function buildServer(env: AppEnv): Promise<FastifyInstance> {
+export interface BuildServerOptions {
+  /** Tareas en segundo plano (reconciliador de estado WhatsApp). Solo en el proceso real, no en tests. */
+  readonly startBackgroundJobs?: boolean;
+}
+
+/** Censura `?secret=` (y similares) en las URLs que se escriben en los logs. */
+/** "true"/"false", una cantidad de saltos ("1") o una lista de IPs/CIDR/palabras clave. */
+export function resolverTrustProxy(
+  valor: string
+): boolean | string[] | ((addr: string, hop: number) => boolean) {
+  const limpio = valor.trim();
+  if (limpio === "true") return true;
+  if (limpio === "false" || limpio === "") return false;
+  if (/^\d+$/.test(limpio)) {
+    const saltos = Number(limpio);
+    return (_addr: string, hop: number) => hop < saltos;
+  }
+  return limpio
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+}
+
+function redactUrlSecrets(rawUrl: string): string {
+  return rawUrl.replace(
+    /([?&](?:secret|token|apikey|api_key)=)[^&#]*/gi,
+    "$1[REDACTED_ZERO_TRUST]"
+  );
+}
+
+export async function buildServer(
+  env: AppEnv,
+  options: BuildServerOptions = {}
+): Promise<FastifyInstance> {
   process.env.TZ = env.TZ || DEFAULT_PARAGUAY_TIMEZONE;
 
   const app = Fastify({
-    bodyLimit: 15 * 1024 * 1024, // 15MB para subida de PDFs o imágenes de carta al Importador IA
+    // 2 MB por defecto. Las rutas que reciben archivos (carta, logos, audios, webhook de
+    // WhatsApp) declaran su propio bodyLimit. Un límite chico protege de cuerpos gigantes
+    // que agotan memoria al validar (zod 3 no tiene arreglo para ese caso).
+    bodyLimit: 2 * 1024 * 1024,
     logger: {
       level: env.NODE_ENV === "production" ? "info" : "debug",
+      serializers: {
+        req(req) {
+          return {
+            method: req.method,
+            url: redactUrlSecrets(req.url),
+            hostname: req.hostname,
+            remoteAddress: req.ip
+          };
+        }
+      },
       redact: {
         paths: [
           "req.headers.authorization",
@@ -70,7 +117,9 @@ export async function buildServer(env: AppEnv): Promise<FastifyInstance> {
         censor: "[REDACTED_ZERO_TRUST]"
       }
     },
-    trustProxy: true
+    // Solo se cree X-Forwarded-For si viene de un proxy de confianza: con `true`, cualquier
+    // cliente podría inventar su IP y saltarse los límites de intentos (PIN, login).
+    trustProxy: resolverTrustProxy(env.TRUST_PROXY)
   });
 
   await app.register(helmet, {
@@ -177,6 +226,16 @@ export async function buildServer(env: AppEnv): Promise<FastifyInstance> {
     elevenLabsClient,
     googleCalendarClient
   });
+
+  if (options.startBackgroundJobs) {
+    const stopReconciler = startWhatsAppStatusReconciler(
+      whatsappProvider,
+      app.log
+    );
+    app.addHook("onClose", async () => {
+      stopReconciler();
+    });
+  }
 
   return app;
 }

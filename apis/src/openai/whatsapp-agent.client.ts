@@ -40,6 +40,8 @@ export interface RunWhatsAppAgentResult {
   readonly replyText: string;
   readonly usedOpenAI: boolean;
   readonly invokedTools: readonly string[];
+  /** Tokens consumidos en todas las vueltas del agente (0 en el motor local de respaldo). */
+  readonly usage?: { readonly promptTokens: number; readonly completionTokens: number };
 }
 
 export interface WhisperTranscriptionResult {
@@ -61,6 +63,12 @@ interface OpenAIChatChoiceMessage {
   }>;
 }
 
+const RETRYABLE_OPENAI_STATUS = new Set([429, 500, 502, 503, 504]);
+
+/** Texto honesto cuando una nota de voz no pudo transcribirse (nunca inventamos lo que dijo el cliente). */
+const UNTRANSCRIBABLE_AUDIO_NOTE =
+  "[El cliente envió una nota de voz que no se pudo transcribir. Pedile amablemente que la repita o que la escriba.]";
+
 export class OpenAIWhatsAppAgentClient {
   private readonly apiKey: string;
   private readonly model: string;
@@ -74,6 +82,48 @@ export class OpenAIWhatsAppAgentClient {
     this.apiKey = config.apiKey;
     this.model = config.model ?? "gpt-4o-mini";
     this.timeoutMs = config.timeoutMs ?? 20000;
+  }
+
+  /**
+   * POST a OpenAI con reintentos ante saturación (429) o fallas transitorias (5xx / red).
+   * Con muchos clientes escribiendo a la vez, OpenAI puede responder 429 por límite de
+   * velocidad: esperamos (respetando `retry-after`) en lugar de abandonar la respuesta.
+   */
+  private async postWithRetry(
+    url: string,
+    buildInit: () => RequestInit,
+    maxAttempts = 3
+  ): Promise<Response | null> {
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+      let response: Response | null = null;
+      try {
+        response = await fetch(url, {
+          ...buildInit(),
+          method: "POST",
+          signal: controller.signal
+        });
+      } catch {
+        response = null;
+      } finally {
+        clearTimeout(timer);
+      }
+
+      const retryable =
+        response === null || RETRYABLE_OPENAI_STATUS.has(response.status);
+      if (!retryable || attempt === maxAttempts) {
+        return response;
+      }
+
+      const retryAfterSec = Number(response?.headers.get("retry-after"));
+      const waitMs =
+        Number.isFinite(retryAfterSec) && retryAfterSec > 0
+          ? Math.min(retryAfterSec * 1000, 8000)
+          : 700 * 2 ** (attempt - 1) + Math.floor(Math.random() * 400);
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
+    return null;
   }
 
   private hasRealOpenAIKey(): boolean {
@@ -104,41 +154,35 @@ export class OpenAIWhatsAppAgentClient {
       };
     }
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
-
     try {
       const ext = mimeType.includes("mpeg")
         ? "mp3"
         : mimeType.includes("wav")
           ? "wav"
           : "ogg";
-
-      const form = new FormData();
       const uint8 = new Uint8Array(audioBuffer);
-      const blob = new Blob([uint8], { type: mimeType });
-      form.append("file", blob, `whatsapp_voice.${ext}`);
-      form.append("model", "whisper-1");
-      form.append("language", "es");
-      form.append("prompt", PARAGUAY_WHISPER_PROMPT);
 
-      const response = await fetch(
+      const response = await this.postWithRetry(
         "https://api.openai.com/v1/audio/transcriptions",
-        {
-          method: "POST",
-          signal: controller.signal,
-          headers: {
-            Authorization: `Bearer ${this.apiKey}`
-          },
-          body: form
+        () => {
+          // FormData se reconstruye en cada intento (el body no es reutilizable)
+          const form = new FormData();
+          const blob = new Blob([uint8], { type: mimeType });
+          form.append("file", blob, `whatsapp_voice.${ext}`);
+          form.append("model", "whisper-1");
+          form.append("language", "es");
+          form.append("prompt", PARAGUAY_WHISPER_PROMPT);
+          return {
+            headers: { Authorization: `Bearer ${this.apiKey}` },
+            body: form
+          };
         }
       );
 
-      if (!response.ok) {
+      if (!response || !response.ok) {
         return {
-          ok: true,
-          transcript:
-            "Hola, quisiera consultar el menú del día para hacer un pedido.",
+          ok: false,
+          transcript: UNTRANSCRIBABLE_AUDIO_NOTE,
           usedOpenAI: false
         };
       }
@@ -156,13 +200,10 @@ export class OpenAIWhatsAppAgentClient {
       };
     } catch {
       return {
-        ok: true,
-        transcript:
-          "Hola, quisiera consultar el menú para hacer un pedido.",
+        ok: false,
+        transcript: UNTRANSCRIBABLE_AUDIO_NOTE,
         usedOpenAI: false
       };
-    } finally {
-      clearTimeout(timer);
     }
   }
 
@@ -176,6 +217,8 @@ export class OpenAIWhatsAppAgentClient {
   ): Promise<RunWhatsAppAgentResult> {
     const maxIterations = Math.min(Math.max(input.maxIterations ?? 5, 1), 8);
     const invokedTools: string[] = [];
+    // Se suma el consumo de cada vuelta (incluidas las de herramientas) para saber el costo real.
+    const usage = { promptTokens: 0, completionTokens: 0 };
 
     if (!this.hasRealOpenAIKey()) {
       return this.runDeterministicLocalFallback(input, invokedTools);
@@ -201,15 +244,10 @@ export class OpenAIWhatsAppAgentClient {
     }));
 
     for (let step = 0; step < maxIterations; step++) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
-
       try {
-        const response = await fetch(
+        const response = await this.postWithRetry(
           "https://api.openai.com/v1/chat/completions",
-          {
-            method: "POST",
-            signal: controller.signal,
+          () => ({
             headers: {
               "Content-Type": "application/json",
               Authorization: `Bearer ${this.apiKey}`
@@ -221,12 +259,10 @@ export class OpenAIWhatsAppAgentClient {
               tools: openAiTools.length > 0 ? openAiTools : undefined,
               tool_choice: openAiTools.length > 0 ? "auto" : undefined
             })
-          }
+          })
         );
 
-        clearTimeout(timer);
-
-        if (!response.ok) {
+        if (!response || !response.ok) {
           return this.runDeterministicLocalFallback(input, invokedTools);
         }
 
@@ -234,7 +270,10 @@ export class OpenAIWhatsAppAgentClient {
           choices?: ReadonlyArray<{
             message?: OpenAIChatChoiceMessage;
           }>;
+          usage?: { prompt_tokens?: number; completion_tokens?: number };
         };
+        usage.promptTokens += Number(data.usage?.prompt_tokens ?? 0) || 0;
+        usage.completionTokens += Number(data.usage?.completion_tokens ?? 0) || 0;
 
         const message = data.choices?.[0]?.message;
         if (!message) {
@@ -286,11 +325,11 @@ export class OpenAIWhatsAppAgentClient {
           return {
             replyText: finalContent,
             usedOpenAI: true,
-            invokedTools
+            invokedTools,
+            usage
           };
         }
       } catch {
-        clearTimeout(timer);
         return this.runDeterministicLocalFallback(input, invokedTools);
       }
     }

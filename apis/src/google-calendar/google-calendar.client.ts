@@ -117,7 +117,11 @@ export class GoogleCalendarClient {
   public async exchangeCodeForTokens(
     code: string
   ): Promise<GoogleCalendarStoredTokens> {
-    if (!this.isGoogleCloudConfigured() || code.startsWith("sim_gcal_")) {
+    // Con Google configurado, un código simulado no vale: evitaría pisar tokens reales.
+    if (this.isGoogleCloudConfigured() && code.startsWith("sim_gcal_")) {
+      throw new Error("Código OAuth simulado no permitido con Google Calendar configurado.");
+    }
+    if (!this.isGoogleCloudConfigured()) {
       return {
         accessToken: `gcal_sim_access_${Date.now()}`,
         refreshToken: `gcal_sim_refresh_${Date.now()}`,

@@ -110,8 +110,80 @@ const EnvSchema = z.object({
   BACKEND_PUBLIC_URL: z
     .string()
     .url()
-    .default("http://localhost:4000")
+    .default("http://localhost:4000"),
+
+  // Correos de bienvenida (opcional). Sin SMTP_USER/SMTP_PASS no se envía nada.
+  // Gratis con un Gmail de Voxly + "contraseña de aplicación".
+  SMTP_HOST: z.string().default("smtp.gmail.com"),
+  SMTP_PORT: z.coerce.number().int().positive().default(465),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  MAIL_FROM_NAME: z.string().default("Voxly"),
+
+  /**
+   * Qué proxies son de confianza para leer la IP real del cliente (X-Forwarded-For).
+   * Por defecto solo el mismo equipo y redes privadas (Next.js local, Docker).
+   * En producción detrás de un balanceador, poner su IP/CIDR o la cantidad de saltos ("1").
+   */
+  TRUST_PROXY: z.string().default("loopback,uniquelocal")
 });
+
+const SECRETOS_DE_EJEMPLO = new Set([
+  "voxly_webhook_secret_2026",
+  "voxly_vapi_webhook_secret_2026"
+]);
+
+/** Valores de relleno de .env.example que nunca deben llegar a producción. */
+const PLACEHOLDER = /CHANGE_ME|REEMPLAZAR/i;
+
+function esUrlLocal(url: string): boolean {
+  try {
+    const host = new URL(url).hostname;
+    return host === "localhost" || host === "127.0.0.1" || host === "::1";
+  } catch {
+    return false;
+  }
+}
+
+/** Reglas que solo se pueden comprobar con todas las variables juntas. */
+function problemasDeSeguridad(env: z.infer<typeof EnvSchema>): string[] {
+  const problemas: string[] = [];
+  const esProduccion = env.NODE_ENV === "production";
+
+  // Falla cerrado: un despliegue en un dominio real sin NODE_ENV=production dejaría
+  // activo el login de desarrollo por email y las cookies sin Secure.
+  if (!esProduccion && !(esUrlLocal(env.FRONTEND_URL) && esUrlLocal(env.CORS_ORIGIN))) {
+    problemas.push(
+      "[NODE_ENV]: FRONTEND_URL/CORS_ORIGIN no son locales pero NODE_ENV no es 'production'."
+    );
+  }
+
+  if (esProduccion) {
+    const secretos: Array<[string, string | undefined]> = [
+      ["WHATSAPP_WEBHOOK_SECRET", env.WHATSAPP_WEBHOOK_SECRET],
+      ["VAPI_WEBHOOK_SECRET", env.VAPI_WEBHOOK_SECRET],
+      ["EVOLUTION_WEBHOOK_SECRET", env.EVOLUTION_WEBHOOK_SECRET]
+    ];
+    for (const [nombre, valor] of secretos) {
+      if (valor === undefined) continue;
+      if (SECRETOS_DE_EJEMPLO.has(valor) || valor.length < 32 || PLACEHOLDER.test(valor)) {
+        problemas.push(`[${nombre}]: en producción debe ser un secreto propio de al menos 32 caracteres.`);
+      }
+    }
+    if (PLACEHOLDER.test(env.SESSION_SECRET)) {
+      problemas.push("[SESSION_SECRET]: todavía tiene el valor de ejemplo.");
+    }
+    // Una clave maestra de un solo carácter repetido (p. ej. la de .env.example)
+    // dejaría descifrables los tokens de WhatsApp, Google y voz guardados.
+    if (/^(.)\1+$/.test(env.ENCRYPTION_MASTER_KEY)) {
+      problemas.push("[ENCRYPTION_MASTER_KEY]: es la clave de ejemplo; generá una con openssl rand -hex 32.");
+    }
+    if (env.REDIS_PASSWORD !== undefined && PLACEHOLDER.test(env.REDIS_PASSWORD)) {
+      problemas.push("[REDIS_PASSWORD]: todavía tiene el valor de ejemplo.");
+    }
+  }
+  return problemas;
+}
 
 export type AppEnv = z.infer<typeof EnvSchema>;
 
@@ -127,6 +199,15 @@ export function loadAndValidateEnv(
 
     console.error(
       `\n[FATAL][ZERO-TRUST ENV VALIDATION] Falló la validación Fail-Fast de variables de entorno en /backend:\n${formattedIssues}\n`
+    );
+    process.exit(1);
+  }
+
+  const problemas = problemasDeSeguridad(parsed.data);
+  if (problemas.length > 0) {
+    const detalle = problemas.map((p) => `  - ${p}`).join("\n");
+    console.error(
+      `\n[FATAL][ZERO-TRUST ENV VALIDATION] Configuración insegura, el backend no arranca:\n${detalle}\n`
     );
     process.exit(1);
   }

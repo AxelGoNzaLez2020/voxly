@@ -9,6 +9,10 @@ import { closeDatabaseConnection, getPrismaClient } from "./lib/prisma.js";
 import { closeRedisConnection } from "./lib/redis.js";
 import { buildServer } from "./server.js";
 
+// Los tests nunca mandan correos reales (crean restaurantes y usuarios de prueba).
+process.env.SMTP_USER = "";
+process.env.SMTP_PASS = "";
+
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(currentDir, "../..");
 

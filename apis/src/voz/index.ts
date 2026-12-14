@@ -69,6 +69,8 @@ export interface SyncVoiceAssistantInput {
     readonly estabilidad: number;
     readonly similitud: number;
     readonly velocidad: number;
+    /** Parámetro `style` de ElevenLabs según el estilo ALEGRE/NORMAL/SERIO. */
+    readonly expresividad?: number;
   };
   readonly systemPrompt: string;
   readonly webhookUrl: string;
@@ -122,6 +124,8 @@ export interface ParsedVoiceWebhookEvent {
   readonly summary: string | null;
   readonly sentiment: "POSITIVO" | "NEUTRO" | "NEGATIVO" | null;
   readonly endedReason: string | null;
+  /** Costo total informado por el proveedor (US$), o null si no lo manda. */
+  readonly costUsd: number | null;
 }
 
 export interface VoiceTelephonyProvider {

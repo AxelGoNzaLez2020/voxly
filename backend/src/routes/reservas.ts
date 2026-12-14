@@ -19,6 +19,7 @@ import type {
 } from "@voxly/apis";
 import type { AppEnv } from "../config/env.js";
 import { getPrismaClient } from "../lib/prisma.js";
+import { firmarEstadoOAuth, verificarEstadoOAuth } from "../lib/oauth-state.js";
 import { sendOrderOrReservationWhatsAppNotification } from "../lib/whatsapp-notifier.js";
 import {
   createAuthMiddleware,
@@ -822,9 +823,13 @@ export async function registerReservasRoutes(
         return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
       }
 
+      // state firmado: ata la vuelta de Google a esta sucursal y a este usuario (15 min).
       const authInfo = googleCalendarClient.buildBranchAuthUrl({
         sucursalId: resolved.sucursalId,
-        stateToken: resolved.sucursalId
+        stateToken: firmarEstadoOAuth(
+          { sucursalId: resolved.sucursalId, userId: session.userId },
+          env.SESSION_SECRET
+        )
       });
 
       return reply.send({
@@ -861,9 +866,18 @@ export async function registerReservasRoutes(
         return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
       }
 
-      const tokens = await googleCalendarClient.exchangeCodeForTokens(
-        body.data.code ?? `sim_gcal_${resolved.sucursalId}`
-      );
+      let tokens: Awaited<ReturnType<typeof googleCalendarClient.exchangeCodeForTokens>>;
+      try {
+        tokens = await googleCalendarClient.exchangeCodeForTokens(
+          body.data.code ?? `sim_gcal_${resolved.sucursalId}`
+        );
+      } catch {
+        return reply.code(400).send({
+          status: "error",
+          code: "GCAL_CODE_INVALIDO",
+          message: "No se pudo validar la autorización de Google Calendar."
+        });
+      }
       const encryptedTokens = encryptSecretAes256Gcm(
         JSON.stringify(tokens),
         env.ENCRYPTION_MASTER_KEY
@@ -890,9 +904,23 @@ export async function registerReservasRoutes(
     }
   );
 
-  app.get("/reservas/google-calendar/callback", async (request, reply) => {
+  // Vuelta de Google: exige la sesión del mismo usuario que inició el flujo y un state
+  // firmado y vigente. Sin eso, nadie puede vincular su calendario a una sucursal ajena.
+  app.get(
+    "/reservas/google-calendar/callback",
+    { preHandler: [requireTenantMember] },
+    async (request, reply) => {
+    const session = request.authSession;
     const query = request.query as { code?: string; state?: string };
-    if (!query.code || !query.state) {
+    if (!session || !query.code || !query.state) {
+      return reply.redirect("/dashboard/reservas?gcal=error");
+    }
+    const estado = verificarEstadoOAuth(query.state, env.SESSION_SECRET);
+    if (!estado || estado.userId !== session.userId) {
+      return reply.redirect("/dashboard/reservas?gcal=error");
+    }
+    const autorizada = await resolveAuthorizedBranchForReservas(session, estado.sucursalId);
+    if (!autorizada || autorizada.sucursalId !== estado.sucursalId) {
       return reply.redirect("/dashboard/reservas?gcal=error");
     }
 
@@ -906,7 +934,7 @@ export async function registerReservasRoutes(
       );
 
       await prisma.sucursal.update({
-        where: { id: query.state },
+        where: { id: estado.sucursalId },
         data: {
           google_calendar_conectado: true,
           google_calendar_id: "primary",
@@ -916,13 +944,14 @@ export async function registerReservasRoutes(
 
       return reply.redirect(
         `/dashboard/reservas?sucursalId=${encodeURIComponent(
-          query.state
+          estado.sucursalId
         )}&gcal=connected`
       );
     } catch {
       return reply.redirect("/dashboard/reservas?gcal=error");
     }
-  });
+  }
+  );
 
   // Sincronizar Ahora todas las reservas activas de la sucursal con Google Calendar
   app.post(

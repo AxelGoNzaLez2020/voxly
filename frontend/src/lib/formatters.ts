@@ -51,10 +51,11 @@ export const CHANNEL_LABELS: Readonly<Record<string, string>> = {
   MANUAL: "Manual"
 };
 
+/** Nombres comerciales de los planes (el enum interno ESENCIAL/PRO/ENTERPRISE no cambia). */
 export const PLAN_LABELS: Readonly<Record<string, string>> = {
-  ESENCIAL: "Esencial",
-  PRO: "Pro",
-  ENTERPRISE: "Enterprise"
+  ESENCIAL: "Start",
+  PRO: "Plus",
+  ENTERPRISE: "Signature"
 };
 
 export const FORMALITY_LABELS: Readonly<Record<string, string>> = {
@@ -99,9 +100,11 @@ export const PAYMENT_STATE_LABELS: Readonly<Record<string, string>> = {
 };
 
 export const PAYMENT_CONCEPT_LABELS: Readonly<Record<string, string>> = {
-  SETUP_INICIAL: "Setup inicial",
+  SETUP_INICIAL: "Instalación",
   MENSUALIDAD: "Mensualidad",
   SUCURSAL_EXTRA: "Sucursal extra",
+  LINEA_EXTRA: "Línea de llamada extra",
+  EXCEDENTE_CHAT: "Excedente de chat",
   EXCEDENTE_MINUTOS: "Excedente de minutos",
   VOZ_PERSONALIZADA: "Voz personalizada"
 };

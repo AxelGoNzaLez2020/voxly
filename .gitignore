@@ -63,3 +63,8 @@ evolution-data/
 postgres-data/
 uploads/
 backend/uploads/
+
+# 9. Pruebas locales de la web de marketing (perfiles de navegador y capturas de los chequeos)
+pagina-web-voxly/.taste-skill/chrome-*/
+pagina-web-voxly/.taste-skill/consistency/
+pagina-web-voxly/.taste-skill/gate/

@@ -9,3 +9,12 @@ onlyBuiltDependencies:
   - "@prisma/engines"
   - "esbuild"
   - "prisma"
+
+overrides:
+  "postcss@<8.5.23": "^8.5.23"
+
+allowBuilds:
+  "@prisma/client": true
+  "@prisma/engines": true
+  esbuild: true
+  prisma: true

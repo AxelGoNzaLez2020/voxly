@@ -218,8 +218,12 @@ export function construirSystemPromptWhatsApp(
         )}`
       : null;
 
-  const instruccionSaludo = input.saludoWhatsappPersonalizado?.trim()
-    ? `SALUDO DE BIENVENIDA OFICIAL DEL LOCAL: Cuando un cliente te salude por primera vez en la conversación (ej. "Hola", "Buenas"), respondé usando esta frase exacta o una variación mínima natural: "${input.saludoWhatsappPersonalizado.trim()}".`
+  const saludoOficial = input.saludoWhatsappPersonalizado?.trim() ?? "";
+  // Primera oración del saludo (ej. "Buenas, gracias por escribir a X.") para abrir sin tapar la respuesta
+  const aperturaSaludo =
+    saludoOficial.match(/^[^.!?]+[.!?]/)?.[0]?.trim() ?? saludoOficial;
+  const instruccionSaludo = saludoOficial
+    ? `SALUDO DE BIENVENIDA OFICIAL DEL LOCAL: (a) Si el cliente SOLO saluda por primera vez en la conversación (ej. "Hola", "Buenas"), respondé con esta frase exacta o una variación mínima natural: "${saludoOficial}". (b) Si el cliente ya hizo una pregunta o un pedido (aunque también salude), empezá con "${aperturaSaludo}" y a continuación respondé directamente su consulta en el mismo mensaje, aplicando todas las reglas de abajo (incluida la regla 6 si no está en el menú). El saludo nunca reemplaza la respuesta.`
     : "";
 
   return [
@@ -234,7 +238,7 @@ export function construirSystemPromptWhatsApp(
     "2. Prohibido usar listas largas con viñetas robóticas, encabezados Markdown (###) o negritas excesivas (**).",
     "3. Prohibido inventar precios, platos, stock, totales o disponibilidad de mesas. JAMÁS sumes dinero mentalmente: invocá SIEMPRE la tool calcularPedido antes de informar un total y crearPedido para confirmar.",
     input.tieneMenuPdf
-      ? "4. Si el cliente pide ver la carta o el menú completo, invocá la tool enviarMenuPDF para mandarle el archivo PDF oficial de la sucursal."
+      ? "4. Si el cliente pide ver la carta o el menú completo, invocá la tool enviarMenuPDF para mandarle la carta guardada de la sucursal (PDF o fotos) y ofrecé ayudarlo a elegir."
       : "4. Si el cliente consulta qué hay para comer, resumí las categorías principales o invocá consultarMenu.",
     "5. Si el cliente ya tiene dirección/GPS o RUC en su memoria, preguntale si desea usar esos mismos datos en vez de pedírselos desde cero.",
     input.nivelFormalidad === "FORMAL_EJECUTIVO"

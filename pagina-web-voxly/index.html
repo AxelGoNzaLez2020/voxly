@@ -1,0 +1,1798 @@
+<!doctype html>
+<html lang="es" data-type="software" data-radius="soft" data-ground="sky" data-buttons="solid" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Voxly: atención con IA de WhatsApp y llamadas para negocios</title>
+<meta name="description" content="Voxly contesta el WhatsApp y el teléfono de tu negocio las 24 horas, toma pedidos y reservas y los deja en tu panel. Planes desde US$ 59 por mes.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Voxly: atención con IA de WhatsApp y llamadas">
+<meta property="og:description" content="El WhatsApp y el teléfono de tu negocio, atendidos las 24 horas. Hoy, listo para restaurantes.">
+<meta property="og:image" content="share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#ffffff">
+<!-- La página es clara: pide a los celulares con modo oscuro que no la oscurezcan -->
+<meta name="color-scheme" content="only light">
+<!-- <link rel="canonical" href="https://[dominio de Voxly]/"> : falta el dominio definitivo -->
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- Poppins es la letra del logo de Voxly (marca del cliente); Inter para el texto, como la app -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Poppins:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/system.css">
+<link rel="stylesheet" href="assets/ui/cards.css">
+<link rel="stylesheet" href="assets/motion/motion.css">
+<link rel="stylesheet" href="assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="assets/layout/layout.css">
+<link rel="stylesheet" href="assets/icons/icon.css">
+<style>
+html { color-scheme: only light; }
+/* Transiciones al bajar (js/transiciones.js): el bloque espera transparente hasta entrar en pantalla */
+[data-tr] { opacity: 0; }
+@media print { [data-tr] { opacity: 1 !important; } }
+:root {
+  --p-bg: #ffffff; --p-surface: #f2f5f9; --p-ink: #0d1117; --p-muted: #4d535b;
+  --p-accent: #2d7bff; --p-accent-ink: #0d1117; --p-action: #0d1117; --p-action-ink: #ffffff;
+  --p-inv-bg: #0d1117; --p-inv-surface: #1a1e24; --p-inv-ink: #ffffff; --p-inv-muted: #a3a8b0;
+  --p-inv-accent: #2ee6d6; --p-inv-accent-ink: #0d1117; --p-inv-action: #ffffff; --p-inv-action-ink: #0d1117;
+  --font-display: "Poppins", system-ui, sans-serif;
+  --font-text: "Inter", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 600;
+  --display-tracking: -0.035em;
+  --display-tracking-xl: -0.04em;
+}
+</style>
+<link rel="stylesheet" href="assets/ui/base.css">
+<link rel="stylesheet" href="assets/ui/window/fragment.css">
+<link rel="stylesheet" href="assets/ui/chat/fragment.css">
+<link rel="stylesheet" href="assets/ui/checklist/fragment.css">
+<link rel="stylesheet" href="assets/ui/integrations/fragment.css">
+<link rel="stylesheet" href="assets/ui/toggles/fragment.css">
+<link rel="stylesheet" href="assets/ui/notify/fragment.css">
+<link rel="stylesheet" href="assets/diagrams/diagram.css">
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script src="assets/backgrounds/backgrounds.js"></script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="assets/moments/moments.js">
+<link rel="modulepreload" href="assets/moments/lib.js">
+<link rel="modulepreload" href="assets/moments/marquee-row/moment.js">
+<style>
+  /* logo de Voxly en la barra y el pie */
+  .nav__logo img { height: 28px; width: auto; display: block; }
+  .footer .nav__logo img { height: 40px; }
+  .menu-card .panel { --p-h: 200px; }
+  .menu-card .panel img { object-position: left top; }
+
+  /* portada: la cinta de voz detrás del texto (la idea I) */
+  .hero { overflow: hidden; }
+  .hero > .wrap { position: relative; z-index: 1; }
+  /* la capa de la cinta empieza debajo de la barra fija */
+  main > .hero > canvas.hero__ribbon.layer { top: var(--nav); height: calc(100% - var(--nav)); pointer-events: none; --cinta-dy: 56px; }
+  /* celular: la cinta, quieta, en el espacio libre bajo el texto */
+  @media (max-width: 639px) { main > .hero > canvas.hero__ribbon.layer { --cinta-top: 0.5; } }
+  .hero .hero-text { position: relative; }
+  .hero .hero-text > .loop-pause { right: 0; bottom: 0; }
+  .hero__c { isolation: isolate; }
+  /* un velo blanco suave: la cinta se sigue viendo por detrás del texto, el texto se lee nítido */
+  .hero__c::before { content: ""; position: absolute; z-index: -1; inset: -40px -120px -32px; background: radial-gradient(closest-side, color-mix(in srgb, var(--bg) 72%, transparent) 45%, color-mix(in srgb, var(--bg) 40%, transparent) 75%, transparent); pointer-events: none; }
+  .vx-grad { background: linear-gradient(90deg, #2d7bff 0%, #2eb7e6 45%, #2ee6d6 70%, #3df0a0 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  @media (max-width: 639px) { .hero__c::before { display: none; } }
+
+  /* Pulpi, la mascota: se asoma desde abajo en la portada, delante de la cinta y de su velo, debajo del texto.
+     Va en .hero-text, después del texto; js/pulpi.js lo ubica entre las líneas del contenedor, desde debajo del texto
+     hasta el pie del hero (--pp-x, --pp-w, --pp-top, --pp-h), lo dibuja y lo anima. Los avisos son HTML sobre el dibujo */
+  .hero .hero-text > .vx-pulpi { position: absolute; left: var(--pp-x, 0px); top: var(--pp-top, 60%); width: var(--pp-w, 100%); height: var(--pp-h, 40%);
+                                 z-index: 0; overflow: hidden; pointer-events: none; }
+  .vx-pulpi:not(.is-listo) { visibility: hidden; }   /* hasta que js/pulpi.js lo ubica con las letras ya cargadas */
+  .vx-pulpi > svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+  /* el pie del hero: los tentáculos de Pulpi (y la cinta, si llega) se pierden de a poco en el blanco de la página, como
+     si saliera del agua; así el hero no termina en un corte y la sección de abajo sigue sin costura. La cabeza, lo que
+     sostiene y los avisos quedan nítidos (van en otro dibujo, delante) */
+  .vx-pulpi { --pp-fade: 104px; }
+  @media (max-width: 639px) { .vx-pulpi { --pp-fade: 76px; } }
+  .vx-pulpi > svg.vx-pp-atras, main > .hero > canvas.hero__ribbon.layer {
+    -webkit-mask-image: linear-gradient(to top, transparent 0, rgb(0 0 0 / .2) calc(var(--pp-fade, 112px) * .2), rgb(0 0 0 / .55) calc(var(--pp-fade, 112px) * .45), rgb(0 0 0 / .86) calc(var(--pp-fade, 112px) * .72), #000 var(--pp-fade, 112px));
+            mask-image: linear-gradient(to top, transparent 0, rgb(0 0 0 / .2) calc(var(--pp-fade, 112px) * .2), rgb(0 0 0 / .55) calc(var(--pp-fade, 112px) * .45), rgb(0 0 0 / .86) calc(var(--pp-fade, 112px) * .72), #000 var(--pp-fade, 112px)); }
+  .vx-pulpi text { font-family: var(--font-text); }
+  .vx-pp-av { position: absolute; left: 0; top: 0; box-sizing: border-box; width: 300px; display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 12px; align-items: center;
+              padding: 12px 14px; border-radius: 16px; background: #fff; border: 1px solid rgb(13 17 23 / .07);
+              box-shadow: 0 18px 40px -18px rgb(13 17 23 / .32), 0 2px 6px -2px rgb(13 17 23 / .08);
+              transform-origin: 0 0; will-change: transform, opacity; text-align: left; color: var(--ink); font-family: var(--font-text); }
+  .vx-pp-av__ic { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--surface); }
+  .vx-pp-av__ic > span { display: grid; place-items: center; }
+  .vx-pp-av__ic img { display: block; width: 20px; height: 20px; }
+  .vx-pp-av__ic--tel { background: #eaf2ff; color: #1d55c0; }
+  .vx-pp-av__ic svg { display: block; width: 18px; height: 18px; }
+  .vx-pp-av__ic svg.vx-pp-wa { width: 20px; height: 20px; }
+  .vx-pp-av__b { min-width: 0; }
+  .vx-pp-av__t { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 14px; line-height: 1.25; }
+  .vx-pp-av__t > span, .vx-pp-av__d > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vx-pp-av__t time { flex: none; font-weight: 500; font-size: 11.5px; color: var(--muted); }
+  .vx-pp-av__d { margin-top: 3px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; line-height: 1.35; color: #4a525e; }
+  .vx-pp-chip { flex: none; padding: 3px 8px; border-radius: 99px; font-weight: 600; font-size: 11px; line-height: 1.2; background: #e8f8f0; color: #0b6b41; }
+  .vx-pp-chip--az { background: #eaf2ff; color: #1d55c0; }
+  .vx-pp-chip--am { background: #fff4e0; color: #8a5300; }
+  /* en pantallas angostas va un solo aviso, arriba de Pulpi, como un globo que le sale */
+  .vx-pp-av.is-burbuja::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 13px; height: 13px; margin-left: -6.5px; background: #fff;
+                                border-right: 1px solid rgb(13 17 23 / .07); border-bottom: 1px solid rgb(13 17 23 / .07); transform: rotate(45deg); }
+
+  /* app-frame: la lista de conversaciones junto al chat abierto. La lista, la mitad más ancha, tiene lugar para
+     su barra lateral (Todos, WhatsApp, Llamadas, Te necesitan) sin cortar ni partir ninguna */
+  .app.ui { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); margin-top: var(--s-7); background: var(--u-bg); border: 1px solid var(--u-border); border-radius: var(--u-r); box-shadow: var(--u-shadow); }
+  .app .ui-win__nav { white-space: nowrap; }
+  /* la barra lateral, solo donde entra junto a la lista entera (la ventana desde 560px); si no, la lista ocupa todo */
+  @container ui-win (max-width: 559px) {
+    .app .ui-win__side { display: none; }
+    .app .ui-win__body { grid-template-columns: minmax(0, 1fr); }
+  }
+  /* la lista se mide a sí misma. Con 580px o más, la tabla de cinco columnas (cliente, mensaje, estado, hace): el
+     nombre más largo, el estado más largo ("Respondiendo") y la hora ("12 min") entran en una línea. Con menos,
+     cada fila en dos líneas, como una bandeja de entrada: el nombre y la hora arriba, el mensaje y el estado abajo.
+     Ningún nombre ni mensaje se corta con puntos suspensivos */
+  .app .ui-win__main { container: vx-lista / inline-size; }
+  @container vx-lista (min-width: 580px) {
+    .app .ui-win__cols, .app .ui-win__row { grid-template-columns: 24px 112px minmax(0, 1fr) 118px 46px; }
+  }
+  @container vx-lista (max-width: 579px) {
+    .app .ui-win__cols { display: none; }
+    .app .ui-win__row { grid-template-columns: 28px minmax(0, 1fr) auto; grid-template-rows: 18px 22px; gap: 2px 12px; align-content: center; height: 60px; padding: 0 16px; }
+    .app .ui-win__row .ui-avatar { grid-row: 1 / 3; width: 28px; height: 28px; }
+    .app .ui-win__who { grid-column: 2; grid-row: 1; line-height: 18px; }
+    .app .ui-win__sub { grid-column: 2; grid-row: 2; align-self: center; }
+    .app .ui-win__age { display: block; grid-column: 3; grid-row: 1; justify-self: end; line-height: 18px; }
+    .app .ui-win__st { grid-column: 3; grid-row: 2; justify-self: end; align-self: center; }
+  }
+  /* la hora, en el gris del mensaje: se lee también sobre la fila marcada */
+  .app .ui-win__age { white-space: nowrap; color: var(--u-muted); }
+  /* la barra de la ventana con sus tres botones de color, como una ventana de verdad */
+  .app .ui-dots i { box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .14); }
+  .app .ui-dots i:nth-child(1) { background: #ff5f57; }
+  .app .ui-dots i:nth-child(2) { background: #febc2e; }
+  .app .ui-dots i:nth-child(3) { background: #28c840; }
+  .vx-panel__lead { text-wrap: pretty; }
+  /* la ventana sobre un campo de luz de marca (azul, turquesa y verde, quieto) que la recorta abajo */
+  .vx-campo {
+    position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column;
+    margin-top: var(--s-7); padding: 48px 56px 0; border-radius: var(--r-lg);
+    background:
+      radial-gradient(56% 78% at 6% 0%, rgb(45 123 255 / .40), rgb(45 123 255 / .22) 30%, rgb(45 123 255 / .08) 56%, rgb(45 123 255 / 0) 76%),
+      radial-gradient(52% 74% at 96% 4%, rgb(46 230 214 / .46), rgb(46 230 214 / .24) 32%, rgb(46 230 214 / .08) 58%, rgb(46 230 214 / 0) 78%),
+      radial-gradient(64% 70% at 80% 104%, rgb(61 240 160 / .42), rgb(61 240 160 / .2) 34%, rgb(61 240 160 / .06) 60%, rgb(61 240 160 / 0) 80%),
+      radial-gradient(58% 66% at 16% 104%, rgb(46 183 230 / .34), rgb(46 183 230 / .14) 36%, rgb(46 183 230 / 0) 74%),
+      #edf3fb;
+  }
+  /* sobre el campo, la ventana son sus dos paneles blancos: el marco no pinta una caja propia (dos niveles: el campo
+     y la interfaz); las esquinas de arriba se redondean en los paneles */
+  .vx-campo > .app.ui { flex: 1 1 auto; min-height: 0; margin-top: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
+  .vx-campo .app > .app__pane > .ui-panel { min-height: 100%; }
+  .vx-campo .app > .app__pane:first-child { border-top-left-radius: var(--u-r); }
+  .vx-campo .app > .app__pane:last-child { border-top-right-radius: var(--u-r); }
+  @media (max-width: 1279px) { .vx-campo { padding: 32px 32px 0; } }
+  @media (max-width: 1023px) {
+    .vx-campo .app > .app__pane:first-child { border-top-right-radius: var(--u-r); }
+    .vx-campo .app > .app__pane:last-child { border-top-right-radius: 0; }
+  }
+  @media (max-width: 639px) {
+    .vx-campo { padding: 16px 16px 0; border-radius: 24px; }
+    .vx-campo .app > .app__pane:last-child { border-top-left-radius: var(--u-r); border-top-right-radius: var(--u-r); }
+  }
+  .app > .app__pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+  .app > .app__pane + .app__pane { border-left: 1px solid var(--u-line); }
+  .app > .app__pane > .ui-panel { width: 100%; border: 0; border-radius: 0; box-shadow: none; }
+  .app > .app__pane::after { content: ""; position: absolute; inset: auto 0 0 0; height: 64px; background: linear-gradient(transparent, var(--u-bg)); pointer-events: none; }
+  .app .ui-brand-img { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; }
+  /* computadora chica: la lista casi a la par del chat, con lugar para cada mensaje en su fila de dos líneas */
+  @media (min-width: 1024px) and (max-width: 1279px) { .app.ui { grid-template-columns: minmax(0, 13fr) minmax(0, 11fr); } }
+  /* tablet: la lista arriba con sus cuatro primeras filas enteras (las que el asistente va atendiendo), el chat debajo */
+  @media (max-width: 1023px) {
+    .app.ui { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    .app .ui-win__row:nth-child(n + 5) { display: none; }
+    .app > .app__pane--list::after { display: none; }
+    .app .ui-win__side { display: none; }
+    .app .ui-win__body { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+    .app > .app__pane + .app__pane { border-left: 0; border-top: 1px solid var(--u-line); }
+  }
+  @media (max-width: 639px) {
+    .app.ui { grid-template-rows: minmax(0, 1fr); }
+    .app > .app__pane--list { display: none; }
+    .app > .app__pane + .app__pane { border-top: 0; }
+  }
+
+  /* pasos: una altura de panel por grupo */
+  #pasos .panel { --p-h: 300px; }
+  /* tablet (640-1023): cada sección es una pantalla o dos; los paneles siguen el alto de la pantalla */
+  @media (min-width: 640px) and (max-width: 1023px) {
+    #pasos { --h: 2; }
+    /* los tres paneles reparten las dos pantallas: lo que dejan los textos de los pasos (unos 650px) y los márgenes */
+    #pasos .panel { --p-h: max(220px, calc((200svh - 860px) / 3)); }
+    #precios .grid > .card--plan { grid-column: auto / span 4; }
+    /* precios: tres tarjetas angostas, con menos relleno y el monto en una línea; llenan la pantalla */
+    #precios > .wrap { display: flex; flex-direction: column; }
+    #precios > .wrap > .grid { flex: 1 0 auto; }
+    #precios .card--plan { padding: var(--s-5); gap: var(--s-3); }
+    #precios .price { flex-wrap: wrap; row-gap: 0; }
+    #precios .price .t-stat { font-size: var(--t-h3); white-space: nowrap; }
+  }
+  /* tablet de 1024 de alto o menos: sin la línea de para quién es cada plan (lo que incluye ya lo dice), así las tres
+     tarjetas entran en la pantalla */
+  @media (min-width: 640px) and (max-width: 1023px) and (max-height: 1100px) {
+    #precios > .wrap > .vx-precios__head { margin-bottom: var(--s-5); }
+    #precios .card--plan { padding: 20px; gap: 12px; }
+    #precios .card--plan > .vx-who { display: none; }
+    #precios .card--plan .checks { gap: var(--s-2); margin-top: 0; }
+    #precios .card--plan .checks li { font-size: 15px; }
+    #precios .vx-precios__pie { margin-top: var(--s-4); }
+  }
+  /* 1024-1279 (tablet apaisada): las tarjetas de pasos van de a dos, así que la sección ocupa dos pantallas */
+  @media (min-width: 1024px) and (max-width: 1279px) {
+    #pasos { --h: 2; }
+    #pasos .panel { --p-h: calc(100svh - 360px); }
+  }
+  /* celular: pasos, precios y la demo en dos pantallas */
+  @media (max-width: 639px) {
+    #pasos, #precios, #demo { --hm: 2; }
+    #pasos .panel { --p-h: 292px; }
+  }
+
+
+  /* barra: al bajar la página se vuelve una píldora flotante oscura (pedido del cliente; js/barra.js pone .is-pill).
+     La píldora es el fondo de la barra y pasa 24px las líneas de la página: el logo y el botón siguen en sus líneas. */
+  .nav { transition: background-color .3s var(--ease), border-color .3s var(--ease); }
+  .nav__bar { position: relative; isolation: isolate; }
+  .nav__bar::before {
+    content: ""; position: absolute; z-index: -1; inset: 8px -24px; border-radius: 999px; pointer-events: none;
+    background: rgb(13 17 23 / .95); box-shadow: 0 16px 40px rgb(13 17 23 / .22), inset 0 0 0 1px rgb(255 255 255 / .1);
+    opacity: 0; transform: scale(.985); transition: opacity .3s var(--ease), transform .3s var(--ease);
+  }
+  .nav__logo .nav__logo-claro { display: none; }
+  .nav.is-pill:not(.is-open) { background: transparent; border-bottom-color: transparent; }
+  .nav.is-pill:not(.is-open) .nav__bar::before { opacity: 1; transform: none; }
+  /* en la píldora, los colores de un fondo oscuro ("Pedir una demo" es texto libre, sin recuadro: pedido del cliente) */
+  .nav.is-pill:not(.is-open) .nav__bar {
+    --bg: var(--p-inv-bg); --ink: var(--p-inv-ink); --muted: var(--p-inv-muted); --action: var(--p-inv-action); --action-ink: var(--p-inv-action-ink);
+    --line: color-mix(in oklab, #fff 12%, transparent); --line-strong: color-mix(in oklab, #fff 30%, transparent);
+    color: var(--ink);
+  }
+  .nav.is-pill:not(.is-open) .nav__logo .nav__logo-oscuro { display: none; }
+  .nav.is-pill:not(.is-open) .nav__logo .nav__logo-claro { display: block; }
+  /* el panel de Producto bajo la píldora: una tarjeta clara del ancho de la píldora */
+  .nav.is-pill .nav__menu {
+    --bg: var(--p-bg); --ink: var(--p-ink); --muted: var(--p-muted); --action: var(--p-action); --action-ink: var(--p-action-ink);
+    --line: color-mix(in oklab, var(--p-ink) 11%, transparent); --line-strong: color-mix(in oklab, var(--p-ink) 20%, transparent);
+    color: var(--ink);
+  }
+  @media (min-width: 1024px) {
+    .nav.is-pill .nav__menu { left: 50%; right: auto; width: calc(min(100% - 2 * var(--gut), var(--container)) + 48px); top: calc(100% - 4px); border: 1px solid var(--line); border-radius: 24px; padding: var(--s-6) 0; transform: translate(-50%, -6px); box-shadow: 0 24px 48px rgb(13 17 23 / .12); }
+    .nav.is-pill .nav__item:hover > .nav__menu, .nav.is-pill .nav__item:focus-within > .nav__menu { transform: translate(-50%, 0); }
+    .nav.is-pill .nav__menu > .wrap { width: calc(100% - 48px); }
+    .nav.is-pill .nav__menu::before { content: ""; position: absolute; left: 0; right: 0; top: -16px; height: 16px; }
+  }
+  @media (max-width: 639px) { .nav__bar::before { inset: 3px -12px; } }
+  @media (prefers-reduced-motion: reduce) { .nav, .nav__bar::before { transition: none; } }
+
+  /* voces: las voces que trae Voxly y la voz propia (js/voces.js), en un panel claro. Cada orbe es un disco plano y mate
+     que dibuja js/orbes.js en WebGL (colores que se mueven como un líquido, con grano), sin brillo, reflejo ni sombra;
+     al hablar se mueve más rápido y respira con la voz (--amp, hasta 1,04). Sin script queda el degradé mate de abajo,
+     con los mismos cuatro tonos de cada voz (del más oscuro al más claro: --cd, --c1, --c2, --c3; js/voces.js los
+     repite en PALETAS). El botón de pausa lo pone js/voces.js. */
+  .vx-try [data-paleta="0"] { --cd: #1d3fa8; --c1: #2563eb; --c2: #7dd3fc; --c3: #e6f6ff; }
+  .vx-try [data-paleta="1"] { --cd: #0e6b34; --c1: #16a34a; --c2: #5eead4; --c3: #e3fbf6; }
+  .vx-try [data-paleta="2"] { --cd: #1739a6; --c1: #1d4ed8; --c2: #86efac; --c3: #f0fdf4; }
+  .vx-try > .wrap { display: flex; flex-direction: column; }
+  .vx-try .ui-try {
+    flex: 1 1 auto; min-height: 0; margin-top: var(--s-6); display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: var(--s-5); border-radius: 28px; border: 1px solid var(--line); text-align: center;
+    font: 400 var(--t-body)/1.5 var(--font-text); color: var(--ink);
+    background: radial-gradient(46% 62% at 50% 44%, rgb(46 230 214 / .16), transparent 72%), radial-gradient(40% 60% at 14% 12%, rgb(45 123 255 / .10), transparent 72%), radial-gradient(40% 60% at 88% 90%, rgb(61 240 160 / .10), transparent 72%), var(--surface);
+  }
+  .vx-try__a, .vx-try__b { display: flex; flex-direction: column; align-items: center; width: 100%; }
+  /* en la computadora, la voz y el estilo van en una fila */
+  .vx-try__a { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: var(--s-3); }
+  .vx-try__b { position: relative; }
+  .ui-try button { cursor: pointer; }
+  .vx-tabs { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 4px; border-radius: 999px; background: rgb(255 255 255 / .7); border: 1px solid var(--line); }
+  .vx-tabs button, .vx-chips button {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 999px;
+    border: 1px solid transparent; background: transparent; color: var(--muted); font: 500 15px/1 var(--font-text); white-space: nowrap;
+    transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), border-color var(--dur) var(--ease);
+  }
+  .vx-tabs button:hover { color: var(--ink); background: rgb(13 17 23 / .05); }
+  .vx-tabs button[aria-pressed="true"] { background: var(--bg); color: var(--ink); box-shadow: 0 1px 2px rgb(13 17 23 / .08), 0 4px 12px rgb(13 17 23 / .06); }
+  .vx-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; background: radial-gradient(circle at 35% 30%, var(--c3), var(--c2) 38%, var(--c1) 70%, var(--cd)); box-shadow: inset 0 0 0 1px rgb(13 17 23 / .08); }
+  .vx-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); }
+  .vx-chips button { border-color: var(--line-strong); background: rgb(255 255 255 / .7); }
+  .vx-chips button:hover { color: var(--ink); border-color: color-mix(in oklab, var(--ink) 35%, transparent); }
+  .vx-chips button[aria-pressed="true"] { background: var(--bg); color: var(--ink); border-color: color-mix(in oklab, var(--ink) 30%, transparent); }
+  .vx-stage { position: relative; isolation: isolate; display: flex; align-items: center; justify-content: center; gap: clamp(12px, 4vw, 56px); margin-top: var(--s-5); }
+  .vx-orb {
+    position: relative; flex: none; border-radius: 50%; overflow: hidden; isolation: isolate;
+    background: radial-gradient(120% 120% at 28% 22%, var(--c2), var(--c1) 52%, var(--cd));
+  }
+  .vx-orb.is-orbe { background: none; }
+  .vx-orb__gl { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
+  .vx-orb--side { width: 104px; height: 104px; padding: 0; border: 0; opacity: .92; transition: transform var(--dur) var(--ease), opacity var(--dur) var(--ease); }
+  .vx-orb--side:hover { transform: scale(1.05); opacity: 1; }
+  /* el orbe grande y el botón, juntos en una caja que los contiene a los dos */
+  .vx-main { --orb: 200px; position: relative; flex: none; padding-bottom: 26px; }
+  .vx-orb--main { width: var(--orb); height: var(--orb); scale: calc(1 + var(--amp, 0) * .04); }
+  .vx-call {
+    position: absolute; left: 50%; bottom: 0; z-index: 1; transform: translateX(-50%); display: grid; place-items: center; width: 56px; height: 56px; padding: 0;
+    border-radius: 50%; border: 3px solid transparent; color: #fff;
+    background: linear-gradient(var(--p-ink), var(--p-ink)) padding-box, linear-gradient(135deg, #2d7bff, #2ee6d6 55%, #3df0a0) border-box;
+    box-shadow: 0 10px 24px rgb(13 17 23 / .28); transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+  }
+  .vx-call:hover { transform: translateX(-50%) scale(1.06); box-shadow: 0 14px 30px rgb(13 17 23 / .32); }
+  .vx-call:active { transform: translateX(-50%) scale(.97); }
+  .vx-try__who { margin: var(--s-4) 0 0; font: 600 20px/1.3 var(--font-display); letter-spacing: -0.01em; }
+  .vx-try__meta { margin: 4px 0 0; font-size: var(--t-small); color: var(--muted); text-wrap: balance; }
+  /* la frase de ejemplo: al reproducir, las palabras se encienden una por una */
+  .vx-frase { margin: var(--s-4) 0 0; font: 500 var(--t-lead)/1.45 var(--font-display); letter-spacing: -0.01em; text-wrap: balance; }
+  .vx-frase::before { content: "\201C"; }
+  .vx-frase::after { content: "\201D"; }
+  .vx-frase .vx-w { transition: opacity .2s var(--ease); }
+  .vx-frase.is-on .vx-w { opacity: .32; }
+  .vx-frase.is-on .vx-w.is-dicha { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) {
+    .vx-frase .vx-w, .vx-orb--side { transition: none; }
+  }
+  @media (max-width: 639px) {
+    #voces { --hm: 2; }
+    .vx-try .ui-try { display: contents; }
+    .vx-try__a, .vx-try__b { padding: var(--s-5) var(--s-3); border-radius: 28px; border: 1px solid var(--line); text-align: center;
+      background: radial-gradient(60% 50% at 50% 40%, rgb(46 230 214 / .16), transparent 72%), radial-gradient(50% 50% at 10% 8%, rgb(45 123 255 / .10), transparent 72%), radial-gradient(50% 50% at 92% 94%, rgb(61 240 160 / .10), transparent 72%), var(--surface); }
+    .vx-try__a { flex: 1 1 auto; flex-direction: column; flex-wrap: nowrap; gap: 0; margin-top: var(--s-6); justify-content: center; }
+    .vx-try__b { flex: none; justify-content: center; height: calc(100lvh - var(--padt) - var(--padb) - var(--bar)); margin-top: calc(var(--padt) + var(--padb) + var(--bar)); }
+    .vx-tabs { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; border-radius: 26px; }
+    .vx-chips { margin-top: var(--s-4); }
+    .vx-try .vx-stage { gap: 2.5vw; margin-top: 0; }
+    .vx-orb--side { width: 11vw; height: 11vw; }
+    .vx-main { --orb: min(50vw, 220px); }
+  }
+  @media (max-width: 379px) { .vx-orb--side { display: none; } }
+
+  /* integraciones: la tecnología de Voxly como en la referencia "Integrates" del cliente: mosaicos gris claro con el
+     logo en tinta sobre su nombre, en tres filas que corren despacio de borde a borde de la pantalla (el momento
+     marquee-row), siempre en movimiento. Cada li de la pista es una columna de tres (arriba los servicios, en el
+     medio el lenguaje y las pantallas, abajo la base técnica); los lectores de pantalla leen una lista de 15 (role none
+     y listitem). La pista lleva dos vueltas más de las mismas columnas, ocultas para los lectores de pantalla, así la
+     fila llena también una pantalla muy ancha. El carrusel es una figure (un visual: el chequeo de diseño mide su
+     marco). Quieto (movimiento reducido, sin scripts o abierta como archivo): las 15 una sola vez, en 5 columnas de
+     tres; en la tablet y el celular, 3 columnas. */
+  #integraciones { container-type: inline-size; }
+  .vx-int > .wrap { display: flex; flex-direction: column; }
+  .vx-int__head { display: flex; flex-direction: column; align-items: flex-start; }
+  .vx-int__head .grid { align-self: stretch; }
+  .vx-int__head .grid > * { margin: 0; }
+  .vx-int h2 { text-wrap: balance; }
+  .vx-int .vx-int__btn { margin-top: var(--s-6); }
+  /* celular: el botón a todo el ancho, como los demás botones de la página */
+  @media (max-width: 639px) { .vx-int .vx-int__btn { align-self: stretch; } }
+  .vx-int__rail { display: flex; flex-direction: column; justify-content: center; margin: var(--s-6) 0 0; }
+  /* andando, la fila va de un borde al otro de la pantalla (el ancho de la sección, sin la barra de desplazamiento) */
+  .vx-int__rail.is-live { margin-inline: calc(50% - 50cqw); }
+  #integraciones .mo-mq__rail { padding-right: 0; }
+  /* su botón de pausa (solo con el teclado) queda dentro de la pantalla, sobre el borde que se desvanece */
+  #integraciones .mo-mq__pause { right: 16px; }
+  #integraciones .mo-mq__track {
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none;
+    white-space: normal; font: 600 14px/1.2 var(--font-display); letter-spacing: 0; color: var(--ink);
+  }
+  #integraciones .mo-mq__track > li { display: grid; gap: 16px; min-width: 0; }
+  #integraciones .mo-mq__track > li[aria-hidden] { display: none; }
+  .vx-int__item {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-width: 0;
+    height: 128px; padding: 12px; border-radius: 16px; background: var(--surface); text-align: center;
+  }
+  #integraciones .vx-int__item > img { flex: none; width: auto; height: 32px; opacity: 1; }
+  #integraciones .vx-int__item > img.is-ancho { height: 26px; }
+  /* andando: columnas de 184 px, el logo sobre el nombre */
+  #integraciones .vx-int__rail.is-live .mo-mq__track { display: flex; gap: var(--mo-gap); }
+  #integraciones .vx-int__rail.is-live .mo-mq__track > li { display: grid; flex: none; width: 184px; }
+  #integraciones .vx-int__rail.is-live .vx-int__item { white-space: nowrap; }
+  /* una preferencia de movimiento reducido que llega con el carrusel ya armado: la grilla quieta, sin las otras vueltas */
+  @media (prefers-reduced-motion: reduce) {
+    .vx-int__rail.is-live { margin-inline: 0; }
+    #integraciones .vx-int__rail.is-live .mo-mq__track { display: grid; gap: 16px; }
+    #integraciones .vx-int__rail.is-live .mo-mq__track > li { width: auto; }
+    #integraciones .vx-int__rail.is-live .mo-mq__track > li[aria-hidden] { display: none; }
+  }
+  /* tablet: mosaicos angostos y más bajos, el nombre en dos líneas si hace falta */
+  @media (max-width: 1279px) {
+    #integraciones .vx-int__rail.is-live .mo-mq__track > li { width: 96px; }
+    #integraciones .vx-int__rail.is-live .vx-int__item { gap: 8px; height: 104px; padding: 10px 8px; white-space: normal; }
+    #integraciones .vx-int__item { font-size: 12px; }
+    #integraciones .vx-int__item > img { height: 26px; }
+    #integraciones .vx-int__item > img.is-ancho { height: 20px; }
+  }
+  /* tablet andando: los mosaicos llenan el alto de la fila (tres por columna), sin aire de más arriba y abajo */
+  @media (min-width: 640px) and (max-width: 1023px) and (prefers-reduced-motion: no-preference) {
+    #integraciones .vx-int__rail.is-live { container-type: size; }
+    #integraciones .vx-int__rail.is-live .mo-mq__track > li { width: 168px; }
+    #integraciones .vx-int__rail.is-live .vx-int__item { height: clamp(104px, calc((100cqh - 36px) / 3), 248px); gap: 12px; font-size: 14px; }
+    #integraciones .vx-int__rail.is-live .vx-int__item > img { height: 32px; }
+    #integraciones .vx-int__rail.is-live .vx-int__item > img.is-ancho { height: 26px; }
+  }
+  /* quieto en una tablet o un celular: tres columnas de cinco, el logo junto al nombre */
+  @media (max-width: 1023px) {
+    #integraciones .vx-int__rail:not(.is-live) .mo-mq__track { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    #integraciones .vx-int__rail:not(.is-live) .mo-mq__track > li { display: contents; }
+    #integraciones .vx-int__rail:not(.is-live) .mo-mq__track > li[aria-hidden] { display: none; }
+    #integraciones .vx-int__rail:not(.is-live) .vx-int__item { flex-direction: row; justify-content: flex-start; gap: 12px; height: 56px; padding: 0 16px; font-size: 14px; text-align: left; }
+    #integraciones .vx-int__rail:not(.is-live) .vx-int__item > img { height: 22px; }
+    #integraciones .vx-int__rail:not(.is-live) .vx-int__item > img.is-ancho { height: 18px; }
+  }
+  /* celular: tres columnas angostas, el logo sobre el nombre */
+  @media (max-width: 639px) {
+    #integraciones .vx-int__rail { flex: none; justify-content: flex-start; margin-top: var(--s-5); }
+    #integraciones .vx-int__rail:not(.is-live) .mo-mq__track { gap: 8px; }
+    #integraciones .vx-int__rail:not(.is-live) .vx-int__item { flex-direction: column; justify-content: center; gap: 6px; height: 72px; padding: 6px 4px; font-size: 12px; text-align: center; }
+    #integraciones .vx-int__rail:not(.is-live) .vx-int__item > img { height: 20px; }
+    #integraciones .vx-int__rail:not(.is-live) .vx-int__item > img.is-ancho { height: 16px; }
+  }
+
+  /* plataforma: la franja oscura con el recorrido de cada pedido (diagrama del kit, fanin) */
+  .vx-band { border-radius: 40px; overflow: clip; background: var(--bg); }
+  /* la luz de marca queda detrás del diagrama, dentro de las líneas del contenido; el encabezado lee sobre el fondo liso */
+  .vx-band__dg { position: relative; isolation: isolate; }
+  .vx-band__dg::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: radial-gradient(40% 70% at 20% 52%, rgb(45 123 255 / .24), transparent 70%), radial-gradient(38% 70% at 80% 60%, rgb(46 230 214 / .16), transparent 70%), radial-gradient(30% 50% at 52% 40%, rgb(61 240 160 / .08), transparent 70%);
+    -webkit-mask-image: radial-gradient(closest-side, #000 50%, transparent); mask-image: radial-gradient(closest-side, #000 50%, transparent); }
+  .vx-band > .wrap { display: flex; flex-direction: column; }
+  .vx-band__head > * { margin: 0; }
+  .vx-band__head .pill { justify-self: start; height: auto; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; color: #2ee6d6; font-weight: 600; letter-spacing: .02em; }
+  .vx-band__line b { color: var(--ink); font-weight: 500; }
+  .vx-band__dg { flex: 1 1 auto; min-height: 340px; display: flex; margin-top: var(--s-6); }
+  .vx-band__dg > .dg { flex: 1 1 auto; height: auto; }
+  /* la luz y el grano del diagrama se apagan hacia los bordes: sin caja a la vista sobre la franja */
+  .vx-band .dg::after { -webkit-mask-image: radial-gradient(closest-side, #000 40%, transparent); mask-image: radial-gradient(closest-side, #000 40%, transparent); }
+  @media (max-width: 1023px) { .vx-band { border-radius: 28px; } }
+  @media (max-width: 639px) { .vx-band__dg { min-height: 340px; } }
+
+  /* pie: la frase grande con la onda de voz, el directorio y Paraguay */
+  .vx-foot { border-radius: 40px 40px 0 0; }
+  .vx-foot__big { justify-content: center; gap: var(--s-5); }
+  /* la onda nunca se aplasta: los espacios del pie son un poco más justos (la frase, la onda y los enlaces entran en
+     una pantalla de 900 px de alto) y, en una pantalla ancha pero baja (una notebook de 768 px), el pie crece lo que
+     haga falta en vez de achicar la onda, como ya hace en la tablet; nunca mide menos de una pantalla */
+  @media (min-width: 640px) { footer.closing.vx-foot > .wrap { row-gap: var(--s-7); } }
+  @media (min-width: 1280px) {
+    footer.closing.vx-foot { height: auto; min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; }
+    footer.closing.vx-foot > .wrap { flex: 1 0 auto; height: auto; }
+  }
+  .vx-foot__big > .vx-wave { flex-shrink: 0; }
+  .closing__cta.vx-foot__big h2 { max-width: none; margin: 0; font-size: clamp(44px, 6.4vw, 96px); line-height: 1.02; letter-spacing: -0.045em; }
+  .vx-grad--a { background: linear-gradient(90deg, #2d7bff, #2eb7e6); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .vx-grad--b { background: linear-gradient(90deg, #2ee6d6, #3df0a0); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  /* la onda de voz: el dibujo quieto (svg) y, encima, el canvas que la mueve (js/onda.js, con su botón de pausa);
+     con movimiento reducido o sin scripts queda el dibujo quieto */
+  .vx-wave { position: relative; width: 100%; height: 72px; }
+  .vx-wave > svg, .vx-wave > canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+  .vx-wave > canvas { visibility: hidden; }
+  .vx-wave.is-live > canvas { visibility: visible; }
+  .vx-wave.is-live > svg { visibility: hidden; }
+  /* celular: "siempre" y "activo" quedan una sobre otra; un poco más de interlineado y no se pisan */
+  @media (max-width: 639px) { .closing__cta.vx-foot__big h2 { line-height: 1.22; } }
+  /* celular: la onda crece y llena la primera pantalla del pie, entre la frase y el botón */
+  @media (max-width: 639px) { .vx-foot__big > .vx-wave { flex: 1 1 auto; height: auto; min-height: 96px; max-height: 280px; } }
+  .vx-foot .closing__links { gap: 40px; }
+  .vx-foot__intro { align-content: start; justify-items: start; }
+  .vx-foot .vx-foot__intro h3.vx-foot__title { margin: 0; font: 600 var(--t-h3)/1.25 var(--font-display); letter-spacing: -0.01em; color: var(--ink); }
+  .vx-foot__intro > p { margin: 0; color: var(--muted); max-width: 34ch; }
+  .vx-foot .footer__col h3 { margin: 0 0 var(--s-4); font: 600 12px/1.4 var(--font-text); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  .vx-foot .footer__col ul { font-size: var(--t-body); }
+  /* un enlace que no entra en una línea se parte parejo ("Llamadas / con voz"), sin una palabra sola abajo */
+  .vx-foot .footer__col li { text-wrap: balance; }
+  .vx-foot .footer__col li:not(:has(a)) { color: var(--muted); }
+  .vx-foot .vx-foot__places h3 { margin: 0 0 var(--s-2); font: 600 var(--t-body)/1.4 var(--font-text); letter-spacing: 0; color: var(--ink); }
+  .vx-foot__places p { margin: 0; color: var(--muted); }
+  .vx-foot__places a { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+  .vx-foot__places a:hover { color: var(--ink); }
+  .vx-foot .footer__legal .credits { flex-basis: auto; }
+  /* el bloque de "Probá Voxly": junto a las columnas en la computadora, bajo la frase en el celular (primera de sus dos pantallas) */
+  .vx-foot__intro--movil { display: none; }
+  @media (max-width: 1023px) { .vx-foot { border-radius: 28px 28px 0 0; } }
+  /* tablet: las tres columnas de enlaces y los tres datos, cada uno en un tercio; el pie entra en una pantalla */
+  @media (min-width: 640px) and (max-width: 1023px) {
+    .vx-foot .closing__links > .grid > .footer__col { grid-column: auto / span 4; }
+    .vx-foot .grid.vx-foot__places > * { grid-column: auto / span 4; }
+    .vx-foot .closing__links { gap: var(--s-6); }
+    .vx-wave { height: 76px; }
+  }
+  @media (max-width: 639px) {
+    .vx-foot .closing__links .vx-foot__intro { display: none; }
+    .vx-foot .vx-foot__intro--movil { display: grid; margin-top: var(--s-4); }
+    .vx-foot .vx-foot__intro--movil > .btn { justify-self: stretch; }
+    .vx-foot .closing__cta { justify-content: flex-start; }
+    .vx-foot .closing__links { align-self: start; }
+    .vx-wave { height: 48px; }
+    .vx-foot .grid.vx-foot__places { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--s-3); }
+    .vx-foot .grid.vx-foot__places > * { grid-column: auto; }
+    .vx-foot .vx-foot__places h3, .vx-foot__places p { font-size: var(--t-small); }
+    .vx-foot__places a { display: inline-flex; align-items: center; min-height: 44px; }
+    /* la segunda pantalla del pie: Producto y Rubros lado a lado; Recursos debajo, a todo el ancho, con sus enlaces en dos
+       columnas (el pie entra en dos pantallas); los bloques más juntos */
+    .vx-foot .closing__links { gap: var(--s-6); }
+    .vx-foot .closing__links > .grid > .footer__col:last-child { grid-column: 1 / -1; }
+    .vx-foot .closing__links > .grid > .footer__col:last-child ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--gutter); }
+  }
+  /* pie: abajo, la línea legal y, centrado debajo, "Un producto de TAEM" (como en la referencia del cliente) */
+  .vx-taem { display: grid; justify-self: center; justify-items: center; gap: 6px; margin: calc(-1 * var(--s-5)) 0 0; text-align: center; }
+  .vx-taem__de { padding-left: .32em; font: 500 11px/1.4 var(--font-text); letter-spacing: .32em; text-transform: uppercase; color: var(--muted); }
+  .vx-taem__marca { margin: 0; font: 400 30px/1.25 var(--font-text); letter-spacing: .04em; color: var(--ink); }
+
+  /* Las animaciones siempre a la vista (pedido del cliente): el botón de pausa de cada una no se ve y aparece solo al
+     llegar con el teclado (Tab), para quien necesite detenerlas; con movimiento reducido todo queda quieto desde el principio. */
+  html button:is(.loop-pause, .ui-pause):not(:focus-visible) { opacity: 0; pointer-events: none; }
+  html button:is(.loop-pause, .ui-pause):focus-visible { transition: none; }   /* al llegar con Tab se ve al instante, sin fundido */
+  .is-quieto *, .is-quieto *::before, .is-quieto *::after, .is-quieto::before { animation-play-state: paused !important; }
+
+  /* barra: "Pedir una demo" es texto libre con su flecha, sin recuadro (pedido del cliente); en la tablet y el celular
+     queda en la barra, junto al botón del menú */
+  .nav__actions > .vx-cta { height: 44px; gap: 8px; }
+  .nav__actions > .vx-cta::before { right: calc(var(--s-2) + 20px); }
+  @media (max-width: 1023px) { .nav:not(.is-open) .nav__actions > .vx-cta { display: inline-flex; } }
+  @media (max-width: 639px) { .nav:not(.is-open) .nav__actions > .vx-cta { padding-inline: var(--s-2); font-size: var(--t-small); } }
+
+  /* ---------------------------------------------------------------- precios
+     La calculadora junto al título marca el plan que conviene ("Para vos"); Plus, oscuro, con un borde en los colores
+     de Voxly que gira (como una luz RGB) y su brillo detrás; las cuotas de la instalación, en segmentos; la comparación
+     completa en un diálogo (js/secciones.js). */
+  @property --vx-ang { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+  #precios .vx-precios__head { align-items: flex-start; margin-bottom: var(--s-6); }
+  .section-head--row > .vx-calc { flex: 0 1 600px; display: grid; gap: 2px; max-width: none; padding: 14px 22px 16px; border-radius: 20px; background: var(--surface); }
+  .vx-calc label { font: 500 var(--t-small)/1.4 var(--font-text); color: var(--muted); }
+  .vx-calc__row { display: flex; align-items: center; gap: var(--s-4); }
+  .vx-calc output { min-width: 4.4ch; font: 600 26px/1 var(--font-display); letter-spacing: -0.02em; text-align: right; font-variant-numeric: tabular-nums; }
+  .section-head .vx-calc__res { margin: 0; max-width: none; font-size: var(--t-small); line-height: 1.45; color: var(--ink); }
+  .vx-calc__res b { font-weight: 600; }
+  .vx-calc input[type="range"] { --pct: 22.45%; flex: 1 1 auto; min-width: 0; height: 44px; margin: 0; background: transparent; cursor: pointer; -webkit-appearance: none; appearance: none; }
+  .vx-calc input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 6px; background: linear-gradient(90deg, #2d7bff, #2ee6d6 var(--pct), #d6dce5 var(--pct)); }
+  .vx-calc input[type="range"]::-moz-range-track { height: 6px; border-radius: 6px; background: linear-gradient(90deg, #2d7bff, #2ee6d6 var(--pct), #d6dce5 var(--pct)); }
+  .vx-calc input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; margin-top: -9px; border-radius: 50%; background: #fff; border: 2px solid var(--ink); box-shadow: 0 2px 8px rgb(13 17 23 / .18); transition: transform var(--dur) var(--ease); }
+  .vx-calc input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 2px solid var(--ink); box-shadow: 0 2px 8px rgb(13 17 23 / .18); }
+  .vx-calc input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.1); }
+  .vx-calc input[type="range"]:active::-webkit-slider-thumb { transform: scale(.95); }
+  .vx-calc input[type="range"]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 8px; }
+
+  .vx-plan-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s-2); min-height: 26px; }
+  .vx-plan-head > h3 { margin: 0; }
+  /* "Plan" antes del nombre, más liviano */
+  .vx-plan-de { font-weight: 500; color: var(--muted); }
+  .vx-plan-head .badge { margin: 0; }
+  /* "Para vos" se apoya en el borde de arriba de la tarjeta: no corre nada de lugar a ningún ancho */
+  #precios .card--plan { overflow: visible; }
+  .vx-tuyo { position: absolute; z-index: 1; top: -13px; right: 20px; display: inline-flex; align-items: center; height: 26px; padding: 0 12px; border-radius: 999px; background: #1a5fe6; color: #fff; font: 600 12px/1 var(--font-text); white-space: nowrap; box-shadow: 0 0 0 3px #fff; }
+  .vx-tuyo[hidden] { display: none; }
+  .card--plan > .vx-who { margin: 0; color: var(--muted); }
+  .card--plan > .vx-inst { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: var(--t-small); color: var(--muted); }
+  .vx-cuotas { display: inline-flex; gap: 3px; }
+  .vx-cuotas i { width: 16px; height: 6px; border-radius: 3px; background: var(--ink); }
+  /* cada línea de lo que incluye el plan termina con más de una palabra (sin "mes" o "vez" sueltos) */
+  #precios .checks li { text-wrap: pretty; }
+  #precios .vx-plan--top {
+    --card: var(--p-inv-bg); --bg: var(--p-inv-bg); --surface: var(--p-inv-surface); --ink: #ffffff; --muted: var(--p-inv-muted);
+    --action: #ffffff; --action-ink: var(--p-ink);
+    --line: color-mix(in oklab, #fff 14%, transparent); --line-strong: color-mix(in oklab, #fff 30%, transparent);
+    --vx-anillo: conic-gradient(from var(--vx-ang), #2d7bff, #2ee6d6, #3df0a0, #2ee6d6, #2d7bff);
+    overflow: visible; color: var(--ink); border: 2px solid transparent; box-shadow: none;
+    background: linear-gradient(var(--p-inv-bg), var(--p-inv-bg)) padding-box, var(--vx-anillo) border-box;
+    animation: vx-anillo 4s linear infinite;
+  }
+  #precios .vx-plan--top::before {
+    content: ""; position: absolute; z-index: -1; inset: 28px 14px -6px; border-radius: inherit; pointer-events: none;
+    background: var(--vx-anillo); filter: blur(34px); opacity: .5; transition: opacity 180ms var(--ease);
+  }
+  @keyframes vx-anillo { to { --vx-ang: 360deg; } }
+  #precios .vx-plan--top .badge { background: linear-gradient(90deg, #2d7bff, #2ee6d6 55%, #3df0a0); color: var(--p-ink); }
+  #precios .vx-plan--top .btn--primary:hover { background: color-mix(in oklab, #fff 86%, var(--p-ink)); }
+  #precios .vx-plan--top .vx-cuotas i { background: linear-gradient(90deg, #2d7bff, #2ee6d6); }
+  #precios .vx-plan--top > .loop-pause { top: 12px; right: 12px; bottom: auto; }
+  /* las tarjetas no se levantan (el kit las deja en su lugar), pero responden al puntero: el borde se oscurece y aparece
+     una sombra suave; en Plus, su brillo sube */
+  @media (hover: hover) and (pointer: fine) {
+    html:not([data-motion="off"]) #precios .card--plan { transition: border-color 120ms var(--m-ease), box-shadow 120ms var(--m-ease); }
+    html:not([data-motion="off"]) #precios .card--plan:not(.vx-plan--top):hover { border-color: color-mix(in oklab, var(--ink) 16%, transparent); box-shadow: 0 14px 32px -18px rgb(13 17 23 / .28); transition-duration: 180ms; }
+    html:not([data-motion="off"]) #precios .vx-plan--top:hover::before { opacity: .75; }
+  }
+  /* el plan que marca la calculadora */
+  #precios .card--plan.is-tuyo:not(.vx-plan--top) { border-color: #2d7bff; box-shadow: inset 0 0 0 1px #2d7bff, 0 18px 40px -22px rgb(45 123 255 / .55); }
+  .vx-precios__pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3) var(--s-5); margin-top: var(--s-5); }
+  .vx-precios__pie > p { margin: 0; }
+  .vx-comparar svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .vx-comparar[hidden] { display: none; }
+  @media (prefers-reduced-motion: reduce) { #precios .vx-plan--top { animation: none; } }
+
+  /* Pulpi recomienda el plan (js/secciones.js). Va encima de la grilla de planes, en su propio lugar: moverse de un
+     plan a otro no corre nada. Sin el script queda la etiqueta "Para vos". */
+  #precios { --ppl-w: 132px; --ppl-sube: calc(var(--ppl-w) * .554 - 12px); }
+  #precios .vx-planes { position: relative; }
+  .vx-ppl, .vx-nube { position: absolute; left: 0; top: 0; z-index: 3; margin: 0; pointer-events: none; visibility: hidden; opacity: 0; }
+  .vx-ppl { width: var(--ppl-w); }
+  .vx-ppl__salto { transform-origin: 50% 55%; }
+  .vx-ppl svg { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(0 10px 14px rgb(13 17 23 / .18)); }
+  .vx-ppl__pulpi--asoma { display: none; }
+  #precios.has-ppl .vx-tuyo { display: none; }
+  #precios.has-ppl .vx-ppl.is-listo { visibility: visible; opacity: 1; }
+  .vx-ppl.is-entra { animation: ppl-entra 760ms cubic-bezier(.34, 1.4, .64, 1) both; }
+  @keyframes ppl-entra { from { opacity: 0; translate: 0 26px; scale: .86; } }
+  .vx-nube { display: grid; gap: 3px; padding: 11px 16px 12px; border-radius: 18px; background: #fff; color: var(--p-ink); white-space: nowrap;
+    box-shadow: 0 0 0 1px rgb(13 17 23 / .1), 0 16px 32px -16px rgb(13 17 23 / .4); scale: .82; transform-origin: 100% 60%;
+    transition: opacity 160ms ease, scale 160ms ease, visibility 0s linear 160ms; }
+  .vx-nube.is-der { transform-origin: 0 60%; }
+  .vx-nube__t { font: 600 15px/1.25 var(--font-text); }
+  .vx-nube b { font-weight: 700; background: linear-gradient(90deg, #2d7bff, #2ee6d6 55%, #3df0a0); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .vx-nube small { font: 500 12.5px/1.3 var(--font-text); color: #4d535b; }
+  .vx-nube::after { content: ""; position: absolute; top: 50%; width: 14px; height: 14px; margin-top: -7px; background: #fff; rotate: 45deg; }
+  .vx-nube.is-izq::after { right: -6px; box-shadow: 1px -1px 0 0 rgb(13 17 23 / .1); }
+  .vx-nube.is-der::after { left: -6px; box-shadow: -1px 1px 0 0 rgb(13 17 23 / .1); }
+  #precios.has-ppl .vx-nube.is-visible { visibility: visible; opacity: 1; scale: 1;
+    transition: opacity 220ms ease, scale 520ms cubic-bezier(.34, 1.56, .64, 1), visibility 0s; }
+  /* lo que hace mientras espera: respira, parpadea, le brillan los lentes y saluda */
+  .ppl-ojos, .ppl-brillo { transform-box: fill-box; transform-origin: center; }
+  .vx-ppl .ppl-ojos { animation: ppl-parpadeo 5.2s infinite; }
+  .vx-ppl .ppl-brillo { animation: ppl-brillo 4.6s ease-in-out infinite; }
+  .vx-ppl .ppl-saluda { transform-origin: 200px 150px; animation: ppl-saludo 2.8s ease-in-out infinite; }
+  .vx-ppl .ppl-cuerpo { animation: ppl-respira 3.4s ease-in-out infinite; transform-origin: 150px 172px; }
+  .vx-ppl .ppl-cabeza { animation: ppl-espia 3.4s ease-in-out infinite; }
+  .vx-ppl.is-quieto *, .vx-ppl.is-quieto { animation-play-state: paused !important; }
+  @keyframes ppl-parpadeo { 0%, 92%, 100% { scale: 1 1; } 95% { scale: 1 .1; } }
+  @keyframes ppl-brillo { 0%, 60%, 100% { opacity: .85; translate: 0 0; } 70% { opacity: 1; translate: 2px -1px; } 80% { opacity: .25; translate: 4px -2px; } }
+  @keyframes ppl-saludo { 0%, 100% { rotate: -6deg; } 50% { rotate: 12deg; } }
+  @keyframes ppl-respira { 0%, 100% { scale: 1 1; } 50% { scale: 1.015 .985; } }
+  @keyframes ppl-espia { 0%, 100% { translate: 0 0; } 50% { translate: 0 -3px; } }
+  /* el lugar fijo para Pulpi arriba de las tarjetas (computadora y tablet): lo que asoma sobre el borde, .554 del ancho */
+  @media (min-width: 640px) {
+    #precios .vx-planes { margin-top: var(--ppl-sube); }
+  }
+  @media (max-width: 1279px) { #precios { --ppl-w: 128px; } }
+  /* computadora: con Pulpi arriba, las tarjetas un poco más compactas para que precios siga en una pantalla */
+  @media (min-width: 1280px) and (min-height: 821px) {
+    #precios { --ppl-sube: calc(var(--ppl-w) * .554 - 26px); }
+    #precios .card--plan { padding: 26px 28px; gap: 12px; }
+    #precios .vx-precios__pie { margin-top: var(--s-4); }
+  }
+  /* notebook de pantalla baja: Pulpi más chico */
+  @media (min-width: 1024px) and (max-height: 820px) { #precios { --ppl-w: 112px; } }
+  /* tablet y pantallas bajas: la nube en una línea, entra en el lugar arriba de las tarjetas */
+  @media (min-width: 640px) and (max-width: 1023px), (min-width: 640px) and (max-height: 820px) {
+    .vx-nube small { display: none; }
+    .vx-nube { padding: 9px 14px 10px; }
+  }
+  @media (max-width: 1023px) { #precios { --ppl-w: 104px; } }
+  /* celular: Pulpi se asoma por el borde de arriba de la tarjeta (.8 del ancho sobre el borde); las tres tarjetas dejan
+     el mismo lugar, así cambiar de plan no corre nada */
+  @media (max-width: 639px) {
+    #precios { --ppl-w: 100px; --ppl-sube: calc(var(--ppl-w) * .8 - 10px); }
+    .vx-ppl__pulpi--sentado { display: none; }
+    .vx-ppl__pulpi--asoma { display: block; }
+    .vx-ppl__salto { transform-origin: 50% 84%; }
+    #precios .vx-planes > .card--plan { margin-top: var(--ppl-sube); }
+    .vx-nube { white-space: normal; max-width: calc(100% - var(--ppl-w) - 44px); padding: 9px 14px 10px; }
+    .vx-nube__t { font-size: 14.5px; }
+    .vx-nube small { font-size: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .vx-ppl *, .vx-ppl.is-entra { animation: none !important; }
+    .vx-nube, #precios.has-ppl .vx-nube.is-visible { transition: none; }
+  }
+  /* computadora: el título y la calculadora en una fila */
+  @media (min-width: 1280px) {
+    .vx-precios__head { flex-wrap: nowrap; }
+    .vx-precios__head > div { flex: 1 1 0; min-width: 0; }
+    .section-head--row > .vx-calc { flex: 0 1 560px; }
+  }
+  /* hasta 1279: la calculadora debajo del título, a todo el ancho y sin caja, sus textos en la línea izquierda */
+  @media (max-width: 1279px) {
+    .section-head--row > .vx-calc { flex: 1 1 100%; padding: 0; border-radius: 0; background: none; }
+  }
+  /* celular: las tres tarjetas entran en dos pantallas */
+  @media (max-width: 639px) {
+    #precios .card--plan { gap: 12px; }
+    #precios .card--plan > .vx-who { display: none; }
+    #precios .card--plan .checks { gap: var(--s-2); margin-top: 0; }
+    .vx-precios__pie > .vx-comparar { width: 100%; }
+  }
+  @media (min-width: 1024px) and (max-height: 820px) {
+    #precios .vx-precios__head { margin-bottom: var(--s-5); }
+    #precios .card--plan { padding: 24px; gap: 12px; }
+    #precios .card--plan > .vx-who { display: none; }
+    #precios .card--plan .checks { gap: var(--s-2); margin-top: 0; }
+    .vx-precios__pie { margin-top: var(--s-4); }
+  }
+
+  /* la comparación: un diálogo claro con la tabla de los tres planes */
+  .vx-comp {
+    --bg: #fff; --ink: var(--p-ink); --muted: var(--p-muted); --line: color-mix(in oklab, var(--p-ink) 10%, transparent); --line-strong: color-mix(in oklab, var(--p-ink) 22%, transparent);
+    width: min(880px, 100% - 32px); max-width: none; max-height: min(86vh, 780px); padding: 0; border: 0; border-radius: 24px;
+    background: #fff; color: var(--ink); box-shadow: 0 40px 100px -30px rgb(13 17 23 / .5);
+  }
+  .vx-comp[open] { display: flex; flex-direction: column; }
+  .vx-comp::backdrop { background: rgb(13 17 23 / .55); }
+  .vx-comp__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); padding: 18px 18px 18px 28px; border-bottom: 1px solid var(--line); }
+  .vx-comp__head h3 { margin: 0; font: 600 22px/1.25 var(--font-display); letter-spacing: -0.01em; }
+  .vx-comp__x { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; border: 1px solid var(--line-strong); background: #fff; color: var(--ink); cursor: pointer; transition: background-color var(--dur) var(--ease); }
+  .vx-comp__x:hover { background: var(--p-surface); }
+  .vx-comp__x:active { transform: scale(.96); }
+  .vx-comp__x svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+  .vx-comp__tabla { overflow: auto; padding: 4px 28px 24px; }
+  .vx-comp table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.4; }
+  .vx-comp th, .vx-comp td { padding: 12px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+  .vx-comp thead th { position: sticky; top: 0; z-index: 1; background: #fff; font: 600 17px/1.3 var(--font-display); }
+  .vx-comp tbody th { width: 34%; font-weight: 500; color: var(--muted); }
+  .vx-comp :is(th, td):nth-child(3) { background: rgb(45 123 255 / .05); }
+  .vx-comp thead th:nth-child(3) { background: #f3f8ff; }
+  .vx-comp td.si::before { content: ""; display: inline-block; width: 16px; height: 16px; margin-right: 8px; vertical-align: -3px; border-radius: 50%;
+    background: var(--p-ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4.5 8.2 2.3 2.3 4.7-4.9' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% no-repeat; }
+  .vx-comp td.no { color: var(--muted); }
+  @media (max-width: 639px) {
+    .vx-comp { width: calc(100% - 16px); border-radius: 20px; }
+    .vx-comp__head { padding: 12px 12px 12px 18px; }
+    .vx-comp__head h3 { font-size: 19px; }
+    .vx-comp__tabla { padding: 0 10px 16px; }
+    .vx-comp table { font-size: 13px; }
+    .vx-comp th, .vx-comp td { padding: 10px 6px; }
+    .vx-comp thead th { font-size: 14px; }
+  }
+
+  /* ---------------------------------------------------------------- llamadas
+     A la izquierda, las cinco llamadas a la vez (cada una con su onda y su tiempo); a la derecha, sobre un campo de luz de
+     marca, la llamada en vivo: la conversación aparece línea por línea mientras el ticket se completa y termina en
+     "En caja" (js/secciones.js, en un ciclo de 12 s). */
+  .vx-llam__grid { align-items: stretch; }
+  .vx-llam__txt { display: flex; flex-direction: column; gap: var(--s-5); min-height: 0; }
+  .vx-llam__txt > :is(h2, p, ul) { margin: 0; }
+  .vx-mini, .vx-ll__onda { display: flex; align-items: center; gap: 3px; }
+  .vx-mini > b, .vx-ll__onda > b { flex: none; width: 3px; border-radius: 2px; background: linear-gradient(#2d7bff, #2ee6d6 55%, #3df0a0); animation: vx-ola 1.1s ease-in-out infinite; }
+  @keyframes vx-ola { 50% { transform: scaleY(.35); } }
+  @keyframes vx-late { 50% { opacity: .3; } }
+  .ui-vx-lineas { margin-top: auto; padding: 16px 20px 4px; border-radius: 20px; border: 1px solid var(--line); background: var(--bg); font: 400 14px/20px var(--font-text); color: var(--ink); }
+  .vx-lin__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); padding-bottom: 12px; }
+  .vx-lin__t { font: 600 15px/1.3 var(--font-display); }
+  .vx-lin__chip { padding: 4px 10px; border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .vx-lin__list > li { display: grid; grid-template-columns: 30px minmax(0, 1fr) 72px 40px; align-items: center; gap: 12px; height: 48px; border-top: 1px solid var(--line); }
+  .vx-lin__ic { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--surface); }
+  .vx-lin__ic img { width: 15px; height: 15px; }
+  .vx-lin__q { min-width: 0; color: var(--muted); }
+  .vx-lin__q b { font-weight: 500; color: var(--ink); }
+  .vx-mini { height: 20px; justify-content: flex-end; }
+  .vx-lin__list time { font: 500 12px/1 var(--font-mono); color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+
+  .vx-llam__campo {
+    display: grid; place-items: center; min-height: 0; padding: 32px; border-radius: var(--r-lg);
+    background:
+      radial-gradient(60% 55% at 12% 8%, rgb(45 123 255 / .2), transparent 70%),
+      radial-gradient(55% 50% at 92% 92%, rgb(61 240 160 / .22), transparent 70%),
+      radial-gradient(45% 45% at 82% 18%, rgb(46 230 214 / .18), transparent 70%), #f3f7fb;
+  }
+  .ui-vx-llamada { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); width: 100%; max-width: 680px; border-radius: 20px; overflow: hidden; background: #fff; box-shadow: var(--u-shadow); font: 400 14px/1.45 var(--font-text); color: var(--p-ink); }
+  .vx-ll__conv { padding: 20px; border-right: 1px solid var(--u-line); }
+  .vx-ll__top { display: flex; align-items: center; justify-content: space-between; }
+  .vx-ll__vivo { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 999px; background: #e8f8f0; color: #0b6b41; font-size: 12px; font-weight: 600; }
+  .vx-ll__vivo::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #18b26b; animation: vx-late 1.2s ease-in-out infinite; }
+  .vx-ll__reloj { font: 500 12px/1 var(--font-mono); color: var(--u-muted); font-variant-numeric: tabular-nums; }
+  .vx-ll__onda { justify-content: center; height: 40px; margin: 12px 0; }
+  .vx-ll__tr { display: grid; gap: 8px; }
+  .vx-b { max-width: 92%; margin: 0; padding: 8px 12px; border-radius: 14px; font-size: 13.5px; line-height: 1.4; }
+  .vx-b small { display: block; margin-bottom: 2px; font-size: 10.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; opacity: .62; }
+  .vx-b--c { justify-self: start; background: #f0f3f7; border-top-left-radius: 4px; }
+  .vx-b--v { justify-self: end; background: var(--p-ink); color: #fff; border-top-right-radius: 4px; }
+  .vx-ll__ticket { display: flex; flex-direction: column; padding: 20px; background: #fafbfc; }
+  .vx-ll__th { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; }
+  .vx-ll__th b { font: 600 17px/1.2 var(--font-display); white-space: nowrap; }
+  .vx-ll__canal { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; background: #eaf2ff; color: #1d55c0; font-size: 12px; font-weight: 600; }
+  .vx-ll__canal img { width: 13px; height: 13px; }
+  .vx-ll__fila { position: relative; margin-top: 12px; padding-bottom: 10px; border-bottom: 1px dashed #e1e5eb; }
+  .vx-ll__fila small { display: block; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--u-muted); }
+  .vx-ll__fila > span { display: block; min-height: 20px; margin-top: 3px; font-weight: 600; }
+  .vx-ll__estado { display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; margin-top: auto; border-radius: 12px; background: #e8f8f0; color: #0b6b41; font-weight: 600; }
+  .vx-ll__ok { position: relative; width: 18px; height: 18px; border-radius: 50%; background: #18b26b; }
+  .vx-ll__ok::after { content: ""; position: absolute; left: 5px; top: 5px; width: 8px; height: 4px; border: solid #fff; border-width: 0 0 2px 2px; transform: rotate(-45deg); }
+  /* el ciclo (solo con el script y sin movimiento reducido): lo que todavía no pasó queda oculto, sin mover nada */
+  .vx-anima .ui-vx-llamada :is(.vx-b, .vx-ll__estado, .vx-ll__fila > span) { transition: opacity .45s var(--ease), transform .45s var(--ease); }
+  .vx-anima .ui-vx-llamada :is(.vx-b, .vx-ll__estado):not(.is-on) { opacity: 0; transform: translateY(6px); }
+  .vx-anima .ui-vx-llamada .vx-ll__fila:not(.is-on) > span { opacity: 0; }
+  .vx-anima .ui-vx-llamada .vx-ll__fila::after { content: ""; position: absolute; left: 0; top: 22px; width: 70%; height: 12px; border-radius: 6px; background: #eceff3; transition: opacity .3s var(--ease); }
+  .vx-anima .ui-vx-llamada .vx-ll__fila.is-on::after { opacity: 0; }
+  @media (prefers-reduced-motion: reduce) { .vx-mini > b, .vx-ll__onda > b, .vx-ll__vivo::before { animation: none; } }
+  /* computadora chica: las filas más justas, sin la onda */
+  @media (min-width: 1024px) and (max-width: 1279px) {
+    .vx-lin__list > li { grid-template-columns: 30px minmax(0, 1fr) 40px; font-size: 13px; }
+    .vx-mini { display: none; }
+    .vx-llam__campo { padding: 24px; }
+    .ui-vx-llamada { font-size: 13px; }
+    .vx-ll__conv, .vx-ll__ticket { padding: 16px; }
+    .vx-b { font-size: 12.5px; }
+  }
+  /* una pantalla baja: cuatro llamadas en curso */
+  @media (min-width: 1024px) and (max-height: 820px) {
+    .vx-lin__list > li:nth-child(5) { display: none; }
+    .vx-lin__list > li { height: 44px; }
+    .vx-llam__txt { gap: var(--s-4); }
+  }
+  /* computadora chica (1024 a 1279): la columna del texto es angosta, así que la lista de llamadas en curso no va */
+  @media (min-width: 1024px) and (max-width: 1279px) { .vx-llam__txt .ui-vx-lineas { display: none; } }
+  /* si una pantalla es más baja de lo que entra (una notebook de 768 de alto), la sección crece en vez de pisar a la
+     siguiente: la grilla empuja con lo que tiene (con .fill no empujaría) */
+  @media (min-width: 640px) { #llamadas .vx-llam__grid, #demo .vx-demo__grid { flex: 1 0 auto; } }
+  @media (min-width: 1280px) {
+    :is(#llamadas, #precios, #demo) { display: flex; flex-direction: column; height: auto; min-height: calc(var(--h, 1) * 100vh); min-height: calc(var(--h, 1) * 100svh); }
+    :is(#llamadas, #precios, #demo) > .wrap { flex: 1 0 auto; height: auto; }
+  }
+  /* tablet: el texto arriba y la llamada debajo, a todo el ancho; la lista de llamadas en curso no entra en la pantalla */
+  @media (max-width: 1023px) {
+    .vx-llam__grid { row-gap: var(--s-6); }
+    .vx-llam__txt .ui-vx-lineas { display: none; }
+    .vx-llam__campo { flex: 1 1 auto; padding: 24px; }
+  }
+  /* celular: dos pantallas; la conversación y el ticket uno debajo del otro, y la lista de llamadas al final */
+  @media (max-width: 639px) {
+    #llamadas { --hm: 2; }
+    .vx-llam__grid { display: flex; flex-direction: column; flex: 1 0 auto; }
+    .vx-llam__txt .ui-vx-lineas { display: block; order: 3; margin-top: 0; padding: 14px 14px 2px; }
+    .vx-llam__txt { display: contents; }
+    .vx-llam__campo { order: 2; padding: 12px; border-radius: 24px; }
+    .ui-vx-llamada { grid-template-columns: minmax(0, 1fr); }
+    .vx-ll__conv { border-right: 0; border-bottom: 1px solid var(--u-line); padding: 16px; }
+    .vx-ll__ticket { padding: 16px; gap: 0; }
+    .vx-ll__estado { margin-top: 14px; }
+    .vx-lin__list > li { grid-template-columns: 30px minmax(0, 1fr) 40px; gap: 10px; font-size: 13px; }
+    .vx-lin__chip { display: none; }
+    .vx-mini { display: none; }
+  }
+
+  /* ---------------------------------------------------------------- demo
+     Una franja oscura con un fondo de luz que se mueve despacio (tres manchas de los colores de Voxly); el formulario en
+     una tarjeta blanca, el rubro en botones; al lado, la vista previa: un chat que toma el nombre y el rubro que se
+     escriben (js/secciones.js). */
+  /* el fondo: tres luces de marca que se mueven despacio (dos en los pseudo-elementos de la sección, la verde quieta
+     en su fondo, que se mueve con background-position); la sección recorta lo que sale */
+  .vx-demo {
+    isolation: isolate; overflow: clip; border-radius: 40px;
+    background: radial-gradient(34% 40% at 24% 86%, rgb(61 240 160 / .2), rgb(61 240 160 / 0) 70%) no-repeat, var(--bg);
+  }
+  .vx-demo::before, .vx-demo::after { content: ""; position: absolute; z-index: 0; border-radius: 50%; pointer-events: none; will-change: transform; }
+  .vx-demo::before { left: 44%; top: 22%; width: 760px; height: 760px; background: radial-gradient(closest-side, rgb(45 123 255 / .5), rgb(45 123 255 / 0)); animation: vx-nube-a 22s ease-in-out infinite alternate; }
+  .vx-demo::after { left: 66%; top: -18%; width: 620px; height: 620px; background: radial-gradient(closest-side, rgb(46 230 214 / .34), rgb(46 230 214 / 0)); animation: vx-nube-b 26s ease-in-out infinite alternate; }
+  @keyframes vx-nube-a { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(-14%, -12%) scale(1.15); } 100% { transform: translate(6%, -20%) scale(.92); } }
+  @keyframes vx-nube-b { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(-18%, 16%) scale(1.2); } 100% { transform: translate(-30%, 4%) scale(1); } }
+  .vx-demo.is-quieto::before, .vx-demo.is-quieto::after { animation-play-state: paused; }
+  @media (prefers-reduced-motion: reduce) { .vx-demo::before, .vx-demo::after { animation: none; } }
+  .vx-demo__grid { align-items: center; }
+  .vx-demo__txt { display: flex; flex-direction: column; gap: var(--s-5); }
+  .vx-demo__txt > :is(h2, p) { margin: 0; }
+  .vx-demo__txt > .t-lead { color: var(--muted); max-width: 48ch; }
+  .vx-form {
+    --bg: #fff; --surface: var(--p-surface); --ink: var(--p-ink); --muted: var(--p-muted); --action: var(--p-action); --action-ink: var(--p-action-ink);
+    --line: color-mix(in oklab, var(--p-ink) 11%, transparent); --line-strong: color-mix(in oklab, var(--p-ink) 22%, transparent);
+    row-gap: var(--s-3); padding: 24px; border-radius: 22px; background: #fff; color: var(--ink); box-shadow: 0 30px 80px -30px rgb(0 0 0 / .6);
+  }
+  .vx-form .btn-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-4); }
+  .vx-form .btn-row > p { flex: 1 1 220px; margin: 0; max-width: 46ch; }
+  .vx-form > p:last-child { margin: 0; }
+  .vx-rubro { min-width: 0; margin: 0; padding: 0; border: 0; }
+  .vx-rubro > legend { float: left; width: 100%; padding: 0; margin-bottom: var(--s-2); font: 500 var(--t-small)/1.4 var(--font-text); }
+  .vx-rubro__op { clear: both; display: flex; flex-wrap: wrap; gap: 8px; }
+  .vx-chip { position: relative; display: inline-flex; }
+  .vx-chip { cursor: pointer; }
+  .vx-rubro .vx-chip input { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; opacity: 0; }
+  .vx-chip > span { display: inline-flex; align-items: center; height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-strong); background: #fff; color: var(--ink); font: 500 14.5px/1 var(--font-text); transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease); }
+  .vx-chip:hover > span { border-color: color-mix(in oklab, var(--ink) 45%, transparent); }
+  .vx-chip:active > span { transform: scale(.97); }
+  .vx-chip input:checked + span { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .vx-chip input:focus-visible + span { outline: 2px solid #2d7bff; outline-offset: 2px; }
+  .vx-demo__prev { position: relative; display: grid; place-items: center; }
+  .vx-demo__prev > .loop-pause { right: 0; bottom: 0; }
+  .ui-vx-chat { width: 100%; max-width: 400px; border-radius: 26px; overflow: hidden; background: #eef1f5; color: var(--p-ink); font: 400 14.5px/1.45 var(--font-text); box-shadow: 0 40px 90px -30px rgb(0 0 0 / .7), 0 0 0 1px rgb(255 255 255 / .08); }
+  .vx-ch__head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: #fff; border-bottom: 1px solid #e4e8ee; }
+  .vx-ch__av { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 50%; background: linear-gradient(135deg, #2d7bff, #2ee6d6 55%, #3df0a0); color: var(--p-ink); font: 600 17px/1 var(--font-display); }
+  .vx-ch__quien { display: grid; min-width: 0; }
+  .vx-ch__quien b { font-size: 15px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+  .vx-ch__quien small { font-size: 12.5px; color: #0b7a47; }
+  .vx-ch__prev { flex: none; margin-left: auto; padding: 6px 9px; border-radius: 999px; background: #f0f3f7; color: #4d535b; font: 600 10.5px/1 var(--font-text); letter-spacing: .05em; text-transform: uppercase; }
+  .vx-ch__body { display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; height: 400px; padding: 18px 14px; overflow: hidden;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cg fill='none' stroke='%237d8a9b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' opacity='.24'%3E%3Cpath d='M18 18h34a8 8 0 0 1 8 8v14a8 8 0 0 1-8 8H34l-9 8v-8h-7a8 8 0 0 1-8-8V26a8 8 0 0 1 8-8z'/%3E%3Cpath d='M26 30h18M26 37h11'/%3E%3Cg transform='translate(118 16) scale(1.3)' stroke-width='1.15'%3E%3Cpath d='M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z'/%3E%3C/g%3E%3Cpath d='M26 124v12M33 118v24M40 126v8M47 114v32M54 122v16'/%3E%3Cpath d='M134 106l3 8 8 3-8 3-3 8-3-8-8-3 8-3z'/%3E%3Cpath d='M70 96h30a15 15 0 0 1-30 0zM78 88c-2-3 2-5 0-8M86 88c-2-3 2-5 0-8M94 88c-2-3 2-5 0-8'/%3E%3Ccircle cx='96' cy='152' r='11'/%3E%3Cpath d='M96 145v7l5 3'/%3E%3Cpath d='M152 64c-2.5-5-11-3.5-10 2.5.8 4.6 10 9.5 10 9.5s9.2-4.9 10-9.5c1-6-7.5-7.5-10-2.5z'/%3E%3Ccircle cx='104' cy='44' r='2.2'/%3E%3Ccircle cx='164' cy='162' r='2'/%3E%3Ccircle cx='18' cy='84' r='2'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 180px 180px repeat; }
+  .vx-ch__m { max-width: 84%; margin: 0; padding: 9px 12px 6px; border-radius: 16px; box-shadow: 0 1px 1px rgb(0 0 0 / .05); }
+  .vx-ch__m time { display: flex; justify-content: flex-end; align-items: center; gap: 3px; margin-top: 2px; font-size: 10.5px; color: #5f6773; }
+  /* el doble visto de los mensajes del cliente: gris al llegar, azul cuando Voxly lo leyó y empieza a escribir */
+  .vx-ch__ok { width: 15px; height: 10px; flex: none; color: #8d97a5; transition: color .4s var(--ease); }
+  .vx-ch__m--c.is-leido .vx-ch__ok { color: #2d7bff; }
+  .vx-ch__m--c { align-self: flex-end; background: #dcf6e8; border-bottom-right-radius: 5px; }
+  .vx-ch__m--v { align-self: flex-start; background: #fff; border-bottom-left-radius: 5px; }
+  .vx-ch__m--v b { font-weight: 600; }
+  .vx-ch__doc { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 8px; border-radius: 10px; background: #f0f3f7; }
+  .vx-ch__doc > i { display: grid; place-items: center; width: 32px; height: 38px; flex: none; border-radius: 6px; border: 1px solid #e1e6ec; background: #fff; font: 700 9px/1 var(--font-text); font-style: normal; color: #5f6773; }
+  .vx-ch__doc > span { display: grid; }
+  .vx-ch__doc b { font-size: 13px; }
+  .vx-ch__doc small { font-size: 11.5px; color: #5f6773; }
+  .vx-ch__dia { align-self: center; margin: 0; padding: 5px 12px; border-radius: 8px; background: #fff; color: #4d535b; font: 600 11px/1 var(--font-text); letter-spacing: .04em; text-transform: uppercase; box-shadow: 0 1px 1px rgb(0 0 0 / .05); }
+  .vx-ch__nota { align-self: center; max-width: 86%; margin: 0 0 auto; padding: 8px 12px; border-radius: 10px; background: #fff; color: #4d535b; font-size: 12.5px; line-height: 1.4; text-align: center; box-shadow: 0 1px 1px rgb(0 0 0 / .05); }
+  .vx-ch__nota b { font-weight: 600; color: var(--p-ink); }
+  .vx-ch__pie { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: #fff; border-top: 1px solid #e4e8ee; }
+  .vx-ch__pie > span { display: flex; flex: 1; align-items: center; height: 38px; padding: 0 14px; border-radius: 999px; background: #f0f3f7; color: #5f6773; font-size: 13.5px; }
+  .vx-ch__pie > i { position: relative; flex: none; width: 38px; height: 38px; border-radius: 50%; background: linear-gradient(135deg, #2d7bff, #2ee6d6 55%, #3df0a0); }
+  .vx-ch__pie > i::after { content: ""; position: absolute; left: 15px; top: 12px; border-style: solid; border-width: 7px 0 7px 11px; border-color: transparent transparent transparent var(--p-ink); }
+  .vx-ch__escribe { display: none; align-self: flex-start; gap: 4px; margin: 0; padding: 13px 14px; border-radius: 16px; background: #fff; }
+  .vx-ch__escribe i { width: 7px; height: 7px; border-radius: 50%; background: #a4acb8; animation: vx-punto 1s ease-in-out infinite; }
+  .vx-ch__escribe i:nth-child(2) { animation-delay: .15s; }
+  .vx-ch__escribe i:nth-child(3) { animation-delay: .3s; }
+  @keyframes vx-punto { 50% { transform: translateY(-4px); opacity: .5; } }
+  /* el ciclo: los mensajes llegan de a uno, abajo, y empujan a los anteriores, como en un chat de verdad */
+  .vx-ch__lista > .vx-ch__escribe { display: inline-flex; }
+  .ui-vx-chat.is-quieto .vx-ch__escribe i { animation-play-state: paused; }
+  .vx-ch__m--c { transform-origin: 100% 100%; }
+  .vx-ch__m--v, .vx-ch__escribe { transform-origin: 0 100%; }
+  /* la conversación en vivo (js/secciones.js): una lista anclada abajo que crece y empuja a los mensajes anteriores
+     hacia arriba, donde se pierden en un degradé bajo la etiqueta del día, fija como en WhatsApp; nunca queda vacía */
+  .vx-ch__body.is-vivo { position: relative; display: block; padding: 0; }
+  .vx-ch__ventana { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 18px 14px; overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, transparent 34px, #000 104px); mask-image: linear-gradient(to bottom, transparent 0, transparent 34px, #000 104px); }
+  .vx-ch__lista { display: flex; flex-direction: column; gap: 10px; flex: none; }
+  .vx-ch__lista > .vx-ch__nota { margin: 0 auto 4px; }
+  .vx-ch__body.is-vivo > .vx-ch__dia { position: absolute; top: 12px; left: 50%; z-index: 1; transform: translateX(-50%); }
+  /* la ubicación que manda el cliente: un mapa chico con el pin y el barrio */
+  .vx-ch__m--ubi { width: min(232px, 84%); padding: 4px 4px 6px; }
+  .vx-ch__mapa { position: relative; display: block; height: 92px; border-radius: 12px; overflow: hidden;
+    background: linear-gradient(112deg, transparent 44%, #fff 44.6%, #fff 49%, transparent 49.6%), linear-gradient(18deg, transparent 60%, #f7f9f3 60.6%, #f7f9f3 63.4%, transparent 64%),
+                linear-gradient(0deg, transparent 27%, #f2f5ec 27.6%, #f2f5ec 31%, transparent 31.6%), radial-gradient(60% 70% at 82% 18%, #cfe3c4, transparent 70%), #dde8d3; }
+  .vx-ch__mapa > i { position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -22px 0 0 -10px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+    background: #2d7bff; box-shadow: -2px 3px 6px rgb(13 17 23 / .25); }
+  .vx-ch__mapa > i::after { content: ""; position: absolute; left: 6px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: #fff; }
+  .vx-ch__ubi { display: grid; padding: 7px 8px 0; }
+  .vx-ch__ubi b { font-size: 13px; font-weight: 600; }
+  .vx-ch__ubi small { font-size: 12px; color: #3f6b53; }
+  .vx-btn-wa > img { width: 18px; height: 18px; flex: none; }
+  /* computadora: las dos columnas arriba; el chat contra el borde derecho; los rubros más justos para entrar en una fila */
+  @media (min-width: 1024px) {
+    .vx-demo__grid { align-items: stretch; }
+    .vx-demo__prev { display: flex; flex-direction: column; align-items: flex-end; }
+    .ui-vx-chat { flex: 1 0 auto; display: flex; flex-direction: column; max-width: 440px; }
+    .vx-ch__body { flex: 1 0 auto; height: auto; min-height: 340px; }
+  }
+  @media (min-width: 1280px) and (min-height: 821px) {
+    .vx-demo__txt { gap: var(--s-6); }
+    .vx-form { padding: 32px; row-gap: var(--s-4); }
+    .vx-ch__body { min-height: 548px; }
+    .ui-vx-chat { font-size: 15px; }
+  }
+  @media (min-width: 1024px) and (max-width: 1439px) {
+    .vx-form { padding: 20px; }
+    .vx-rubro__op { gap: 6px; }
+    .vx-chip > span { padding: 0 12px; font-size: 14px; }
+  }
+  @media (min-width: 1024px) and (max-width: 1279px) { .vx-ch__body { height: 360px; } }
+  @media (min-width: 1024px) and (max-height: 820px) { .vx-demo__txt { gap: var(--s-4); } .vx-ch__body { height: 360px; } }
+  @media (max-width: 1023px) { .vx-demo { border-radius: 28px; } }
+  @media (min-width: 640px) and (max-width: 1023px) {
+    .vx-demo__grid { row-gap: var(--s-5); }
+    .vx-demo__txt { gap: var(--s-4); }
+  }
+  /* tablet angosta: el chat debajo del formulario, sin la etiqueta del día ni la nota */
+  @media (min-width: 640px) and (max-width: 759px) {
+    .vx-ch__body { height: 400px; }
+    .vx-ch__dia, .vx-ch__nota { display: none; }
+  }
+  /* tablet: el formulario y el chat lado a lado, en seis y seis columnas, del mismo alto */
+  @media (min-width: 760px) and (max-width: 1023px) {
+    .vx-demo__grid { align-items: stretch; }
+    .vx-demo .vx-demo__txt { grid-column: 1 / span 6; }
+    .vx-demo .vx-demo__prev { grid-column: 7 / -1; display: flex; flex-direction: column; }
+    .ui-vx-chat { flex: 1 0 auto; display: flex; flex-direction: column; }
+    .vx-ch__body { flex: 1 0 auto; height: auto; min-height: 320px; }
+  }
+  @media (max-width: 639px) {
+    .vx-demo__grid { display: flex; flex-direction: column; gap: var(--s-6); flex: 1 0 auto; }
+    /* celular: el formulario sin tarjeta, sobre la franja oscura; sus textos en la línea izquierda de la página */
+    .vx-form {
+      --bg: inherit; --surface: inherit; --ink: inherit; --muted: inherit; --action: inherit; --action-ink: inherit; --line: inherit; --line-strong: inherit;
+      padding: 0; border-radius: 0; background: none; box-shadow: none;
+    }
+    .vx-form .field :is(input, select, textarea) { background: rgb(255 255 255 / .06); }
+    .vx-chip > span { background: rgb(255 255 255 / .04); }
+    .vx-chip:hover > span { border-color: color-mix(in oklab, var(--ink) 55%, transparent); }
+    .vx-chip input:checked + span { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+    .vx-form .btn-row .btn { width: 100%; }
+    .vx-form .btn-row > p { flex: none; max-width: none; }
+    /* la vista previa toma lo que queda de la segunda pantalla, con el chat en el medio */
+    .vx-demo__prev { flex: 1 0 auto; }
+    .vx-chip > span { padding: 0 14px; font-size: 14px; }
+    .vx-ch__body { height: 536px; }
+    .vx-demo::before { left: 10%; top: 40%; width: 520px; height: 520px; }
+    .vx-demo::after { left: 40%; top: -10%; width: 420px; height: 420px; }
+  }
+
+  /* ---------------------------------------------------------------- preguntas
+     El celular con los avisos de Voxly que llegan y se van, en un ciclo; al lado, las preguntas que se abren de a una
+     (cada una trae su aviso al celular). La lista reserva el alto de la respuesta más larga, así la sección nunca cambia
+     de alto (js/secciones.js). Sin el script, todas las respuestas quedan abiertas. */
+  .vx-preg__txt { min-height: 0; }
+  .vx-preg__txt > h2 { margin: 0; }
+  .vx-preg__sub { margin: var(--s-3) 0 0; color: var(--muted); }
+  .vx-preg__sub a { color: var(--ink); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+  .vx-faq { margin-top: var(--s-6); border-top: 1px solid var(--line); }
+  .vx-faq__item { border-bottom: 1px solid var(--line); }
+  .vx-faq__item > h3 { margin: 0; font: inherit; }
+  .vx-faq__q {
+    display: grid; grid-template-columns: 40px minmax(0, 1fr) 32px; align-items: center; gap: 8px; width: 100%; min-height: 58px; padding: 12px 0;
+    border: 0; background: none; color: var(--ink); text-align: left; font: 500 17px/1.35 var(--font-display); letter-spacing: -0.01em; cursor: pointer;
+  }
+  .vx-faq:not(.is-acc) .vx-faq__q { cursor: text; }
+  .vx-faq:not(.is-acc) .vx-faq__mas { display: none; }
+  .vx-faq__n { font: 500 13px/1 var(--font-mono); color: color-mix(in oklab, var(--ink) 45%, transparent); }
+  .vx-faq__mas { position: relative; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line-strong); transition: background-color .3s var(--ease), border-color .3s var(--ease); }
+  .vx-faq__mas::before, .vx-faq__mas::after { content: ""; position: absolute; left: 50%; top: 50%; width: 12px; height: 2px; margin: -1px 0 0 -6px; border-radius: 2px; background: var(--ink); transition: background-color .3s var(--ease); }
+  .vx-faq__mas::before { transition: background-color .3s var(--ease), transform .3s var(--ease); }
+  .vx-faq__mas::after { transform: rotate(90deg); transition: background-color .3s var(--ease), transform .3s var(--ease); }
+  .vx-faq__q:hover .vx-faq__mas { border-color: var(--ink); }
+  .vx-faq__q:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 6px; }
+  .vx-faq__q[aria-expanded="true"] .vx-faq__mas { background: var(--ink); border-color: var(--ink); }
+  .vx-faq__q[aria-expanded="true"] .vx-faq__mas::before { transform: rotate(45deg); }
+  .vx-faq__q[aria-expanded="true"] .vx-faq__mas::after { transform: rotate(135deg); }
+  .vx-faq__q[aria-expanded="true"] .vx-faq__mas::before, .vx-faq__q[aria-expanded="true"] .vx-faq__mas::after { background: var(--bg); }
+  .vx-faq__q[aria-expanded="true"] .vx-faq__n { background: linear-gradient(90deg, #2d7bff, #2ee6d6); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .vx-faq__a { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .35s var(--ease); }
+  .vx-faq__a > div { min-height: 0; overflow: hidden; }
+  /* una respuesta cerrada: hidden="until-found" (la búsqueda del navegador la encuentra); el kit pone display: none a
+     todo [hidden], así que acá vuelve a ser un bloque y el navegador solo saltea su contenido */
+  .vx-faq__a > div[hidden="until-found"] { display: block !important; }
+  .vx-faq__a p { margin: 0; padding: 0 40px 16px 48px; color: var(--ink); max-width: 62ch; text-wrap: pretty; }
+  .vx-faq.is-acc .vx-faq__item:not(.is-open) .vx-faq__a { grid-template-rows: 0fr; }
+  .vx-faq.is-midiendo .vx-faq__a { transition: none !important; }
+  @media (prefers-reduced-motion: reduce) { .vx-faq__a, .vx-faq__mas, .vx-faq__mas::before, .vx-faq__mas::after { transition: none; } }
+
+  /* el celular: un marco de metal oscuro con sus botones, la isla, la barra de estado, el candado, la fecha y la hora, los
+     avisos (claros y sólidos, para que se lean mientras se mueven) y los dos botones de abajo. Se dibuja en em: su tamaño sale del alto (y el ancho) del campo */
+  .vx-preg__escena {
+    container-type: size; position: relative; display: grid; place-items: center; min-height: 0; border-radius: var(--r-lg);
+    background:
+      radial-gradient(50% 45% at 18% 16%, rgb(45 123 255 / .2), transparent 70%),
+      radial-gradient(50% 45% at 86% 86%, rgb(61 240 160 / .22), transparent 70%),
+      radial-gradient(40% 40% at 86% 14%, rgb(46 230 214 / .14), transparent 70%), #f1f5f9;
+  }
+  .vx-preg__escena > .loop-pause { right: 12px; bottom: 12px; }
+  .ui-vx-cel {
+    --k: min(16px, calc((100cqh - 56px) / 38.75), calc((100cqw - 48px) / 19.5));
+    position: relative; width: 18.75em; height: 38.75em; padding: .58em; border-radius: 3.3em; font-size: var(--k); font-family: var(--font-text); line-height: 1.3; color: #fff;
+    background: linear-gradient(150deg, #5d646e, #23272d 22%, #121417 50%, #2b2f36 78%, #6a717b);
+    box-shadow: 0 2.6em 4.6em -1.6em rgb(13 17 23 / .55), 0 .7em 1.4em -.6em rgb(13 17 23 / .35), inset 0 0 0 .07em rgb(255 255 255 / .22);
+  }
+  .ui-vx-cel::before { content: ""; position: absolute; inset: .16em; border-radius: 3.15em; background: #030405; }
+  .vx-cel__btn { position: absolute; width: .24em; border-radius: .2em; background: linear-gradient(90deg, #2b2f36, #6a717b 60%, #3a3f46); }
+  .vx-cel__btn--accion { left: -.2em; top: 7.4em; height: 1.9em; }
+  .vx-cel__btn--sube { left: -.2em; top: 10.6em; height: 3.3em; }
+  .vx-cel__btn--baja { left: -.2em; top: 14.6em; height: 3.3em; }
+  .vx-cel__btn--power { right: -.2em; top: 11.6em; height: 5.4em; transform: scaleX(-1); }
+  .vx-cel__pant {
+    position: relative; height: 100%; overflow: hidden; border-radius: 2.75em; isolation: isolate;
+    background:
+      radial-gradient(90% 55% at 12% 0%, rgb(45 123 255 / .9), transparent 70%),
+      radial-gradient(80% 45% at 108% 56%, rgb(46 230 214 / .62), transparent 70%),
+      radial-gradient(85% 42% at -4% 100%, rgb(61 240 160 / .5), transparent 70%), #07101e;
+  }
+  .vx-cel__pant::after { content: ""; position: absolute; inset: 0; z-index: 5; pointer-events: none; background: linear-gradient(118deg, rgb(255 255 255 / .12), rgb(255 255 255 / 0) 34%); }
+  .vx-cel__isla { position: absolute; z-index: 6; top: .72em; left: 50%; width: 6.3em; height: 1.8em; margin-left: -3.15em; border-radius: 1em; background: #000; }
+  .vx-cel__isla::after { content: ""; position: absolute; right: .6em; top: .5em; width: .8em; height: .8em; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #3b4f75, #0b1220 60%); }
+  .vx-cel__estado { position: absolute; z-index: 6; top: 1.12em; right: 1.55em; display: flex; align-items: center; gap: .32em; }
+  .vx-cel__estado svg { height: .68em; width: auto; fill: #fff; }
+  .vx-cel__bat { position: relative; display: block; width: 1.55em; height: .74em; padding: .09em; border: .08em solid rgb(255 255 255 / .55); border-radius: .24em; }
+  .vx-cel__bat::after { content: ""; position: absolute; right: -.2em; top: .2em; width: .1em; height: .26em; border-radius: 0 .1em .1em 0; background: rgb(255 255 255 / .55); }
+  .vx-cel__bat i { display: block; width: 78%; height: 100%; border-radius: .1em; background: #fff; }
+  .vx-cel__candado { position: absolute; top: 3.3em; left: 50%; width: .82em; margin-left: -.41em; fill: #fff; color: #fff; }
+  .vx-cel__fecha { position: absolute; top: 4.75em; left: 0; right: 0; text-align: center; font-size: 1em; font-weight: 500; opacity: .92; }
+  .vx-cel__hora { position: absolute; top: calc(var(--k) * 5.9); left: 0; right: 0; text-align: center; font: 600 calc(var(--k) * 4.7)/1 var(--font-display); letter-spacing: -0.02em; }
+  .vx-cel__notis { position: absolute; left: .72em; right: .72em; top: 12.4em; bottom: 6.4em; margin: 0; padding: 0; list-style: none; }
+  .vx-noti {
+    display: grid; grid-template-columns: 2.4em minmax(0, 1fr); align-items: start; gap: .65em; margin-bottom: .5em; padding: .72em .8em; border-radius: 1.35em;
+    background: #e6eaef; color: var(--p-ink); box-shadow: 0 .4em 1.2em -.5em rgb(0 0 0 / .45);
+  }
+  .vx-cel__notis.is-vivo .vx-noti { position: absolute; left: 0; right: 0; top: 0; margin: 0; transform: translateY(var(--y, 0px)); transition: transform .6s cubic-bezier(.2, .9, .25, 1), opacity .45s var(--ease), box-shadow .3s var(--ease); }
+  /* el que entra y el que sale no se leen: quedan ocultos (visibility) mientras no se ven */
+  .vx-cel__notis.is-vivo .vx-noti.is-entra { opacity: 0; visibility: hidden; transform: translateY(calc(var(--y, 0px) - 1.6em)) scale(.94); transition: none; }
+  .vx-cel__notis.is-vivo .vx-noti.is-sale { opacity: 0; visibility: hidden; transform: translateY(calc(var(--y, 0px) + 1em)) scale(.92); transition: transform .6s cubic-bezier(.2, .9, .25, 1), opacity .45s var(--ease), visibility 0s .45s; }
+  .vx-noti.is-marca { box-shadow: 0 0 0 .14em #2ee6d6, 0 .5em 1.4em -.4em rgb(0 0 0 / .5); }
+  .vx-noti__app { display: grid; place-items: center; width: 2.4em; height: 2.4em; border-radius: .62em; background: #fff; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .06); }
+  .vx-noti__app img { width: 1.75em; height: 1.75em; }
+  .vx-noti__txt { display: grid; min-width: 0; }
+  .vx-noti__top { display: flex; align-items: baseline; justify-content: space-between; gap: .5em; }
+  .vx-noti__top b { font-size: .82em; font-weight: 600; line-height: 1.25; }
+  .vx-noti__top time { flex: none; font-size: .7em; color: #3f4651; }
+  .vx-noti__cuerpo { font-size: .8em; line-height: 1.3; color: #2b313b; }
+  .vx-cel__abajo { position: absolute; left: 2.3em; right: 2.3em; bottom: 2.5em; display: flex; justify-content: space-between; }
+  .vx-cel__redondo { display: grid; place-items: center; width: 2.9em; height: 2.9em; border-radius: 50%; background: rgb(255 255 255 / .16); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  .vx-cel__redondo svg { width: 1.15em; height: 1.15em; color: #fff; }
+  .vx-cel__barra { position: absolute; bottom: .55em; left: 50%; width: 7.6em; height: .3em; margin-left: -3.8em; border-radius: 1em; background: rgb(255 255 255 / .86); }
+  @media (prefers-reduced-motion: reduce) { .vx-cel__notis.is-vivo .vx-noti { transition: none; } }
+  /* computadora: arriba el título (en la línea izquierda) y al lado la bajada; debajo, el celular a la izquierda y las
+     preguntas a la derecha, del mismo alto (el grupo del texto se abre en la grilla con display: contents) */
+  @media (min-width: 760px) {
+    #preguntas > .wrap.grid { grid-template-rows: auto minmax(0, 1fr); align-content: stretch; row-gap: var(--s-6); }
+    #preguntas .vx-preg__txt { display: contents; }
+    .vx-preg__txt > h2 { grid-column: 1 / span 6; grid-row: 1; align-self: start; }
+    .vx-preg__sub { grid-column: 7 / -1; grid-row: 1; align-self: start; margin: 0; }
+    .vx-faq { grid-column: 7 / -1; grid-row: 2; align-self: start; margin-top: 0; }
+    .vx-preg__escena { grid-column: 1 / span 6; grid-row: 2; }
+  }
+  /* tablet y celular: sin el número, la pregunta tiene más lugar y la respuesta arranca en la misma línea */
+  @media (max-width: 1023px) {
+    .vx-faq__q { grid-template-columns: minmax(0, 1fr) 32px; font-size: 16px; }
+    .vx-faq__n { display: none; }
+    .vx-faq__a p { padding: 0 40px 14px 0; }
+  }
+  /* tablet angosta y celular: las preguntas y el celular debajo, en dos pantallas */
+  @media (max-width: 759px) {
+    #preguntas { --h: 2; --hm: 2; }
+    /* a todo el ancho, las preguntas se separan por el aire y no por líneas */
+    .vx-faq { border-top: 0; }
+    .vx-faq__item { border-bottom: 0; }
+    #preguntas > .wrap.grid { display: flex; flex-direction: column; gap: var(--s-6); }
+    .vx-preg__escena { flex: 1 0 auto; height: 600px; border-radius: 24px; }
+  }
+</style>
+</head>
+<body>
+<!-- type: software (asistente con IA para WhatsApp y llamadas; hoy con funciones completas para restaurantes)
+     deal: hero centred (elegido por el cliente: idea I, la cinta de voz), nav nav-cards, close close-type,
+     footer footer-dark, rhythm space, buttons solid (los botones negros de la idea I que eligió el cliente; el deal dio tonal),
+     mark: el logo propio de Voxly, grounds: lit ground sky en los paneles; un campo de luz de marca (quieto) detrás de la ventana de #panel
+     effect: la cinta de voz animada detrás del titular (canvas, js/cinta.js)
+     moments: marquee-row en #integraciones (los logos de la tecnología de Voxly en tinta, en tres filas de mosaicos a todo el ancho; el carrusel que pidió el cliente)
+     pausa: por pedido del cliente las animaciones se ven siempre y sus botones de pausa aparecen solo con el teclado
+     secciones (dic. 2026, js/secciones.js): precios con calculadora, borde que gira y comparación; llamada en vivo y cinco
+     llamadas a la vez; demo oscura con fondo que se mueve y vista previa del chat; preguntas con el celular y sus avisos
+     pedido del cliente (dic. 2026): barra en píldora al bajar, #voces (voces instaladas y voz propia, en orbes animados por dentro),
+     #integraciones (en lugar de la frase), #plataforma (franja oscura con el diagrama fanin), pie "siempre activo" con la onda de voz animada
+     y Paraguay; sin la sección de restaurantes
+     colores: los del logo de Voxly (azul #2D7BFF, turquesa #2EE6D6, verde #3DF0A0, tinta #0D1117) -->
+
+<header class="nav">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Ir al contenido</a>
+    <a class="nav__logo" href="#top" aria-label="Voxly, inicio"><img class="nav__logo-oscuro" src="img/logo-voxly.svg" alt="Voxly" width="74" height="28"><img class="nav__logo-claro" src="img/logo-voxly-blanco.svg" alt="" width="74" height="28"></a>
+    <nav class="nav__links" aria-label="Principal">
+      <div class="nav__item">
+        <a class="nav__link" href="#panel">Producto <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <div class="nav__menu">
+          <div class="wrap grid">
+            <a class="menu-card span-4" href="#panel">
+              <div class="panel"><img class="frame__img" width="800" height="556" src="img/resumen-800.webp" srcset="img/resumen-800.webp 800w, img/resumen-1400.webp 1400w" sizes="(max-width: 639px) 342px, 420px" alt="Resumen de Voxly con ventas, clientes y llamadas del período" loading="lazy"></div>
+              <span class="t-card">Panel de chats</span>
+              <span class="t-small muted">Cada chat y cada llamada, en un solo lugar</span>
+            </a>
+            <a class="menu-card span-4" href="#pasos">
+              <div class="panel"><img class="frame__img" width="800" height="625" src="img/carta-800.webp" srcset="img/carta-800.webp 800w, img/carta-1400.webp 1400w" sizes="(max-width: 639px) 342px, 420px" alt="Catálogo de Voxly con la carta cargada y el importador con IA" loading="lazy"></div>
+              <span class="t-card">Puesta en marcha</span>
+              <span class="t-small muted">Tu carta, tu WhatsApp y tu voz, en 3 pasos</span>
+            </a>
+            <a class="menu-card span-4" href="#llamadas">
+              <div class="panel"><img class="frame__img" width="800" height="500" src="img/caja-800.webp" srcset="img/caja-800.webp 800w, img/caja-1400.webp 1400w" sizes="(max-width: 639px) 342px, 420px" alt="Terminal de caja con pedidos que llegaron por WhatsApp y por llamada" loading="lazy"></div>
+              <span class="t-card">Llamadas con voz</span>
+              <span class="t-small muted">Atiende el teléfono y anota el pedido</span>
+            </a>
+          </div>
+        </div>
+      </div>
+      <div class="nav__item"><a class="nav__link" href="#voces">Voces</a></div>
+      <div class="nav__item"><a class="nav__link" href="#plataforma">Plataforma</a></div>
+      <div class="nav__item"><a class="nav__link" href="#precios">Precios</a></div>
+      <div class="nav__item"><a class="nav__link" href="#preguntas">Preguntas</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="nav__link vx-cta" href="#demo">Pedir una demo<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menú">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero hero--centred" data-enter aria-labelledby="hero-h">
+    <canvas class="layer hero__ribbon" aria-hidden="true"></canvas>
+    <div class="wrap"><div class="hero-text">
+      <div class="hero__c">
+        <h1 id="hero-h" data-enter-whole>Atendé WhatsApp y llamadas <span class="vx-grad">con IA</span></h1>
+        <p class="hero__lead">Voxly contesta los mensajes y el teléfono de tu negocio las 24 horas, toma pedidos y reservas, y los deja anotados en tu panel.</p>
+      </div>
+      <div class="vx-pulpi" data-enter-media role="img" aria-label="Pulpi, la mascota de Voxly, contesta un WhatsApp y atiende una llamada; los avisos muestran lo que dejó anotado"></div>
+    </div></div>
+  </section>
+
+  <section class="section vx-try" id="voces" aria-labelledby="voces-h">
+    <div class="wrap">
+      <div class="grid">
+        <h2 class="span-9" id="voces-h">Voces listas para usar, <span class="vx-grad">o la voz de tu marca</span></h2>
+        <p class="span-8 t-lead muted">Voxly trae una voz femenina y una masculina con acento paraguayo, en tres estilos. En el plan Signature instalamos la voz de alguien de tu equipo.</p>
+      </div>
+      <div class="ui ui-try">
+        <div class="vx-try__a" data-ui>
+          <div class="vx-tabs" role="group" aria-label="Voz">
+            <button type="button" aria-pressed="true" data-voz="0"><span class="vx-dot" data-paleta="0"></span>Femenina</button>
+            <button type="button" aria-pressed="false" data-voz="1"><span class="vx-dot" data-paleta="1"></span>Masculina</button>
+            <button type="button" aria-pressed="false" data-voz="2"><span class="vx-dot" data-paleta="2"></span>Tu propia voz</button>
+          </div>
+          <div class="vx-chips" role="group" aria-label="Estilo">
+            <button type="button" aria-pressed="false" data-estilo="alegre">Alegre</button>
+            <button type="button" aria-pressed="true" data-estilo="normal">Normal</button>
+            <button type="button" aria-pressed="false" data-estilo="serio">Serio</button>
+          </div>
+        </div>
+        <div class="vx-try__b" data-ui data-ui-pause-host>
+          <div class="vx-stage">
+            <button type="button" class="vx-orb vx-orb--side" tabindex="-1" aria-label="Elegir tu propia voz" data-paleta="2"></button>
+            <div class="vx-main">
+              <div class="vx-orb vx-orb--main" data-paleta="0"></div>
+              <button type="button" class="vx-call" aria-label="Reproducir el ejemplo de la voz femenina"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8.5 5.6v12.8a.6.6 0 0 0 .9.5l10.2-6.4a.6.6 0 0 0 0-1L9.4 5.1a.6.6 0 0 0-.9.5z" fill="currentColor"/></svg></button>
+            </div>
+            <button type="button" class="vx-orb vx-orb--side" tabindex="-1" aria-label="Elegir la voz masculina" data-paleta="1"></button>
+          </div>
+          <h3 class="vx-try__who">Voz femenina</h3>
+          <p class="vx-try__meta">Oficial, con acento paraguayo · Desde el plan Plus</p>
+          <p class="vx-frase">Hola, gracias por llamar. ¿Querés hacer un pedido o reservar una mesa?</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="panel" aria-labelledby="panel-h">
+    <div class="wrap">
+      <div class="grid">
+        <h2 class="span-5" id="panel-h">Cada chat y cada llamada, en un solo panel</h2>
+        <p class="span-6 start-7 t-lead muted vx-panel__lead">Voxly responde con tu carta, tus precios y tus horarios. Seguís cada conversación en vivo y, si un cliente pide hablar con una persona, tomás el control.</p>
+      </div>
+      <div class="vx-campo fill">
+      <div class="ui app" role="img" aria-label="Monitoreo de chats de Voxly: la lista de conversaciones del día junto a un pedido por WhatsApp que Voxly está respondiendo" data-ui-pause-host>
+        <div class="app__pane app__pane--list">
+          <div class="ui ui-panel ui-win" data-ui="window" data-open="Nuevo" data-work="Respondiendo" data-done="Atendido">
+            <div class="ui-win__bar">
+              <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="ui-win__crumb"><img class="ui-brand-img" src="img/isotipo.svg" alt="" width="16" height="16" loading="lazy">Chats <i>/</i> <b>Hoy</b></span>
+              <span class="ui-spacer"></span>
+              <span class="ui-win__search" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><span class="ui-win__ph">Buscar</span><span class="ui-kbd">/</span></span>
+            </div>
+            <div class="ui-win__body">
+              <nav class="ui-win__side" aria-hidden="true">
+                <span class="ui-win__nav is-on"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M2.5 9h3l1 1.5h3l1-1.5h3"/><path d="M2.5 9 4 3.5h8L13.5 9v3.5h-11z"/></svg>Todos<em>32</em></span>
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M3 12.5 3.8 10A5 5 0 1 1 6 12.2z"/></svg>WhatsApp<em>24</em></span>
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h2l1 3-1.5 1a7 7 0 0 0 4 4l1-1.5 3 1v2a1.5 1.5 0 0 1-1.6 1.5A10.5 10.5 0 0 1 2.5 4.1 1.5 1.5 0 0 1 4 2.5z"/></svg>Llamadas<em>8</em></span>
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="8" cy="6" r="2.5"/><path d="M3.5 13.5c.6-2.3 2.4-3.5 4.5-3.5s3.9 1.2 4.5 3.5"/></svg>Te necesitan<em>1</em></span>
+                <span class="ui-win__label">Sucursales</span>
+                <span class="ui-win__nav"><span class="ui-win__hash">#</span>Centro</span>
+                <span class="ui-win__nav"><span class="ui-win__hash">#</span>Villa Morra</span>
+              </nav>
+              <div class="ui-win__main">
+                <div class="ui-win__cols" aria-hidden="true"><span>Cliente</span><span>Mensaje</span><span>Estado</span><span>Hace</span></div>
+                <ul class="ui-win__rows">
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">CM</span><span class="ui-win__who">Carla Medina</span><span class="ui-win__sub">2 Doble de la Casa, delivery</span><span class="ui-win__st" data-st>Nuevo</span><span class="ui-win__age">1 min</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">DR</span><span class="ui-win__who">Diego Ramírez</span><span class="ui-win__sub">Llamada: mesa para 4, sábado</span><span class="ui-win__st" data-st>Nuevo</span><span class="ui-win__age">3 min</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">MG</span><span class="ui-win__who">Marta Giménez</span><span class="ui-win__sub">¿Hasta qué hora hacen envíos?</span><span class="ui-win__st" data-st>Nuevo</span><span class="ui-win__age">5 min</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">AP</span><span class="ui-win__who">Andrés Paredes</span><span class="ui-win__sub">Pide hablar con el encargado</span><span class="ui-win__st is-you" data-st>Te necesita</span><span class="ui-win__age">9 min</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">LF</span><span class="ui-win__who">Lucía Fernández</span><span class="ui-win__sub">Pagó por transferencia</span><span class="ui-win__st is-done" data-st>Atendido</span><span class="ui-win__age">12 min</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">JB</span><span class="ui-win__who">Jorge Benítez</span><span class="ui-win__sub">Llamada: pedido para retirar</span><span class="ui-win__st is-done" data-st>Atendido</span><span class="ui-win__age">15 min</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">SA</span><span class="ui-win__who">Sofía Acosta</span><span class="ui-win__sub">Cumpleaños, 12 personas</span><span class="ui-win__st is-done" data-st>Atendido</span><span class="ui-win__age">21 min</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">PD</span><span class="ui-win__who">Pablo Duarte</span><span class="ui-win__sub">Pidió la carta en PDF</span><span class="ui-win__st is-done" data-st>Atendido</span><span class="ui-win__age">26 min</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">VR</span><span class="ui-win__who">Valeria Rojas</span><span class="ui-win__sub">Envío a Lambaré</span><span class="ui-win__st is-done" data-st>Atendido</span><span class="ui-win__age">30 min</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">RC</span><span class="ui-win__who">Rodrigo Cáceres</span><span class="ui-win__sub">Llamada: cambio de dirección</span><span class="ui-win__st is-done" data-st>Atendido</span><span class="ui-win__age">34 min</span></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="app__pane app__pane--open" data-ui-loop>
+          <div class="ui ui-panel ui-chat" data-ui="chat">
+            <div class="ui-head">
+              <span class="ui-agent" aria-hidden="true"></span>
+              <div class="ui-title">Voxly · Carla Medina</div>
+              <span class="ui-chat__online">WhatsApp</span>
+              <span class="ui-spacer"></span>
+              <span class="ui-chat__tool" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M3 8h10M8 3v10" transform="rotate(45 8 8)"/></svg></span>
+            </div>
+            <div class="ui-chat__body">
+              <div class="ui-chat__day">Hoy, 20:41</div>
+              <div class="ui-msg ui-msg--me" data-chat-q>
+                <span class="ui-msg__text">Hola, quiero 2 Doble de la Casa con delivery a Villa Morra</span>
+              </div>
+              <div class="ui-msg ui-msg--bot" data-chat-a>
+                <span class="ui-agent ui-msg__av" aria-hidden="true"></span>
+                <span class="ui-msg__col">
+                  <span class="ui-chat__answer">Listo, Carla. Son <b>Gs. 116.000</b> con el envío. ¿Pagás en efectivo o por transferencia?</span>
+                  <span class="ui-chat__srcs">
+                    <span class="ui-chat__src"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg>Carta del local</span>
+                    <span class="ui-chat__src"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M8 14s4.5-4.2 4.5-7.5a4.5 4.5 0 0 0-9 0C3.5 9.8 8 14 8 14z"/><circle cx="8" cy="6.5" r="1.6"/></svg>Zonas de envío</span>
+                  </span>
+                </span>
+              </div>
+              <div class="ui-msg ui-msg--me">
+                <span class="ui-msg__text">Transferencia</span>
+              </div>
+              <div class="ui-msg ui-msg--bot">
+                <span class="ui-agent ui-msg__av" aria-hidden="true"></span>
+                <span class="ui-msg__col"><span class="ui-chat__answer">Perfecto. Tu pedido ya está en la caja y sale en unos 35 minutos.</span></span>
+              </div>
+            </div>
+            <div class="ui-chat__input">
+              <span class="ui-chat__ph">Escribí un mensaje</span>
+              <span class="ui-chat__send" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 13V3.5M3.8 7.5 8 3.3l4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="pasos" aria-labelledby="pasos-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="pasos-h">Voxly atendiendo en 3 pasos. <span class="muted">Todo se configura desde el panel.</span></h2>
+      </div>
+      <div class="grid">
+        <article class="card card--row card--open span-4 m-nolift">
+          <span class="step-num">1</span>
+          <h3>Cargá tu carta</h3>
+          <p>El importador con IA lee tu menú en PDF o en foto y carga platos, precios y horarios.</p>
+          <div class="panel">
+            <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:380px;--ax:max(24px, 50% - 190px);--ay:40px;--ay-sm:24px">
+              <div class="ui ui-panel ui-checks" data-ui="checklist">
+                <div class="ui-checks__head">
+                  <div class="ui-title">Puesta en marcha</div>
+                  <span class="ui-spacer"></span>
+                  <div class="ui-meta" data-checks-count>2 de 4</div>
+                </div>
+                <div class="ui-checks__bar"><i data-checks-bar style="--k:0.5"></i></div>
+                <ul class="ui-checks__list">
+                  <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Carta importada: 48 platos</span></li>
+                  <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Horarios y franjas de reserva</span></li>
+                  <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Escanear el QR de WhatsApp</span></li>
+                  <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Elegir la voz de las llamadas</span></li>
+                </ul>
+              </div>
+            </div></div>
+          </div>
+        </article>
+        <article class="card card--row card--open span-4 m-nolift">
+          <span class="step-num">2</span>
+          <h3>Conectá tu WhatsApp</h3>
+          <p>Escaneás un código QR desde el panel y el número de tu negocio queda conectado.</p>
+          <div class="panel">
+            <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:380px;--ax:max(24px, 50% - 190px);--ay:40px;--ay-sm:24px" data-ui-loop>
+              <div class="ui ui-panel ui-apps" data-ui="integrations">
+                <div class="ui-head">
+                  <div class="ui-title">Conexiones</div>
+                  <span class="ui-spacer"></span>
+                  <div class="ui-meta" data-apps-count>2 conectadas</div>
+                </div>
+                <ul class="ui-apps__list">
+                  <li class="ui-app" data-apps-target>
+                    <span class="ui-logo ui-logo--sm"><img data-icon="whatsapp" src="assets/icons/whatsapp.svg" alt="" width="24" height="24" loading="lazy"></span>
+                    <span class="ui-app__text"><span class="ui-app__name">WhatsApp</span><span class="ui-app__sub">El número del local</span></span>
+                    <span class="ui-app__state"><span class="ui-chip ui-app__on">Conectado</span><button class="ui-btn ui-btn--ghost ui-btn--sm ui-app__connect" type="button" tabindex="-1"><span class="ui-spin ui-app__spin" aria-hidden="true"></span><span>Conectar</span></button></span>
+                  </li>
+                  <li class="ui-app is-on">
+                    <span class="ui-logo ui-logo--sm"><img data-icon="google-calendar" src="assets/icons/google-calendar.svg" alt="" width="22" height="24" loading="lazy"></span>
+                    <span class="ui-app__text"><span class="ui-app__name">Google Calendar</span><span class="ui-app__sub">Copia cada reserva</span></span>
+                    <span class="ui-app__state"><span class="ui-chip ui-app__on">Conectado</span><button class="ui-btn ui-btn--ghost ui-btn--sm ui-app__connect" type="button" tabindex="-1"><span class="ui-spin ui-app__spin" aria-hidden="true"></span><span>Conectar</span></button></span>
+                  </li>
+                  <li class="ui-app is-on">
+                    <span class="ui-logo ui-logo--sm"><img data-icon="google-maps" src="assets/icons/google-maps.svg" alt="" width="17" height="24" loading="lazy"></span>
+                    <span class="ui-app__text"><span class="ui-app__name">Google Maps</span><span class="ui-app__sub">Envía tu ubicación</span></span>
+                    <span class="ui-app__state"><span class="ui-chip ui-app__on">Conectado</span><button class="ui-btn ui-btn--ghost ui-btn--sm ui-app__connect" type="button" tabindex="-1"><span class="ui-spin ui-app__spin" aria-hidden="true"></span><span>Conectar</span></button></span>
+                  </li>
+                </ul>
+              </div>
+            </div></div>
+          </div>
+        </article>
+        <article class="card card--row card--open span-4 m-nolift">
+          <span class="step-num">3</span>
+          <h3>Elegí qué atiende Voxly</h3>
+          <p>Activás las llamadas, los audios y el envío de la carta, cada uno con un toque.</p>
+          <div class="panel">
+            <div class="stage stage--fade-b"><div class="at-right to-edge" style="--ax:32px;--ay:56px">
+              <div class="ui ui-panel ui-toggles" data-ui="toggles">
+                <div class="ui-head">
+                  <svg class="ui-icon ui-toggles__ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 13 4v3.6c0 3-2.1 5.4-5 6.6-2.9-1.2-5-3.6-5-6.6V4z"/><path d="m5.8 8 1.6 1.6 3-3.2"/></svg>
+                  <div class="ui-title">Lo que hace Voxly</div>
+                  <span class="ui-spacer"></span>
+                  <div class="ui-meta" data-tg-count>3 de 4 activas</div>
+                </div>
+                <ul class="ui-toggles__list">
+                  <li class="ui-tg">
+                    <span class="ui-tg__text"><span class="ui-tg__label">Atender llamadas</span><span class="ui-tg__sub">Planes Plus y Signature</span></span>
+                    <button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="Atender llamadas" tabindex="-1"><i></i></button>
+                  </li>
+                  <li class="ui-tg">
+                    <span class="ui-tg__text"><span class="ui-tg__label">Mandar la carta en PDF</span><span class="ui-tg__sub">Cuando un cliente pide el menú</span></span>
+                    <button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="Mandar la carta en PDF" tabindex="-1"><i></i></button>
+                  </li>
+                  <li class="ui-tg">
+                    <span class="ui-tg__text"><span class="ui-tg__label">Tomar reservas</span><span class="ui-tg__sub">Según la capacidad de cada franja</span></span>
+                    <button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="Tomar reservas" tabindex="-1"><i></i></button>
+                  </li>
+                  <li class="ui-tg">
+                    <span class="ui-tg__text"><span class="ui-tg__label">Responder con audios</span><span class="ui-tg__sub">En WhatsApp</span></span>
+                    <button class="ui-switch" type="button" role="switch" aria-checked="false" aria-label="Responder con audios" tabindex="-1"><i></i></button>
+                  </li>
+                </ul>
+              </div>
+            </div></div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section vx-int" id="integraciones" aria-labelledby="integraciones-h">
+    <div class="wrap">
+      <div class="vx-int__head">
+        <div class="grid">
+          <h2 class="span-7" id="integraciones-h">La tecnología detrás de Voxly</h2>
+          <p class="span-6 start-1 t-lead muted">Voxly ya trae estos servicios conectados: no tenés que contratarlos ni instalarlos por tu cuenta.</p>
+        </div>
+        <a class="btn btn--secondary vx-int__btn" href="#plataforma">Ver la plataforma</a>
+      </div>
+      <figure class="vx-int__rail fill" data-moment="marquee-row" data-moment-opts='{"speed": 32, "gap": 24}'>
+        <ul class="mo-mq__track" role="list">
+          <li role="none"><span class="vx-int__item" role="listitem"><img src="img/logos/openai.svg" alt="" width="24" height="24" loading="lazy"><span>OpenAI</span></span><span class="vx-int__item" role="listitem"><img src="img/logos/google-maps.svg" alt="" width="17" height="24" loading="lazy"><span>Google Maps</span></span><span class="vx-int__item" role="listitem"><img src="img/logos/postgres.svg" alt="" width="23" height="24" loading="lazy"><span>PostgreSQL</span></span></li>
+          <li role="none"><span class="vx-int__item" role="listitem"><img src="img/logos/elevenlabs.svg" alt="" width="15" height="24" loading="lazy"><span>ElevenLabs</span></span><span class="vx-int__item" role="listitem"><img src="img/logos/nodejs.svg" alt="" width="21" height="24" loading="lazy"><span>Node.js</span></span><span class="vx-int__item" role="listitem"><img src="img/logos/redis.svg" alt="" width="28" height="24" loading="lazy"><span>Redis</span></span></li>
+          <li role="none"><span class="vx-int__item" role="listitem"><img class="is-ancho" src="img/logos/vapi.svg" alt="" width="31" height="20" loading="lazy"><span>Vapi</span></span><span class="vx-int__item" role="listitem"><img src="img/logos/typescript.svg" alt="" width="24" height="24" loading="lazy"><span>TypeScript</span></span><span class="vx-int__item" role="listitem"><img src="img/logos/prisma.svg" alt="" width="20" height="24" loading="lazy"><span>Prisma</span></span></li>
+          <li role="none"><span class="vx-int__item" role="listitem"><img src="img/logos/whatsapp.svg" alt="" width="24" height="24" loading="lazy"><span>WhatsApp</span></span><span class="vx-int__item" role="listitem"><img src="img/logos/nextjs.svg" alt="" width="24" height="24" loading="lazy"><span>Next.js</span></span><span class="vx-int__item" role="listitem"><img class="is-ancho" src="img/logos/fastify.svg" alt="" width="31" height="20" loading="lazy"><span>Fastify</span></span></li>
+          <li role="none"><span class="vx-int__item" role="listitem"><img src="img/logos/google-calendar.svg" alt="" width="24" height="24" loading="lazy"><span>Google Calendar</span></span><span class="vx-int__item" role="listitem"><img src="img/logos/react.svg" alt="" width="27" height="24" loading="lazy"><span>React</span></span><span class="vx-int__item" role="listitem"><img class="is-ancho" src="img/logos/docker.svg" alt="" width="28" height="20" loading="lazy"><span>Docker</span></span></li>
+          <!-- dos vueltas más de las mismas columnas: llenan pantallas anchas mientras corre; ocultas para lectores de pantalla y quietas -->
+          <li role="none" aria-hidden="true"><span class="vx-int__item"><img src="img/logos/openai.svg" alt="" width="24" height="24" loading="lazy"><span>OpenAI</span></span><span class="vx-int__item"><img src="img/logos/google-maps.svg" alt="" width="17" height="24" loading="lazy"><span>Google Maps</span></span><span class="vx-int__item"><img src="img/logos/postgres.svg" alt="" width="23" height="24" loading="lazy"><span>PostgreSQL</span></span></li>
+          <li role="none" aria-hidden="true"><span class="vx-int__item"><img src="img/logos/elevenlabs.svg" alt="" width="15" height="24" loading="lazy"><span>ElevenLabs</span></span><span class="vx-int__item"><img src="img/logos/nodejs.svg" alt="" width="21" height="24" loading="lazy"><span>Node.js</span></span><span class="vx-int__item"><img src="img/logos/redis.svg" alt="" width="28" height="24" loading="lazy"><span>Redis</span></span></li>
+          <li role="none" aria-hidden="true"><span class="vx-int__item"><img class="is-ancho" src="img/logos/vapi.svg" alt="" width="31" height="20" loading="lazy"><span>Vapi</span></span><span class="vx-int__item"><img src="img/logos/typescript.svg" alt="" width="24" height="24" loading="lazy"><span>TypeScript</span></span><span class="vx-int__item"><img src="img/logos/prisma.svg" alt="" width="20" height="24" loading="lazy"><span>Prisma</span></span></li>
+          <li role="none" aria-hidden="true"><span class="vx-int__item"><img src="img/logos/whatsapp.svg" alt="" width="24" height="24" loading="lazy"><span>WhatsApp</span></span><span class="vx-int__item"><img src="img/logos/nextjs.svg" alt="" width="24" height="24" loading="lazy"><span>Next.js</span></span><span class="vx-int__item"><img class="is-ancho" src="img/logos/fastify.svg" alt="" width="31" height="20" loading="lazy"><span>Fastify</span></span></li>
+          <li role="none" aria-hidden="true"><span class="vx-int__item"><img src="img/logos/google-calendar.svg" alt="" width="24" height="24" loading="lazy"><span>Google Calendar</span></span><span class="vx-int__item"><img src="img/logos/react.svg" alt="" width="27" height="24" loading="lazy"><span>React</span></span><span class="vx-int__item"><img class="is-ancho" src="img/logos/docker.svg" alt="" width="28" height="20" loading="lazy"><span>Docker</span></span></li>
+          <li role="none" aria-hidden="true"><span class="vx-int__item"><img src="img/logos/openai.svg" alt="" width="24" height="24" loading="lazy"><span>OpenAI</span></span><span class="vx-int__item"><img src="img/logos/google-maps.svg" alt="" width="17" height="24" loading="lazy"><span>Google Maps</span></span><span class="vx-int__item"><img src="img/logos/postgres.svg" alt="" width="23" height="24" loading="lazy"><span>PostgreSQL</span></span></li>
+          <li role="none" aria-hidden="true"><span class="vx-int__item"><img src="img/logos/elevenlabs.svg" alt="" width="15" height="24" loading="lazy"><span>ElevenLabs</span></span><span class="vx-int__item"><img src="img/logos/nodejs.svg" alt="" width="21" height="24" loading="lazy"><span>Node.js</span></span><span class="vx-int__item"><img src="img/logos/redis.svg" alt="" width="28" height="24" loading="lazy"><span>Redis</span></span></li>
+          <li role="none" aria-hidden="true"><span class="vx-int__item"><img class="is-ancho" src="img/logos/vapi.svg" alt="" width="31" height="20" loading="lazy"><span>Vapi</span></span><span class="vx-int__item"><img src="img/logos/typescript.svg" alt="" width="24" height="24" loading="lazy"><span>TypeScript</span></span><span class="vx-int__item"><img src="img/logos/prisma.svg" alt="" width="20" height="24" loading="lazy"><span>Prisma</span></span></li>
+          <li role="none" aria-hidden="true"><span class="vx-int__item"><img src="img/logos/whatsapp.svg" alt="" width="24" height="24" loading="lazy"><span>WhatsApp</span></span><span class="vx-int__item"><img src="img/logos/nextjs.svg" alt="" width="24" height="24" loading="lazy"><span>Next.js</span></span><span class="vx-int__item"><img class="is-ancho" src="img/logos/fastify.svg" alt="" width="31" height="20" loading="lazy"><span>Fastify</span></span></li>
+          <li role="none" aria-hidden="true"><span class="vx-int__item"><img src="img/logos/google-calendar.svg" alt="" width="24" height="24" loading="lazy"><span>Google Calendar</span></span><span class="vx-int__item"><img src="img/logos/react.svg" alt="" width="27" height="24" loading="lazy"><span>React</span></span><span class="vx-int__item"><img class="is-ancho" src="img/logos/docker.svg" alt="" width="28" height="20" loading="lazy"><span>Docker</span></span></li>
+        </ul>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section ground-inverse vx-band" id="plataforma" aria-labelledby="plataforma-h">
+    <div class="wrap">
+      <div class="grid vx-band__head">
+        <div class="span-8 stack-4">
+          <p class="pill">La plataforma Voxly</p>
+          <h2 id="plataforma-h">Todos tus canales llegan a Voxly. <span class="vx-grad--a">Cada pedido,</span> <span class="vx-grad--b">a la caja.</span></h2>
+        </div>
+        <p class="span-6 muted vx-band__line">Voxly responde, arma el pedido y lo pasa a la caja y a la cocina, <b>así tu equipo se ocupa de cocinar y entregar.</b></p>
+      </div>
+      <div class="vx-band__dg">
+        <div class="dg" data-diagram><script type="application/json">{"layout":"fanin","alt":"Las llamadas, los mensajes y los audios de WhatsApp y las ubicaciones llegan a Voxly, que responde y lleva cada pedido a la caja, a la cocina y hasta la entrega.","sources":[{"label":"Llamadas","icon":"ui:phone","sub":"Voz con IA"},{"label":"WhatsApp","icon":"whatsapp","sub":"Mensajes"},{"label":"Audios","icon":"ui:mic","sub":"De WhatsApp"},{"label":"Ubicación","icon":"google-maps","sub":"Para el delivery"}],"target":{"label":"Voxly","icon":"img/isotipo.svg"},"then":[{"label":"Respondido","icon":"ui:message-circle"},{"label":"En caja","icon":"ui:receipt"},{"label":"En cocina","icon":"ui:chef-hat"},{"label":"Entregado","icon":"ui:check","done":true}],"ground":"glow"}</script></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section vx-llam" id="llamadas" aria-labelledby="llamadas-h">
+    <div class="wrap">
+      <div class="grid fill vx-llam__grid">
+        <div class="span-6 vx-llam__txt">
+          <h2 id="llamadas-h">Atiende las llamadas con voz natural</h2>
+          <p class="t-lead">Voxly contesta la línea de tu negocio, toma el pedido o la reserva y lo deja en la caja, igual que un chat de WhatsApp.</p>
+          <ul class="checks">
+            <li>300 minutos por mes en Plus, 1.000 en Signature</li>
+            <li>Cada llamada queda en el historial de tu panel</li>
+          </ul>
+          <div class="ui ui-vx-lineas" role="img" aria-label="Cinco llamadas atendidas por Voxly al mismo tiempo: dos reservas, dos pedidos y una consulta.">
+            <div class="vx-lin__head"><span class="vx-lin__t">Llamadas en curso</span><span class="vx-lin__chip">En Signature, hasta 5 a la vez</span></div>
+            <ul class="vx-lin__list">
+              <li><span class="vx-lin__ic"><img src="assets/icons/ui-phone.svg" alt="" width="16" height="16" loading="lazy"></span><span class="vx-lin__q"><b>Reserva</b> · 4 personas, sábado</span><span class="vx-mini" data-barras="18"></span><time data-s="134">02:14</time></li>
+              <li><span class="vx-lin__ic"><img src="assets/icons/ui-phone.svg" alt="" width="16" height="16" loading="lazy"></span><span class="vx-lin__q"><b>Pedido</b> · delivery</span><span class="vx-mini" data-barras="18"></span><time data-s="72">01:12</time></li>
+              <li><span class="vx-lin__ic"><img src="assets/icons/ui-phone.svg" alt="" width="16" height="16" loading="lazy"></span><span class="vx-lin__q"><b>Consulta</b> · horario</span><span class="vx-mini" data-barras="18"></span><time data-s="41">00:41</time></li>
+              <li><span class="vx-lin__ic"><img src="assets/icons/ui-phone.svg" alt="" width="16" height="16" loading="lazy"></span><span class="vx-lin__q"><b>Pedido</b> · para retirar</span><span class="vx-mini" data-barras="18"></span><time data-s="27">00:27</time></li>
+              <li><span class="vx-lin__ic"><img src="assets/icons/ui-phone.svg" alt="" width="16" height="16" loading="lazy"></span><span class="vx-lin__q"><b>Reserva</b> · 2 personas, hoy</span><span class="vx-mini" data-barras="18"></span><time data-s="9">00:09</time></li>
+            </ul>
+          </div>
+        </div>
+        <div class="span-6 start-7 vx-llam__campo">
+          <div class="ui ui-vx-llamada" role="img" aria-label="Una llamada atendida por Voxly: el cliente encarga una pizza grande de muzzarella para retirar a las 21:30, a nombre de Ana, y el pedido queda en la caja.">
+            <div class="vx-ll__conv">
+              <div class="vx-ll__top"><span class="vx-ll__vivo">En llamada</span><time class="vx-ll__reloj">00:38</time></div>
+              <div class="vx-ll__onda" data-barras="34"></div>
+              <div class="vx-ll__tr">
+                <p class="vx-b vx-b--c" data-paso="400"><small>Cliente</small>Hola, ¿puedo encargar una pizza para retirar?</p>
+                <p class="vx-b vx-b--v" data-paso="1800"><small>Voxly</small>Claro. ¿Qué pizza querés y a qué hora pasás?</p>
+                <p class="vx-b vx-b--c" data-paso="3200"><small>Cliente</small>Una grande de muzzarella, a las 21:30.</p>
+                <p class="vx-b vx-b--v" data-paso="4600"><small>Voxly</small>Perfecto. ¿A nombre de quién la anoto?</p>
+                <p class="vx-b vx-b--c" data-paso="6000"><small>Cliente</small>De Ana.</p>
+              </div>
+            </div>
+            <div class="vx-ll__ticket">
+              <div class="vx-ll__th"><b>Pedido #104</b><span class="vx-ll__canal"><img src="assets/icons/ui-phone.svg" alt="" width="13" height="13" loading="lazy">Teléfono</span></div>
+              <div class="vx-ll__fila" data-paso="3600"><small>Producto</small><span>1 × Pizza grande muzzarella</span></div>
+              <div class="vx-ll__fila" data-paso="3900"><small>Retiro</small><span>Hoy, 21:30</span></div>
+              <div class="vx-ll__fila" data-paso="6300"><small>Cliente</small><span>Ana</span></div>
+              <div class="vx-ll__estado" data-paso="7000"><span class="vx-ll__ok" aria-hidden="true"></span>En caja</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <section class="section section--pricing" id="precios" aria-labelledby="precios-h">
+    <div class="wrap">
+      <div class="section-head section-head--row vx-precios__head">
+        <div>
+          <h2 id="precios-h">Precios por plan</h2>
+          <p>Se paga mes a mes, sin contrato anual. Precios en dólares, más IVA.</p>
+        </div>
+        <div class="vx-calc">
+          <label for="vx-conv">¿Cuántas conversaciones de WhatsApp recibís por mes?</label>
+          <div class="vx-calc__row">
+            <input id="vx-conv" type="range" min="200" max="10000" step="100" value="2400" aria-describedby="vx-calc-res">
+            <output id="vx-conv-out" for="vx-conv">2.400</output>
+          </div>
+          <p class="vx-calc__res" id="vx-calc-res" aria-live="polite">Con esa cantidad te conviene <b>Plus</b>: incluye 3.000 por mes, sin costo extra.</p>
+        </div>
+      </div>
+      <div class="grid vx-planes">
+        <article class="card card--plan span-4 m-nolift" data-plan="start">
+          <div class="vx-plan-head"><h3><span class="vx-plan-de">Plan</span> Start</h3><span class="vx-tuyo" hidden>Para vos</span></div>
+          <p class="vx-who">Para atender WhatsApp con IA.</p>
+          <p class="price"><span class="t-stat">US$ 59</span><span class="t-small muted">por mes</span></p>
+          <p class="vx-inst">Instalación US$ 200 <span class="vx-cuotas" aria-hidden="true"><i></i><i></i></span> en 2 cuotas</p>
+          <a class="btn btn--secondary" href="#demo">Elegir Start</a>
+          <ul class="checks">
+            <li>Pedidos y reservas por WhatsApp</li>
+            <li>1.000 conversaciones por mes</li>
+            <li>Caja, cocina, carta y reportes</li>
+          </ul>
+        </article>
+        <article class="card card--plan is-featured vx-plan--top span-4 m-nolift" data-plan="plus">
+          <div class="vx-plan-head"><h3><span class="vx-plan-de">Plan</span> Plus</h3><span class="badge">Recomendado</span><span class="vx-tuyo">Para vos</span></div>
+          <p class="vx-who">Para atender WhatsApp y teléfono.</p>
+          <p class="price"><span class="t-stat">US$ 229</span><span class="t-small muted">por mes</span></p>
+          <p class="vx-inst">Instalación US$ 300 <span class="vx-cuotas" aria-hidden="true"><i></i><i></i></span> en 2 cuotas</p>
+          <a class="btn btn--primary" href="#demo">Elegir Plus</a>
+          <ul class="checks">
+            <li>Todo lo de Start</li>
+            <li>Llamadas con la voz de Voxly</li>
+            <li>Audios en WhatsApp</li>
+            <li>3.000 conversaciones y 300 minutos por mes</li>
+          </ul>
+        </article>
+        <article class="card card--plan span-4 m-nolift" data-plan="signature">
+          <div class="vx-plan-head"><h3><span class="vx-plan-de">Plan</span> Signature</h3><span class="vx-tuyo" hidden>Para vos</span></div>
+          <p class="vx-who">Para atender con la voz de tu marca.</p>
+          <p class="price"><span class="t-stat">US$ 549</span><span class="t-small muted">por mes</span></p>
+          <p class="vx-inst">Instalación US$ 450 <span class="vx-cuotas" aria-hidden="true"><i></i><i></i><i></i></span> en 3 cuotas</p>
+          <a class="btn btn--secondary" href="#demo">Elegir Signature</a>
+          <ul class="checks">
+            <li>Todo lo de Plus</li>
+            <li>Voz personalizada de tu negocio</li>
+            <li>8.000 conversaciones y 1.000 minutos por mes</li>
+            <li>Hasta 5 llamadas a la vez</li>
+          </ul>
+        </article>
+        <!-- Pulpi recomienda el plan que marca la calculadora (js/secciones.js): sentado en la esquina; en celular, asomado -->
+        <div class="vx-ppl" data-ppl aria-hidden="true"><div class="vx-ppl__salto">
+          <div class="vx-ppl__pulpi vx-ppl__pulpi--sentado"><svg class="ppl-svg" viewBox="20 28 260 272" aria-hidden="true" focusable="false"><defs><linearGradient id="ppls-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2D7BFF"/><stop offset=".55" stop-color="#2EE6D6"/><stop offset="1" stop-color="#3DF0A0"/></linearGradient><radialGradient id="ppls-esf" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="#b8fff6"/><stop offset=".3" stop-color="#3EEBDD"/><stop offset=".65" stop-color="#2CA9F0"/><stop offset="1" stop-color="#1d4fc9"/></radialGradient><radialGradient id="ppls-rim" cx=".5" cy="1.05" r=".55"><stop offset="0" stop-color="#3DF0A0" stop-opacity=".9"/><stop offset="1" stop-color="#3DF0A0" stop-opacity="0"/></radialGradient><radialGradient id="ppls-ojo" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#2b3a55"/><stop offset="1" stop-color="#080c14"/></radialGradient><linearGradient id="ppls-vincha" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a5568"/><stop offset="1" stop-color="#0D1117"/></linearGradient><radialGradient id="ppls-copa" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#525d70"/><stop offset=".6" stop-color="#1a2130"/><stop offset="1" stop-color="#05070b"/></radialGradient><radialGradient id="ppls-micG" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#eafffb"/><stop offset=".45" stop-color="#3DF0A0"/><stop offset="1" stop-color="#3DF0A0" stop-opacity="0"/></radialGradient><linearGradient id="ppls-tent" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2CA9F0"/><stop offset="1" stop-color="#3DF0A0"/></linearGradient></defs><g class="ppl-cuerpo"><path d="M100 160 Q82.0 228.0 40 236" fill="none" stroke="url(#ppls-tent)" stroke-width="22" stroke-linecap="round"/><path d="M118 160 Q113.0 248.0 84 276" fill="none" stroke="url(#ppls-tent)" stroke-width="22" stroke-linecap="round"/><path d="M138 160 Q148.0 252.0 134 284" fill="none" stroke="url(#ppls-tent)" stroke-width="22" stroke-linecap="round"/><path d="M162 160 Q153.0 252.0 168 284" fill="none" stroke="url(#ppls-tent)" stroke-width="22" stroke-linecap="round"/><path d="M182 160 Q187.0 248.0 216 276" fill="none" stroke="url(#ppls-tent)" stroke-width="22" stroke-linecap="round"/><g class="ppl-saluda"><path d="M200 150 Q246 136 252 84" fill="none" stroke="url(#ppls-tent)" stroke-width="22" stroke-linecap="round"/><circle cx="252" cy="80" r="11" fill="#2CA9F0"/></g><path d="M78 160 C70 56 230 56 222 160 Q150 182 78 160 Z" fill="url(#ppls-esf)"/><path d="M78 160 C70 56 230 56 222 160 Q150 182 78 160 Z" fill="url(#ppls-rim)" opacity=".6"/><ellipse cx="118" cy="82" rx="22" ry="12" fill="#fff" opacity=".5" transform="rotate(-25 118 82)"/><ellipse cx="104" cy="150" rx="9" ry="5.5" fill="#ff7a9a" opacity=".5"/><ellipse cx="196" cy="150" rx="9" ry="5.5" fill="#ff7a9a" opacity=".5"/><g class="ppl-ojos"><ellipse cx="126" cy="129" rx="9" ry="12.15" fill="url(#ppls-ojo)"/><circle cx="129.15" cy="124.5" r="3.6" fill="#fff"/><ellipse cx="174" cy="129" rx="9" ry="12.15" fill="url(#ppls-ojo)"/><circle cx="177.15" cy="124.5" r="3.6" fill="#fff"/></g><g fill="none" stroke="#0b1220" stroke-width="4.5" stroke-linecap="round"><path d="M109 123 L84 116 M191 123 L216 116"/><circle cx="126" cy="128" r="17.5" fill="#fff" fill-opacity=".18"/><circle cx="174" cy="128" r="17.5" fill="#fff" fill-opacity=".18"/><path d="M143.5 125 q6.5 -6 13 0"/></g><g class="ppl-brillo"><path d="M114 122 q3 -7 10 -9 M162 122 q3 -7 10 -9" stroke="#fff" stroke-width="2.6" stroke-linecap="round" fill="none"/></g><path d="M112 100 q13 -8 26 -2 M162 98 q13 -6 26 2" fill="none" stroke="#0b1220" stroke-width="3.6" stroke-linecap="round"/><path d="M134 152 Q150 174 166 152 Q150 157 134 152 Z" fill="#0b1220" stroke="#0b1220" stroke-width="2.5" stroke-linejoin="round"/><path d="M141 162 Q150 169 159 162 Q150 159 141 162 Z" fill="#ff7a9a"/><path d="M76 116 C76 18.31 224 18.31 224 116" fill="none" stroke="url(#ppls-vincha)" stroke-width="12.0" stroke-linecap="round"/><rect x="62.0" y="90.0" width="28.0" height="52.0" rx="14.0" fill="url(#ppls-copa)"/><rect x="81.0" y="95.0" width="9.0" height="42.0" rx="4.5" fill="url(#ppls-g)"/><rect x="68.0" y="97.0" width="6.0" height="16.0" rx="3.0" fill="#fff" opacity=".25"/><rect x="210.0" y="90.0" width="28.0" height="52.0" rx="14.0" fill="url(#ppls-copa)"/><rect x="210.0" y="95.0" width="9.0" height="42.0" rx="4.5" fill="url(#ppls-g)"/><rect x="216.0" y="97.0" width="6.0" height="16.0" rx="3.0" fill="#fff" opacity=".25"/><path d="M224 136.0 C230.0 179.64 211.07 185.64 191.07 179.64" fill="none" stroke="#151b26" stroke-width="6.0" stroke-linecap="round"/><circle cx="181.07" cy="179.64" r="18.0" fill="url(#ppls-micG)"/><rect x="171.07" y="171.64" width="20.0" height="16.0" rx="8.0" fill="#151b26"/></g></svg></div>
+          <div class="vx-ppl__pulpi vx-ppl__pulpi--asoma"><svg class="ppl-svg" viewBox="60 28 180 172" aria-hidden="true" focusable="false"><defs><linearGradient id="ppla-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2D7BFF"/><stop offset=".55" stop-color="#2EE6D6"/><stop offset="1" stop-color="#3DF0A0"/></linearGradient><radialGradient id="ppla-esf" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="#b8fff6"/><stop offset=".3" stop-color="#3EEBDD"/><stop offset=".65" stop-color="#2CA9F0"/><stop offset="1" stop-color="#1d4fc9"/></radialGradient><radialGradient id="ppla-rim" cx=".5" cy="1.05" r=".55"><stop offset="0" stop-color="#3DF0A0" stop-opacity=".9"/><stop offset="1" stop-color="#3DF0A0" stop-opacity="0"/></radialGradient><radialGradient id="ppla-ojo" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#2b3a55"/><stop offset="1" stop-color="#080c14"/></radialGradient><linearGradient id="ppla-vincha" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a5568"/><stop offset="1" stop-color="#0D1117"/></linearGradient><radialGradient id="ppla-copa" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#525d70"/><stop offset=".6" stop-color="#1a2130"/><stop offset="1" stop-color="#05070b"/></radialGradient><radialGradient id="ppla-micG" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#eafffb"/><stop offset=".45" stop-color="#3DF0A0"/><stop offset="1" stop-color="#3DF0A0" stop-opacity="0"/></radialGradient><linearGradient id="ppla-tent" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2CA9F0"/><stop offset="1" stop-color="#3DF0A0"/></linearGradient></defs><g class="ppl-cabeza"><path d="M78 160 C70 56 230 56 222 160 Q150 182 78 160 Z" fill="url(#ppla-esf)"/><path d="M78 160 C70 56 230 56 222 160 Q150 182 78 160 Z" fill="url(#ppla-rim)" opacity=".6"/><ellipse cx="118" cy="82" rx="22" ry="12" fill="#fff" opacity=".5" transform="rotate(-25 118 82)"/><ellipse cx="104" cy="150" rx="9" ry="5.5" fill="#ff7a9a" opacity=".5"/><ellipse cx="196" cy="150" rx="9" ry="5.5" fill="#ff7a9a" opacity=".5"/><g class="ppl-ojos"><ellipse cx="126" cy="129" rx="9" ry="12.15" fill="url(#ppla-ojo)"/><circle cx="129.15" cy="124.5" r="3.6" fill="#fff"/><ellipse cx="174" cy="129" rx="9" ry="12.15" fill="url(#ppla-ojo)"/><circle cx="177.15" cy="124.5" r="3.6" fill="#fff"/></g><g fill="none" stroke="#0b1220" stroke-width="4.5" stroke-linecap="round"><path d="M109 123 L84 116 M191 123 L216 116"/><circle cx="126" cy="128" r="17.5" fill="#fff" fill-opacity=".18"/><circle cx="174" cy="128" r="17.5" fill="#fff" fill-opacity=".18"/><path d="M143.5 125 q6.5 -6 13 0"/></g><g class="ppl-brillo"><path d="M114 122 q3 -7 10 -9 M162 122 q3 -7 10 -9" stroke="#fff" stroke-width="2.6" stroke-linecap="round" fill="none"/></g><path d="M112 100 q13 -8 26 -2 M162 98 q13 -6 26 2" fill="none" stroke="#0b1220" stroke-width="3.6" stroke-linecap="round"/><path d="M134 152 Q150 174 166 152 Q150 157 134 152 Z" fill="#0b1220" stroke="#0b1220" stroke-width="2.5" stroke-linejoin="round"/><path d="M141 162 Q150 169 159 162 Q150 159 141 162 Z" fill="#ff7a9a"/><path d="M76 116 C76 18.31 224 18.31 224 116" fill="none" stroke="url(#ppla-vincha)" stroke-width="12.0" stroke-linecap="round"/><rect x="62.0" y="90.0" width="28.0" height="52.0" rx="14.0" fill="url(#ppla-copa)"/><rect x="81.0" y="95.0" width="9.0" height="42.0" rx="4.5" fill="url(#ppla-g)"/><rect x="68.0" y="97.0" width="6.0" height="16.0" rx="3.0" fill="#fff" opacity=".25"/><rect x="210.0" y="90.0" width="28.0" height="52.0" rx="14.0" fill="url(#ppla-copa)"/><rect x="210.0" y="95.0" width="9.0" height="42.0" rx="4.5" fill="url(#ppla-g)"/><rect x="216.0" y="97.0" width="6.0" height="16.0" rx="3.0" fill="#fff" opacity=".25"/><path d="M224 136.0 C230.0 179.64 211.07 185.64 191.07 179.64" fill="none" stroke="#151b26" stroke-width="6.0" stroke-linecap="round"/><circle cx="181.07" cy="179.64" r="18.0" fill="url(#ppla-micG)"/><rect x="171.07" y="171.64" width="20.0" height="16.0" rx="8.0" fill="#151b26"/></g><path d="M96 164 Q78 170 80 190" fill="none" stroke="url(#ppla-tent)" stroke-width="17" stroke-linecap="round"/><path d="M204 164 Q222 170 220 190" fill="none" stroke="url(#ppla-tent)" stroke-width="17" stroke-linecap="round"/></svg></div>
+        </div></div>
+        <p class="vx-nube" data-ppl-nube aria-hidden="true"><span class="vx-nube__t">Este plan es <b>para vos</b></span><small>Con <span data-ppl-n>2.400</span> conversaciones al mes</small></p>
+      </div>
+      <div class="vx-precios__pie">
+        <p class="t-small muted">Pasado lo incluido: US$ 0,05 por conversación extra. Sucursal adicional: US$ 29 por mes.</p>
+        <button class="btn btn--secondary vx-comparar" type="button" aria-haspopup="dialog" aria-controls="vx-comp" hidden>Comparar los planes<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
+      </div>
+    </div>
+    <dialog class="vx-comp" id="vx-comp" aria-labelledby="vx-comp-h">
+      <div class="vx-comp__head">
+        <h3 id="vx-comp-h">Qué incluye cada plan</h3>
+        <button class="vx-comp__x" type="button" aria-label="Cerrar la comparación"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+      </div>
+      <div class="vx-comp__tabla">
+        <table>
+          <thead><tr><th scope="col"><span class="sr-only">Qué incluye</span></th><th scope="col">Start</th><th scope="col">Plus</th><th scope="col">Signature</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Mensualidad</th><td>US$ 59</td><td>US$ 229</td><td>US$ 549</td></tr>
+            <tr><th scope="row">Instalación</th><td>US$ 200, en 2 cuotas</td><td>US$ 300, en 2 cuotas</td><td>US$ 450, en 3 cuotas</td></tr>
+            <tr><th scope="row">Panel: caja, cocina, reservas, carta y reportes</th><td class="si">Sí</td><td class="si">Sí</td><td class="si">Sí</td></tr>
+            <tr><th scope="row">WhatsApp con IA</th><td class="si">Sí</td><td class="si">Sí</td><td class="si">Sí</td></tr>
+            <tr><th scope="row">Respuestas con audio en WhatsApp</th><td class="no">No</td><td class="si">Sí</td><td class="si">Sí</td></tr>
+            <tr><th scope="row">Llamadas atendidas por IA</th><td class="no">No</td><td class="si">Sí</td><td class="si">Sí</td></tr>
+            <tr><th scope="row">Voz de las llamadas</th><td class="no">No</td><td>La voz de Voxly</td><td>La voz de tu negocio</td></tr>
+            <tr><th scope="row">Conversaciones por mes</th><td>1.000</td><td>3.000</td><td>8.000</td></tr>
+            <tr><th scope="row">Minutos de llamada por mes</th><td class="no">No</td><td>300</td><td>1.000</td></tr>
+            <tr><th scope="row">Llamadas a la vez</th><td class="no">No</td><td>1</td><td>5</td></tr>
+            <tr><th scope="row">Conversación extra</th><td>US$ 0,05</td><td>US$ 0,05</td><td>US$ 0,05</td></tr>
+            <tr><th scope="row">Minuto de llamada extra</th><td class="no">No</td><td>US$ 0,45</td><td>US$ 0,40</td></tr>
+            <tr><th scope="row">Sucursal adicional, por mes</th><td>US$ 29</td><td>US$ 29</td><td>US$ 29</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </dialog>
+  </section>
+
+  <section class="section ground-inverse vx-demo" id="demo" aria-labelledby="demo-h">
+    <div class="wrap">
+      <div class="grid fill vx-demo__grid">
+        <div class="span-6 vx-demo__txt">
+          <h2 id="demo-h">Una demo con los datos de tu negocio</h2>
+          <p class="t-lead">Escribí el nombre de tu negocio y mirá cómo te respondería Voxly.</p>
+          <form class="form vx-form" action="https://wa.me/595994450320" method="get" target="_blank" rel="noopener" data-fix="Revisá los datos marcados: {n} para corregir." novalidate>
+            <input type="hidden" name="text" value="Hola, equipo de Voxly. Quisiera solicitar una demo para mi negocio.">
+            <div class="field"><label for="f-nombre">Tu nombre</label>
+              <input id="f-nombre" name="nombre" type="text" autocomplete="name" required aria-describedby="f-nombre-err">
+              <p class="field__error" id="f-nombre-err" hidden>Escribí tu nombre.</p></div>
+            <div class="field"><label for="f-email">Email</label>
+              <input id="f-email" name="email" type="email" autocomplete="email" inputmode="email" required aria-describedby="f-email-err">
+              <p class="field__error" id="f-email-err" hidden>Escribí un email con @, por ejemplo nombre@negocio.com.</p></div>
+            <div class="field field--full"><label for="f-negocio">Nombre del negocio</label>
+              <input id="f-negocio" name="negocio" type="text" autocomplete="organization" required aria-describedby="f-negocio-err">
+              <p class="field__error" id="f-negocio-err" hidden>Escribí el nombre de tu negocio.</p></div>
+            <fieldset class="field field--full vx-rubro">
+              <legend>Rubro</legend>
+              <div class="vx-rubro__op">
+                <label class="vx-chip"><input type="radio" name="rubro" value="Restaurante" checked><span>Restaurante</span></label>
+                <label class="vx-chip"><input type="radio" name="rubro" value="Pizzería"><span>Pizzería</span></label>
+                <label class="vx-chip"><input type="radio" name="rubro" value="Hamburguesería"><span>Hamburguesería</span></label>
+                <label class="vx-chip"><input type="radio" name="rubro" value="Cafetería"><span>Cafetería</span></label>
+                <label class="vx-chip"><input type="radio" name="rubro" value="Otro"><span>Otro</span></label>
+              </div>
+            </fieldset>
+            <div class="btn-row"><button class="btn btn--primary vx-btn-wa" type="submit"><img src="assets/icons/whatsapp.svg" alt="" width="18" height="18" loading="lazy">Pedir una demo</button><p class="t-small muted">Se abre WhatsApp con tu pedido ya escrito: solo tenés que enviarlo. En la demo te mostramos Voxly con tu carta.</p></div>
+            <p class="form__status" role="status" data-form-status></p>
+          </form>
+        </div>
+        <div class="span-6 start-7 vx-demo__prev">
+          <div class="ui ui-vx-chat" role="img" aria-label="Vista previa de un chat de WhatsApp: un cliente escribe y Voxly le responde con el nombre de tu negocio, le pasa la carta y le toma el pedido.">
+            <div class="vx-ch__head"><span class="vx-ch__av" data-chat-inicial>R</span><span class="vx-ch__quien"><b data-chat-nombre>Restaurante del Lago</b><small data-chat-estado>en línea</small></span><span class="vx-ch__prev">Vista previa</span></div>
+            <div class="vx-ch__body" data-chat-body>
+              <p class="vx-ch__dia">Hoy</p>
+              <p class="vx-ch__nota"><b data-chat-nombre>Restaurante del Lago</b> atiende este chat con Voxly.</p>
+              <p class="vx-ch__m vx-ch__m--c"><span data-chat-c1>Hola, ¿hacen delivery hoy?</span><time>21:02</time></p>
+              <p class="vx-ch__m vx-ch__m--v"><span data-chat-r>¡Hola! Gracias por escribir a <b data-chat-nombre>Restaurante del Lago</b>. Sí, hacemos delivery hasta las 23:30. ¿Te paso la carta?</span><span class="vx-ch__doc"><i>PDF</i><span><b data-chat-carta>Carta del día</b><small>Actualizada hoy</small></span></span><time>21:02</time></p>
+              <p class="vx-ch__m vx-ch__m--c"><span data-chat-c2>Dale, ¿qué platos tienen hoy?</span><time>21:03</time></p>
+              <p class="vx-ch__m vx-ch__m--v"><span data-chat-r2>Hoy hay milanesa con puré, pollo al horno y ñoquis. ¿Cuál te anoto?</span><time>21:03</time></p>
+            </div>
+            <div class="vx-ch__pie"><span>Escribí un mensaje</span><i></i></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section vx-preg" id="preguntas" aria-labelledby="preguntas-h">
+    <div class="wrap grid vx-preg__grid">
+        <div class="group vx-preg__txt">
+          <h2 id="preguntas-h">Preguntas sobre Voxly</h2>
+          <p class="vx-preg__sub">Lo que más nos consultan antes de empezar. ¿Tenés otra? <a href="https://wa.me/595994450320?text=Hola%2C%20equipo%20de%20Voxly.%20Tengo%20una%20consulta%20sobre%20Voxly%20para%20mi%20negocio." target="_blank" rel="noopener">Escribinos por WhatsApp</a>.</p>
+          <div class="vx-faq" data-faq>
+            <div class="vx-faq__item" data-noti="pedido">
+              <h3><button class="vx-faq__q" type="button" id="vx-q1" aria-controls="vx-a1"><span class="vx-faq__n" aria-hidden="true">01</span><span class="vx-faq__t">¿Sirve para mi tipo de negocio?</span><span class="vx-faq__mas" aria-hidden="true"></span></button></h3>
+              <div class="vx-faq__a" id="vx-a1" role="region" aria-labelledby="vx-q1"><div><p>Hoy Voxly está hecho para restaurantes: pedidos, reservas, caja y cocina. Estamos sumando otros rubros; si el tuyo es otro, pedí una demo y lo vemos.</p></div></div>
+            </div>
+            <div class="vx-faq__item" data-noti="limite">
+              <h3><button class="vx-faq__q" type="button" id="vx-q2" aria-controls="vx-a2"><span class="vx-faq__n" aria-hidden="true">02</span><span class="vx-faq__t">¿Qué pasa si me paso del límite del plan?</span><span class="vx-faq__mas" aria-hidden="true"></span></button></h3>
+              <div class="vx-faq__a" id="vx-a2" role="region" aria-labelledby="vx-q2"><div><p>Voxly sigue atendiendo. El extra se suma al mes siguiente: US$ 0,05 por conversación y US$ 0,40 o 0,45 por minuto de llamada, según el plan.</p></div></div>
+            </div>
+            <div class="vx-faq__item" data-noti="resumen">
+              <h3><button class="vx-faq__q" type="button" id="vx-q3" aria-controls="vx-a3"><span class="vx-faq__n" aria-hidden="true">03</span><span class="vx-faq__t">¿Qué cuenta como una conversación de WhatsApp?</span><span class="vx-faq__mas" aria-hidden="true"></span></button></h3>
+              <div class="vx-faq__a" id="vx-a3" role="region" aria-labelledby="vx-q3"><div><p>Un cliente que recibió respuesta en un día. Si escribe 10 veces el mismo día, cuenta como una.</p></div></div>
+            </div>
+            <div class="vx-faq__item" data-noti="persona">
+              <h3><button class="vx-faq__q" type="button" id="vx-q4" aria-controls="vx-a4"><span class="vx-faq__n" aria-hidden="true">04</span><span class="vx-faq__t">¿Puedo contestar yo un chat de WhatsApp?</span><span class="vx-faq__mas" aria-hidden="true"></span></button></h3>
+              <div class="vx-faq__a" id="vx-a4" role="region" aria-labelledby="vx-q4"><div><p>Sí. Desde el panel tomás el control de la conversación y Voxly deja de responder en ese chat.</p></div></div>
+            </div>
+            <div class="vx-faq__item" data-noti="listo">
+              <h3><button class="vx-faq__q" type="button" id="vx-q5" aria-controls="vx-a5"><span class="vx-faq__n" aria-hidden="true">05</span><span class="vx-faq__t">¿Cómo se paga la instalación de Voxly?</span><span class="vx-faq__mas" aria-hidden="true"></span></button></h3>
+              <div class="vx-faq__a" id="vx-a5" role="region" aria-labelledby="vx-q5"><div><p>En cuotas, junto con las primeras mensualidades: US$ 200 en 2 cuotas en Start, US$ 300 en 2 cuotas en Plus y US$ 450 en 3 cuotas en Signature.</p></div></div>
+            </div>
+            <div class="vx-faq__item" data-noti="sucursal">
+              <h3><button class="vx-faq__q" type="button" id="vx-q6" aria-controls="vx-a6"><span class="vx-faq__n" aria-hidden="true">06</span><span class="vx-faq__t">¿Puedo usar Voxly en otra sucursal?</span><span class="vx-faq__mas" aria-hidden="true"></span></button></h3>
+              <div class="vx-faq__a" id="vx-a6" role="region" aria-labelledby="vx-q6"><div><p>Sí, por US$ 29 por mes cada una. Las conversaciones y los minutos del plan se comparten entre todas.</p></div></div>
+            </div>
+          </div>
+        </div>
+        <div class="group vx-preg__escena">
+          <div class="ui ui-vx-cel" role="img" aria-label="Un celular recibe los avisos de Voxly: pedidos nuevos, chats que piden hablar con una persona y el resumen de la última hora.">
+            <span class="vx-cel__btn vx-cel__btn--accion"></span><span class="vx-cel__btn vx-cel__btn--sube"></span><span class="vx-cel__btn vx-cel__btn--baja"></span><span class="vx-cel__btn vx-cel__btn--power"></span>
+            <div class="vx-cel__pant">
+              <span class="vx-cel__isla"></span>
+              <span class="vx-cel__estado"><svg viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 16 12" aria-hidden="true"><path d="M8 11.2 5.6 8.6a3.4 3.4 0 0 1 4.8 0zM3.6 6.6a6.2 6.2 0 0 1 8.8 0l-1.4 1.5a4.2 4.2 0 0 0-6 0zM1.2 4.1a9.6 9.6 0 0 1 13.6 0l-1.4 1.5a7.6 7.6 0 0 0-10.8 0z"/></svg><span class="vx-cel__bat"><i></i></span></span>
+              <svg class="vx-cel__candado" viewBox="0 0 16 20" aria-hidden="true"><path d="M4.5 8V5.5a3.5 3.5 0 0 1 7 0V8" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="2" y="8" width="12" height="10" rx="2.5"/></svg>
+              <span class="vx-cel__fecha" data-cel-fecha>jueves 10 de diciembre</span>
+              <span class="vx-cel__hora" data-cel-hora>21:04</span>
+              <ol class="vx-cel__notis" data-notis>
+                <li class="vx-noti"><span class="vx-noti__app"><img src="img/isotipo.svg" alt="" width="28" height="28" loading="lazy"></span><span class="vx-noti__txt"><span class="vx-noti__top"><b>Nuevo pedido por WhatsApp</b><time>ahora</time></span><span class="vx-noti__cuerpo">2 hamburguesas para retirar a las 21:30</span></span></li>
+                <li class="vx-noti"><span class="vx-noti__app"><img src="img/isotipo.svg" alt="" width="28" height="28" loading="lazy"></span><span class="vx-noti__txt"><span class="vx-noti__top"><b>Voxly te pasó un chat</b><time>3 min</time></span><span class="vx-noti__cuerpo">Carla Medina pide hablar con una persona</span></span></li>
+                <li class="vx-noti"><span class="vx-noti__app"><img src="img/isotipo.svg" alt="" width="28" height="28" loading="lazy"></span><span class="vx-noti__txt"><span class="vx-noti__top"><b>18 chats atendidos</b><time>6 min</time></span><span class="vx-noti__cuerpo">En la última hora, ninguno sin respuesta</span></span></li>
+              </ol>
+              <span class="vx-cel__abajo"><span class="vx-cel__redondo"><svg viewBox="0 0 16 20" aria-hidden="true"><path d="M4 1h8v4l-2 3v10a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V8L4 5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></span><span class="vx-cel__redondo"><svg viewBox="0 0 20 16" aria-hidden="true"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.2L7 1h6l1.3 2h2.2A1.5 1.5 0 0 1 18 4.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 13.5z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="8.5" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span></span>
+              <span class="vx-cel__barra"></span>
+            </div>
+          </div>
+        </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer closing footer--dark ground-inverse vx-foot g2m" id="contact" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta vx-foot__big">
+      <h2 id="close-h">Tu negocio, <span class="vx-grad--a">siempre</span> <span class="vx-grad--b">activo</span></h2>
+      <div class="vx-wave" data-ui-pause-host>
+      <canvas class="vx-wave__cv" aria-hidden="true"></canvas>
+      <svg class="vx-wave__quieta" viewBox="0 0 1200 80" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id="vx-wave-g" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#2d7bff"/><stop offset=".35" stop-color="#2ee6d6"/><stop offset=".65" stop-color="#3df0a0"/><stop offset="1" stop-color="#2d7bff"/></linearGradient>
+          <linearGradient id="vx-wave-f" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".18" stop-color="#fff"/><stop offset=".82" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+          <mask id="vx-wave-m" maskUnits="userSpaceOnUse" x="0" y="0" width="1200" height="80"><rect width="1200" height="80" fill="url(#vx-wave-f)"/></mask>
+          <filter id="vx-wave-b" x="-5%" y="-60%" width="110%" height="220%"><feGaussianBlur stdDeviation="4"/></filter>
+        </defs>
+        <g mask="url(#vx-wave-m)" fill="none" stroke="url(#vx-wave-g)" stroke-linecap="round">
+          <g stroke-width="5" opacity=".45" filter="url(#vx-wave-b)">
+          <path d="M0 40.0 L10 40.0 L20 40.0 L30 40.1 L40 40.2 L50 40.3 L60 40.5 L70 40.8 L80 41.1 L90 41.4 L100 41.7 L110 42.1 L120 42.4 L130 42.8 L140 43.1 L150 43.3 L160 43.5 L170 43.7 L180 43.7 L190 43.7 L200 43.5 L210 43.2 L220 42.8 L230 42.3 L240 41.6 L250 40.9 L260 40.0 L270 39.0 L280 38.0 L290 36.9 L300 35.7 L310 34.6 L320 33.4 L330 32.3 L340 31.2 L350 30.2 L360 29.3 L370 28.6 L380 28.0 L390 27.6 L400 27.4 L410 27.4 L420 27.6 L430 28.0 L440 28.6 L450 29.4 L460 30.5 L470 31.7 L480 33.1 L490 34.7 L500 36.4 L510 38.2 L520 40.0 L530 41.9 L540 43.8 L550 45.6 L560 47.4 L570 49.0 L580 50.6 L590 52.0 L600 53.2 L610 54.2 L620 54.9 L630 55.5 L640 55.7 L650 55.8 L660 55.6 L670 55.1 L680 54.4 L690 53.5 L700 52.5 L710 51.2 L720 49.8 L730 48.3 L740 46.7 L750 45.0 L760 43.3 L770 41.6 L780 40.0 L790 38.4 L800 37.0 L810 35.6 L820 34.4 L830 33.3 L840 32.4 L850 31.7 L860 31.2 L870 30.9 L880 30.7 L890 30.7 L900 30.9 L910 31.2 L920 31.6 L930 32.2 L940 32.9 L950 33.6 L960 34.4 L970 35.2 L980 36.0 L990 36.8 L1000 37.5 L1010 38.3 L1020 38.9 L1030 39.5 L1040 40.0 L1050 40.4 L1060 40.7 L1070 41.0 L1080 41.1 L1090 41.2 L1100 41.2 L1110 41.2 L1120 41.1 L1130 40.9 L1140 40.8 L1150 40.6 L1160 40.4 L1170 40.3 L1180 40.1 L1190 40.0 L1200 40.0"/>
+          <path d="M0 40.0 L10 40.1 L20 40.2 L30 40.4 L40 40.6 L50 40.8 L60 41.1 L70 41.3 L80 41.5 L90 41.7 L100 41.8 L110 41.9 L120 41.9 L130 41.8 L140 41.7 L150 41.4 L160 41.0 L170 40.5 L180 39.9 L190 39.2 L200 38.4 L210 37.5 L220 36.6 L230 35.5 L240 34.5 L250 33.3 L260 32.2 L270 31.1 L280 30.0 L290 29.0 L300 28.0 L310 27.2 L320 26.4 L330 25.8 L340 25.4 L350 25.1 L360 25.0 L370 25.1 L380 25.4 L390 26.0 L400 26.7 L410 27.7 L420 28.8 L430 30.2 L440 31.7 L450 33.4 L460 35.2 L470 37.2 L480 39.2 L490 41.3 L500 43.5 L510 45.6 L520 47.7 L530 49.8 L540 51.8 L550 53.7 L560 55.4 L570 57.0 L580 58.4 L590 59.5 L600 60.5 L610 61.2 L620 61.6 L630 61.8 L640 61.8 L650 61.5 L660 60.9 L670 60.1 L680 59.1 L690 57.9 L700 56.5 L710 54.9 L720 53.2 L730 51.4 L740 49.5 L750 47.5 L760 45.6 L770 43.6 L780 41.7 L790 39.8 L800 38.0 L810 36.3 L820 34.8 L830 33.4 L840 32.1 L850 31.0 L860 30.2 L870 29.5 L880 29.0 L890 28.6 L900 28.5 L910 28.5 L920 28.7 L930 29.0 L940 29.5 L950 30.1 L960 30.8 L970 31.5 L980 32.3 L990 33.2 L1000 34.0 L1010 34.9 L1020 35.7 L1030 36.5 L1040 37.3 L1050 37.9 L1060 38.5 L1070 39.1 L1080 39.5 L1090 39.9 L1100 40.2 L1110 40.4 L1120 40.5 L1130 40.5 L1140 40.5 L1150 40.5 L1160 40.4 L1170 40.3 L1180 40.2 L1190 40.1 L1200 40.0"/>
+          <path d="M0 40.0 L10 40.0 L20 40.0 L30 40.1 L40 40.1 L50 40.0 L60 39.9 L70 39.8 L80 39.6 L90 39.4 L100 39.2 L110 38.9 L120 38.5 L130 38.2 L140 37.8 L150 37.5 L160 37.2 L170 36.9 L180 36.7 L190 36.5 L200 36.5 L210 36.5 L220 36.7 L230 37.0 L240 37.4 L250 37.9 L260 38.6 L270 39.3 L280 40.2 L290 41.1 L300 42.1 L310 43.1 L320 44.1 L330 45.1 L340 46.1 L350 47.0 L360 47.8 L370 48.4 L380 49.0 L390 49.3 L400 49.5 L410 49.4 L420 49.1 L430 48.7 L440 48.0 L450 47.1 L460 46.1 L470 44.9 L480 43.5 L490 42.0 L500 40.5 L510 38.9 L520 37.3 L530 35.7 L540 34.2 L550 32.8 L560 31.5 L570 30.4 L580 29.5 L590 28.8 L600 28.3 L610 28.0 L620 28.0 L630 28.3 L640 28.8 L650 29.5 L660 30.4 L670 31.5 L680 32.8 L690 34.2 L700 35.7 L710 37.2 L720 38.7 L730 40.3 L740 41.8 L750 43.2 L760 44.5 L770 45.6 L780 46.6 L790 47.4 L800 48.0 L810 48.5 L820 48.7 L830 48.7 L840 48.5 L850 48.2 L860 47.7 L870 47.1 L880 46.4 L890 45.5 L900 44.7 L910 43.7 L920 42.8 L930 41.9 L940 41.0 L950 40.2 L960 39.5 L970 38.9 L980 38.3 L990 37.9 L1000 37.6 L1010 37.4 L1020 37.3 L1030 37.3 L1040 37.3 L1050 37.5 L1060 37.7 L1070 37.9 L1080 38.2 L1090 38.5 L1100 38.8 L1110 39.0 L1120 39.3 L1130 39.5 L1140 39.7 L1150 39.8 L1160 39.9 L1170 40.0 L1180 40.0 L1190 40.0 L1200 40.0"/>
+          <path d="M0 40.0 L10 40.0 L20 39.9 L30 39.8 L40 39.6 L50 39.4 L60 39.2 L70 38.9 L80 38.6 L90 38.2 L100 37.9 L110 37.5 L120 37.1 L130 36.7 L140 36.4 L150 36.0 L160 35.7 L170 35.5 L180 35.3 L190 35.2 L200 35.1 L210 35.2 L220 35.3 L230 35.6 L240 35.9 L250 36.3 L260 36.9 L270 37.6 L280 38.3 L290 39.2 L300 40.1 L310 41.1 L320 42.2 L330 43.4 L340 44.6 L350 45.8 L360 47.1 L370 48.3 L380 49.5 L390 50.7 L400 51.9 L410 53.0 L420 54.0 L430 54.9 L440 55.7 L450 56.4 L460 56.9 L470 57.3 L480 57.5 L490 57.6 L500 57.5 L510 57.2 L520 56.8 L530 56.2 L540 55.4 L550 54.5 L560 53.5 L570 52.3 L580 51.0 L590 49.6 L600 48.1 L610 46.5 L620 44.9 L630 43.2 L640 41.5 L650 39.8 L660 38.2 L670 36.5 L680 35.0 L690 33.5 L700 32.0 L710 30.7 L720 29.6 L730 28.5 L740 27.6 L750 26.8 L760 26.2 L770 25.7 L780 25.4 L790 25.3 L800 25.3 L810 25.4 L820 25.7 L830 26.1 L840 26.6 L850 27.2 L860 28.0 L870 28.8 L880 29.6 L890 30.6 L900 31.5 L910 32.5 L920 33.5 L930 34.5 L940 35.4 L950 36.3 L960 37.2 L970 38.0 L980 38.8 L990 39.5 L1000 40.1 L1010 40.6 L1020 41.0 L1030 41.4 L1040 41.6 L1050 41.8 L1060 41.9 L1070 42.0 L1080 41.9 L1090 41.8 L1100 41.7 L1110 41.6 L1120 41.4 L1130 41.2 L1140 40.9 L1150 40.7 L1160 40.5 L1170 40.3 L1180 40.2 L1190 40.1 L1200 40.0"/>
+          <path d="M0 40.0 L10 40.0 L20 39.9 L30 39.9 L40 39.8 L50 39.8 L60 39.8 L70 39.8 L80 39.9 L90 40.0 L100 40.2 L110 40.4 L120 40.7 L130 41.0 L140 41.3 L150 41.6 L160 42.0 L170 42.3 L180 42.5 L190 42.7 L200 42.9 L210 42.9 L220 42.8 L230 42.7 L240 42.3 L250 41.9 L260 41.4 L270 40.7 L280 40.0 L290 39.2 L300 38.3 L310 37.4 L320 36.5 L330 35.7 L340 35.0 L350 34.3 L360 33.8 L370 33.4 L380 33.2 L390 33.2 L400 33.5 L410 33.9 L420 34.5 L430 35.3 L440 36.3 L450 37.5 L460 38.7 L470 40.0 L480 41.4 L490 42.8 L500 44.1 L510 45.3 L520 46.4 L530 47.4 L540 48.1 L550 48.6 L560 48.9 L570 48.9 L580 48.7 L590 48.2 L600 47.5 L610 46.6 L620 45.5 L630 44.2 L640 42.9 L650 41.4 L660 40.0 L670 38.5 L680 37.1 L690 35.9 L700 34.7 L710 33.8 L720 33.0 L730 32.5 L740 32.2 L750 32.1 L760 32.2 L770 32.6 L780 33.2 L790 33.9 L800 34.8 L810 35.7 L820 36.8 L830 37.9 L840 39.0 L850 40.0 L860 41.0 L870 41.9 L880 42.7 L890 43.3 L900 43.8 L910 44.2 L920 44.3 L930 44.4 L940 44.3 L950 44.1 L960 43.7 L970 43.3 L980 42.8 L990 42.3 L1000 41.8 L1010 41.3 L1020 40.8 L1030 40.4 L1040 40.0 L1050 39.7 L1060 39.4 L1070 39.3 L1080 39.2 L1090 39.1 L1100 39.1 L1110 39.2 L1120 39.3 L1130 39.4 L1140 39.5 L1150 39.7 L1160 39.8 L1170 39.9 L1180 39.9 L1190 40.0 L1200 40.0"/>
+          </g>
+          <g stroke-width="1.4">
+          <path d="M0 40.0 L10 40.0 L20 40.0 L30 40.1 L40 40.2 L50 40.3 L60 40.5 L70 40.8 L80 41.1 L90 41.4 L100 41.7 L110 42.1 L120 42.4 L130 42.8 L140 43.1 L150 43.3 L160 43.5 L170 43.7 L180 43.7 L190 43.7 L200 43.5 L210 43.2 L220 42.8 L230 42.3 L240 41.6 L250 40.9 L260 40.0 L270 39.0 L280 38.0 L290 36.9 L300 35.7 L310 34.6 L320 33.4 L330 32.3 L340 31.2 L350 30.2 L360 29.3 L370 28.6 L380 28.0 L390 27.6 L400 27.4 L410 27.4 L420 27.6 L430 28.0 L440 28.6 L450 29.4 L460 30.5 L470 31.7 L480 33.1 L490 34.7 L500 36.4 L510 38.2 L520 40.0 L530 41.9 L540 43.8 L550 45.6 L560 47.4 L570 49.0 L580 50.6 L590 52.0 L600 53.2 L610 54.2 L620 54.9 L630 55.5 L640 55.7 L650 55.8 L660 55.6 L670 55.1 L680 54.4 L690 53.5 L700 52.5 L710 51.2 L720 49.8 L730 48.3 L740 46.7 L750 45.0 L760 43.3 L770 41.6 L780 40.0 L790 38.4 L800 37.0 L810 35.6 L820 34.4 L830 33.3 L840 32.4 L850 31.7 L860 31.2 L870 30.9 L880 30.7 L890 30.7 L900 30.9 L910 31.2 L920 31.6 L930 32.2 L940 32.9 L950 33.6 L960 34.4 L970 35.2 L980 36.0 L990 36.8 L1000 37.5 L1010 38.3 L1020 38.9 L1030 39.5 L1040 40.0 L1050 40.4 L1060 40.7 L1070 41.0 L1080 41.1 L1090 41.2 L1100 41.2 L1110 41.2 L1120 41.1 L1130 40.9 L1140 40.8 L1150 40.6 L1160 40.4 L1170 40.3 L1180 40.1 L1190 40.0 L1200 40.0"/>
+          <path d="M0 40.0 L10 40.1 L20 40.2 L30 40.4 L40 40.6 L50 40.8 L60 41.1 L70 41.3 L80 41.5 L90 41.7 L100 41.8 L110 41.9 L120 41.9 L130 41.8 L140 41.7 L150 41.4 L160 41.0 L170 40.5 L180 39.9 L190 39.2 L200 38.4 L210 37.5 L220 36.6 L230 35.5 L240 34.5 L250 33.3 L260 32.2 L270 31.1 L280 30.0 L290 29.0 L300 28.0 L310 27.2 L320 26.4 L330 25.8 L340 25.4 L350 25.1 L360 25.0 L370 25.1 L380 25.4 L390 26.0 L400 26.7 L410 27.7 L420 28.8 L430 30.2 L440 31.7 L450 33.4 L460 35.2 L470 37.2 L480 39.2 L490 41.3 L500 43.5 L510 45.6 L520 47.7 L530 49.8 L540 51.8 L550 53.7 L560 55.4 L570 57.0 L580 58.4 L590 59.5 L600 60.5 L610 61.2 L620 61.6 L630 61.8 L640 61.8 L650 61.5 L660 60.9 L670 60.1 L680 59.1 L690 57.9 L700 56.5 L710 54.9 L720 53.2 L730 51.4 L740 49.5 L750 47.5 L760 45.6 L770 43.6 L780 41.7 L790 39.8 L800 38.0 L810 36.3 L820 34.8 L830 33.4 L840 32.1 L850 31.0 L860 30.2 L870 29.5 L880 29.0 L890 28.6 L900 28.5 L910 28.5 L920 28.7 L930 29.0 L940 29.5 L950 30.1 L960 30.8 L970 31.5 L980 32.3 L990 33.2 L1000 34.0 L1010 34.9 L1020 35.7 L1030 36.5 L1040 37.3 L1050 37.9 L1060 38.5 L1070 39.1 L1080 39.5 L1090 39.9 L1100 40.2 L1110 40.4 L1120 40.5 L1130 40.5 L1140 40.5 L1150 40.5 L1160 40.4 L1170 40.3 L1180 40.2 L1190 40.1 L1200 40.0"/>
+          <path d="M0 40.0 L10 40.0 L20 40.0 L30 40.1 L40 40.1 L50 40.0 L60 39.9 L70 39.8 L80 39.6 L90 39.4 L100 39.2 L110 38.9 L120 38.5 L130 38.2 L140 37.8 L150 37.5 L160 37.2 L170 36.9 L180 36.7 L190 36.5 L200 36.5 L210 36.5 L220 36.7 L230 37.0 L240 37.4 L250 37.9 L260 38.6 L270 39.3 L280 40.2 L290 41.1 L300 42.1 L310 43.1 L320 44.1 L330 45.1 L340 46.1 L350 47.0 L360 47.8 L370 48.4 L380 49.0 L390 49.3 L400 49.5 L410 49.4 L420 49.1 L430 48.7 L440 48.0 L450 47.1 L460 46.1 L470 44.9 L480 43.5 L490 42.0 L500 40.5 L510 38.9 L520 37.3 L530 35.7 L540 34.2 L550 32.8 L560 31.5 L570 30.4 L580 29.5 L590 28.8 L600 28.3 L610 28.0 L620 28.0 L630 28.3 L640 28.8 L650 29.5 L660 30.4 L670 31.5 L680 32.8 L690 34.2 L700 35.7 L710 37.2 L720 38.7 L730 40.3 L740 41.8 L750 43.2 L760 44.5 L770 45.6 L780 46.6 L790 47.4 L800 48.0 L810 48.5 L820 48.7 L830 48.7 L840 48.5 L850 48.2 L860 47.7 L870 47.1 L880 46.4 L890 45.5 L900 44.7 L910 43.7 L920 42.8 L930 41.9 L940 41.0 L950 40.2 L960 39.5 L970 38.9 L980 38.3 L990 37.9 L1000 37.6 L1010 37.4 L1020 37.3 L1030 37.3 L1040 37.3 L1050 37.5 L1060 37.7 L1070 37.9 L1080 38.2 L1090 38.5 L1100 38.8 L1110 39.0 L1120 39.3 L1130 39.5 L1140 39.7 L1150 39.8 L1160 39.9 L1170 40.0 L1180 40.0 L1190 40.0 L1200 40.0"/>
+          <path d="M0 40.0 L10 40.0 L20 39.9 L30 39.8 L40 39.6 L50 39.4 L60 39.2 L70 38.9 L80 38.6 L90 38.2 L100 37.9 L110 37.5 L120 37.1 L130 36.7 L140 36.4 L150 36.0 L160 35.7 L170 35.5 L180 35.3 L190 35.2 L200 35.1 L210 35.2 L220 35.3 L230 35.6 L240 35.9 L250 36.3 L260 36.9 L270 37.6 L280 38.3 L290 39.2 L300 40.1 L310 41.1 L320 42.2 L330 43.4 L340 44.6 L350 45.8 L360 47.1 L370 48.3 L380 49.5 L390 50.7 L400 51.9 L410 53.0 L420 54.0 L430 54.9 L440 55.7 L450 56.4 L460 56.9 L470 57.3 L480 57.5 L490 57.6 L500 57.5 L510 57.2 L520 56.8 L530 56.2 L540 55.4 L550 54.5 L560 53.5 L570 52.3 L580 51.0 L590 49.6 L600 48.1 L610 46.5 L620 44.9 L630 43.2 L640 41.5 L650 39.8 L660 38.2 L670 36.5 L680 35.0 L690 33.5 L700 32.0 L710 30.7 L720 29.6 L730 28.5 L740 27.6 L750 26.8 L760 26.2 L770 25.7 L780 25.4 L790 25.3 L800 25.3 L810 25.4 L820 25.7 L830 26.1 L840 26.6 L850 27.2 L860 28.0 L870 28.8 L880 29.6 L890 30.6 L900 31.5 L910 32.5 L920 33.5 L930 34.5 L940 35.4 L950 36.3 L960 37.2 L970 38.0 L980 38.8 L990 39.5 L1000 40.1 L1010 40.6 L1020 41.0 L1030 41.4 L1040 41.6 L1050 41.8 L1060 41.9 L1070 42.0 L1080 41.9 L1090 41.8 L1100 41.7 L1110 41.6 L1120 41.4 L1130 41.2 L1140 40.9 L1150 40.7 L1160 40.5 L1170 40.3 L1180 40.2 L1190 40.1 L1200 40.0"/>
+          <path d="M0 40.0 L10 40.0 L20 39.9 L30 39.9 L40 39.8 L50 39.8 L60 39.8 L70 39.8 L80 39.9 L90 40.0 L100 40.2 L110 40.4 L120 40.7 L130 41.0 L140 41.3 L150 41.6 L160 42.0 L170 42.3 L180 42.5 L190 42.7 L200 42.9 L210 42.9 L220 42.8 L230 42.7 L240 42.3 L250 41.9 L260 41.4 L270 40.7 L280 40.0 L290 39.2 L300 38.3 L310 37.4 L320 36.5 L330 35.7 L340 35.0 L350 34.3 L360 33.8 L370 33.4 L380 33.2 L390 33.2 L400 33.5 L410 33.9 L420 34.5 L430 35.3 L440 36.3 L450 37.5 L460 38.7 L470 40.0 L480 41.4 L490 42.8 L500 44.1 L510 45.3 L520 46.4 L530 47.4 L540 48.1 L550 48.6 L560 48.9 L570 48.9 L580 48.7 L590 48.2 L600 47.5 L610 46.6 L620 45.5 L630 44.2 L640 42.9 L650 41.4 L660 40.0 L670 38.5 L680 37.1 L690 35.9 L700 34.7 L710 33.8 L720 33.0 L730 32.5 L740 32.2 L750 32.1 L760 32.2 L770 32.6 L780 33.2 L790 33.9 L800 34.8 L810 35.7 L820 36.8 L830 37.9 L840 39.0 L850 40.0 L860 41.0 L870 41.9 L880 42.7 L890 43.3 L900 43.8 L910 44.2 L920 44.3 L930 44.4 L940 44.3 L950 44.1 L960 43.7 L970 43.3 L980 42.8 L990 42.3 L1000 41.8 L1010 41.3 L1020 40.8 L1030 40.4 L1040 40.0 L1050 39.7 L1060 39.4 L1070 39.3 L1080 39.2 L1090 39.1 L1100 39.1 L1110 39.2 L1120 39.3 L1130 39.4 L1140 39.5 L1150 39.7 L1160 39.8 L1170 39.9 L1180 39.9 L1190 40.0 L1200 40.0"/>
+          </g>
+        </g>
+      </svg>
+      </div>
+      <div class="stack-4 vx-foot__intro vx-foot__intro--movil">
+          <a class="nav__logo" href="#top" aria-label="Voxly, inicio"><img src="img/logo-voxly-blanco.svg" alt="Voxly" width="106" height="40" loading="lazy"></a>
+          <h3 class="vx-foot__title">Probá Voxly con tu negocio</h3>
+          <p>Planes desde US$ 59 por mes, sin contrato anual.</p>
+          <a class="btn btn--primary" href="#demo">Pedir una demo<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+      </div>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-4 stack-4 vx-foot__intro">
+          <a class="nav__logo" href="#top" aria-label="Voxly, inicio"><img src="img/logo-voxly-blanco.svg" alt="Voxly" width="106" height="40" loading="lazy"></a>
+          <h3 class="vx-foot__title">Probá Voxly con tu negocio</h3>
+          <p>Planes desde US$ 59 por mes, sin contrato anual.</p>
+          <a class="btn btn--primary" href="#demo">Pedir una demo<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+        </div>
+        <div class="span-2 start-7 footer__col"><h3>Producto</h3><ul><li><a href="#panel">Panel de chats</a></li><li><a href="#pasos">Puesta en marcha</a></li><li><a href="#plataforma">Plataforma</a></li><li><a href="#llamadas">Llamadas con voz</a></li></ul></div>
+        <div class="span-2 start-9 footer__col"><h3>Rubros</h3><ul><li><a href="#preguntas">Gastronomía</a></li><li>Otros rubros, en camino</li></ul></div>
+        <div class="span-2 start-11 footer__col"><h3>Recursos</h3><ul><li><a href="#voces">Voces</a></li><li><a href="#precios">Precios</a></li><li><a href="#preguntas">Preguntas</a></li></ul></div>
+      </div>
+      <div class="grid vx-foot__places">
+        <div class="span-4"><h3>Paraguay</h3><p>Ciudad del Este</p></div>
+        <div class="span-4"><h3>Ventas</h3><p><a href="https://wa.me/595994450320?text=Hola%2C%20equipo%20de%20Voxly.%20Quisiera%20recibir%20informaci%C3%B3n%20sobre%20los%20planes%20de%20Voxly%20para%20mi%20negocio." target="_blank" rel="noopener">Escribinos por WhatsApp</a></p></div>
+        <div class="span-4"><h3>Clientes</h3><p>Soporte desde tu panel</p></div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 Voxly. Hecho en Paraguay.</span>
+        <span class="credits">Las marcas citadas son de sus dueños.</span>
+      </div>
+      <dl class="vx-taem"><dt class="vx-taem__de">Un producto de</dt><dd class="vx-taem__marca">TAEM</dd></dl>
+    </div>
+  </div>
+</footer>
+
+<script src="js/etiquetas.js" defer></script>
+<script type="module" src="assets/system.js"></script>
+<script type="module" src="assets/motion/motion.js"></script>
+<script type="module" src="assets/layout/layout.js"></script>
+<script type="module" src="assets/diagrams/mount.js"></script>
+<script src="js/cinta.js" defer></script>
+<script src="js/pulpi.js" defer></script>
+<script src="js/barra.js" defer></script>
+<script src="js/orbes.js" defer></script>
+<script src="js/voces.js" defer></script>
+<script src="js/onda.js" defer></script>
+<script src="js/secciones.js" defer></script>
+<script src="js/transiciones.js" defer></script>
+</body>
+</html>

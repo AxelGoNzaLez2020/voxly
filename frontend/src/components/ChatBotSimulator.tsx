@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { API_BASE_URL } from "../lib/session";
+import { resolverUrlArchivo } from "../lib/panel-session";
 
 export interface SimulatorToolTrace {
   readonly nombre: string;
@@ -271,9 +272,9 @@ export function ChatBotSimulator({
                       </div>
                     )}
 
-                    {m.adjuntoPdfUrl && (
+                    {resolverUrlArchivo(m.adjuntoPdfUrl) && (
                       <a
-                        href={m.adjuntoPdfUrl}
+                        href={resolverUrlArchivo(m.adjuntoPdfUrl) ?? undefined}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[#007BFF]/40 bg-[#007BFF]/15 px-2.5 py-1 text-[11px] font-bold text-[#007BFF]"

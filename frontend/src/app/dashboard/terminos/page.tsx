@@ -14,7 +14,7 @@ function TerminosContent() {
   const searchParams = useSearchParams();
   const sucursalIdQuery = searchParams.get("sucursalId") ?? "";
 
-  const [orgName, setOrgName] = useState("Restaurante Voxly");
+  const [orgName, setOrgName] = useState("");
   const [orgPlan, setOrgPlan] = useState("PRO");
   const [userEmail, setUserEmail] = useState("");
   const [userRole, setUserRole] = useState("DUENO");

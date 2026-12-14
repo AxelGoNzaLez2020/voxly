@@ -9,6 +9,17 @@ import {
   type MatrizCalorHorariosResult
 } from "@voxly/logica";
 import { TenantNavSidebar } from "../../components/TenantNavSidebar";
+import {
+  KPI_TONE_HEX,
+  LiveNowBar,
+  OnboardingCard,
+  Sparkline,
+  TopDishesCard,
+  TrendBadge,
+  type KpiTone,
+  type OnboardingDto,
+  type PlatoMasVendidoDto
+} from "../../components/DashboardInsights";
 import { API_BASE_URL } from "../../lib/session";
 
 interface SucursalOption {
@@ -21,7 +32,8 @@ interface SucursalOption {
   readonly esCasaMatriz: boolean;
   readonly activo: boolean;
   readonly evolutionInstance: string | null;
-  readonly whatsappStatus: "CONECTADO" | "PENDIENTE_QR" | "DESCONECTADO";
+  readonly whatsappStatus: "CONECTADO" | "PENDIENTE_QR" | "DESCONECTADO" | "ERROR";
+  readonly whatsappError?: string | null;
   readonly googleCalendarConectado?: boolean;
 }
 
@@ -44,6 +56,11 @@ interface ReservaHoyItem {
     | "CANCELADA"
     | "NO_SHOW";
   readonly sincronizadoGoogleCalendar: boolean;
+}
+
+interface TendenciaKpi {
+  readonly previo: number;
+  readonly variacionPct: number | null;
 }
 
 interface DashboardSummaryData {
@@ -111,6 +128,23 @@ interface DashboardSummaryData {
       } | null;
     };
   };
+  readonly tendencias?: {
+    readonly etiquetaComparacion: string;
+    readonly dineroRecaudado: TendenciaKpi;
+    readonly clientesAtendidos: TendenciaKpi;
+    readonly llamadasIa: TendenciaKpi;
+    readonly reservasHoy: TendenciaKpi;
+  };
+  readonly series?: {
+    readonly dias: readonly {
+      readonly fecha: string;
+      readonly montoGs: number;
+      readonly clientes: number;
+      readonly llamadas: number;
+    }[];
+  };
+  readonly platosMasVendidos?: readonly PlatoMasVendidoDto[];
+  readonly onboarding?: OnboardingDto;
   readonly heatmapHorarios: MatrizCalorHorariosResult;
   readonly rendimientoLlamadas: {
     readonly distribucion: {
@@ -134,8 +168,8 @@ interface DashboardSummaryData {
     readonly transferenciaGs: number;
     readonly posTarjetaGs: number;
     readonly deliveryMotoboysGs: number;
-    readonly promedioCocinaMin: number;
-    readonly promedioDeliveryMin: number;
+    readonly promedioCocinaMin: number | null;
+    readonly promedioDeliveryMin: number | null;
   };
 }
 
@@ -147,6 +181,20 @@ function formatSecondsAsMinSec(seconds: number): string {
 }
 
 function KpiSvgIcon({
+  type,
+  tone = "blue"
+}: {
+  readonly type: "revenue" | "clients" | "phone" | "calendar";
+  readonly tone?: KpiTone;
+}) {
+  return (
+    <span style={{ color: KPI_TONE_HEX[tone] }} className="inline-flex">
+      <KpiSvgGlyph type={type} />
+    </span>
+  );
+}
+
+function KpiSvgGlyph({
   type
 }: {
   readonly type: "revenue" | "clients" | "phone" | "calendar";
@@ -155,7 +203,7 @@ function KpiSvgIcon({
     case "revenue":
       return (
         <svg
-          className="h-4 w-4 text-[#007BFF]"
+          className="h-4 w-4"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -171,7 +219,7 @@ function KpiSvgIcon({
     case "clients":
       return (
         <svg
-          className="h-4 w-4 text-[#007BFF]"
+          className="h-4 w-4"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -189,7 +237,7 @@ function KpiSvgIcon({
     case "phone":
       return (
         <svg
-          className="h-4 w-4 text-[#007BFF]"
+          className="h-4 w-4"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -205,7 +253,7 @@ function KpiSvgIcon({
     default:
       return (
         <svg
-          className="h-4 w-4 text-[#007BFF]"
+          className="h-4 w-4"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -372,7 +420,7 @@ export default function TenantDashboardPage() {
   return (
     <TenantNavSidebar
       activePath="/dashboard"
-      orgName={data?.organizacion.nombre ?? "Restaurante"}
+      orgName={data?.organizacion.nombre ?? ""}
       orgPlan={data?.organizacion.plan ?? "PRO"}
       userEmail={data?.user.email ?? ""}
       userRole={data?.user.rol ?? "DUENO"}
@@ -435,6 +483,19 @@ export default function TenantDashboardPage() {
           </div>
 
           {/* ================================================================
+              0. EN VIVO AHORA + GUÍA PARA CLIENTES NUEVOS
+              ================================================================ */}
+          <LiveNowBar sucursalId={selectedBranchId} />
+
+          {data.onboarding && data.user.rol === "DUENO" && (
+            <OnboardingCard
+              onboarding={data.onboarding}
+              organizacionId={data.organizacion.id}
+              branchQuery={branchQuery}
+            />
+          )}
+
+          {/* ================================================================
               1. FILA SUPERIOR — 4 KPI CARDS EJECUTIVAS
               ================================================================ */}
           <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -448,11 +509,17 @@ export default function TenantDashboardPage() {
                   <span className="text-xs font-semibold text-voxly-muted">
                     Dinero Recaudado • {periodLabel}
                   </span>
-                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#007BFF]/10">
-                    <KpiSvgIcon type="revenue" />
+                  <span
+                    className="flex h-8 w-8 items-center justify-center rounded-xl"
+                    style={{ backgroundColor: `${KPI_TONE_HEX.mint}1A` }}
+                  >
+                    <KpiSvgIcon type="revenue" tone="mint" />
                   </span>
                 </div>
-                <p className="mt-2 font-mono text-2xl font-bold text-[#007BFF]">
+                <p
+                  className="mt-2 font-mono text-2xl font-bold"
+                  style={{ color: KPI_TONE_HEX.mint }}
+                >
                   {formatGuaranies(
                     data.executiveKpis.dineroRecaudado.totalFacturadoGs
                   )}
@@ -468,6 +535,22 @@ export default function TenantDashboardPage() {
                       )}
                     </strong>
                   </p>
+                )}
+                <div className="mt-2">
+                  <TrendBadge
+                    variacionPct={data.tendencias?.dineroRecaudado.variacionPct}
+                    actual={data.executiveKpis.dineroRecaudado.totalFacturadoGs}
+                    etiqueta={data.tendencias?.etiquetaComparacion}
+                  />
+                </div>
+                {data.series && (
+                  <div className="mt-2">
+                    <Sparkline
+                      valores={data.series.dias.map((d) => d.montoGs)}
+                      color={KPI_TONE_HEX.mint}
+                      ariaLabel="Facturación por día"
+                    />
+                  </div>
                 )}
               </div>
 
@@ -503,11 +586,17 @@ export default function TenantDashboardPage() {
                   <span className="text-xs font-semibold text-voxly-muted">
                     Clientes Atendidos • {periodLabel}
                   </span>
-                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#007BFF]/10">
-                    <KpiSvgIcon type="clients" />
+                  <span
+                    className="flex h-8 w-8 items-center justify-center rounded-xl"
+                    style={{ backgroundColor: `${KPI_TONE_HEX.blue}1A` }}
+                  >
+                    <KpiSvgIcon type="clients" tone="blue" />
                   </span>
                 </div>
-                <p className="mt-2 font-mono text-2xl font-bold text-[#007BFF]">
+                <p
+                  className="mt-2 font-mono text-2xl font-bold"
+                  style={{ color: KPI_TONE_HEX.blue }}
+                >
                   {data.executiveKpis.clientesAtendidos.clientesUnicosPeriodo}
                   <span className="ml-2 font-sans text-xs font-normal text-voxly-muted">
                     clientes únicos
@@ -519,6 +608,24 @@ export default function TenantDashboardPage() {
                     {data.executiveKpis.clientesAtendidos.clientesUnicosHoy}
                   </strong>
                 </p>
+                <div className="mt-2">
+                  <TrendBadge
+                    variacionPct={data.tendencias?.clientesAtendidos.variacionPct}
+                    actual={
+                      data.executiveKpis.clientesAtendidos.clientesUnicosPeriodo
+                    }
+                    etiqueta={data.tendencias?.etiquetaComparacion}
+                  />
+                </div>
+                {data.series && (
+                  <div className="mt-2">
+                    <Sparkline
+                      valores={data.series.dias.map((d) => d.clientes)}
+                      color={KPI_TONE_HEX.blue}
+                      ariaLabel="Clientes únicos por día"
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-voxly-border pt-3 text-[11px]">
@@ -547,11 +654,17 @@ export default function TenantDashboardPage() {
                   <span className="text-xs font-semibold text-voxly-muted">
                     Duración Promedio Llamadas
                   </span>
-                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#007BFF]/10">
-                    <KpiSvgIcon type="phone" />
+                  <span
+                    className="flex h-8 w-8 items-center justify-center rounded-xl"
+                    style={{ backgroundColor: `${KPI_TONE_HEX.turquoise}1A` }}
+                  >
+                    <KpiSvgIcon type="phone" tone="turquoise" />
                   </span>
                 </div>
-                <p className="mt-2 font-mono text-2xl font-bold text-[#007BFF]">
+                <p
+                  className="mt-2 font-mono text-2xl font-bold"
+                  style={{ color: KPI_TONE_HEX.turquoise }}
+                >
                   {formatSecondsAsMinSec(
                     data.executiveKpis.duracionLlamadas.promedioSegundos
                   )}
@@ -567,6 +680,22 @@ export default function TenantDashboardPage() {
                     %
                   </strong>
                 </p>
+                <div className="mt-2">
+                  <TrendBadge
+                    variacionPct={data.tendencias?.llamadasIa.variacionPct}
+                    actual={data.executiveKpis.clientesAtendidos.llamadasIaCount}
+                    etiqueta={data.tendencias ? "en llamadas" : undefined}
+                  />
+                </div>
+                {data.series && (
+                  <div className="mt-2">
+                    <Sparkline
+                      valores={data.series.dias.map((d) => d.llamadas)}
+                      color={KPI_TONE_HEX.turquoise}
+                      ariaLabel="Llamadas de voz por día"
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="mt-4 border-t border-voxly-border pt-3">
@@ -579,8 +708,9 @@ export default function TenantDashboardPage() {
                 </div>
                 <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-voxly-elevated">
                   <div
-                    className="h-full rounded-full bg-[#007BFF] transition-all duration-300"
+                    className="h-full rounded-full transition-all duration-300"
                     style={{
+                      backgroundColor: KPI_TONE_HEX.turquoise,
                       width: `${Math.min(
                         100,
                         Math.round(
@@ -610,11 +740,17 @@ export default function TenantDashboardPage() {
                   <span className="text-xs font-semibold text-voxly-muted">
                     Reservas de Hoy
                   </span>
-                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#007BFF]/10">
-                    <KpiSvgIcon type="calendar" />
+                  <span
+                    className="flex h-8 w-8 items-center justify-center rounded-xl"
+                    style={{ backgroundColor: `${KPI_TONE_HEX.blue}1A` }}
+                  >
+                    <KpiSvgIcon type="calendar" tone="blue" />
                   </span>
                 </div>
-                <p className="mt-2 font-mono text-2xl font-bold text-[#007BFF]">
+                <p
+                  className="mt-2 font-mono text-2xl font-bold"
+                  style={{ color: KPI_TONE_HEX.blue }}
+                >
                   {data.executiveKpis.reservasHoy.confirmadasCount}
                   <span className="ml-2 font-sans text-xs font-normal text-voxly-muted">
                     mesas •{" "}
@@ -644,6 +780,13 @@ export default function TenantDashboardPage() {
                     "Sin reservas pendientes para hoy"
                   )}
                 </p>
+                <div className="mt-2">
+                  <TrendBadge
+                    variacionPct={data.tendencias?.reservasHoy.variacionPct}
+                    actual={data.executiveKpis.reservasHoy.confirmadasCount}
+                    etiqueta={data.tendencias ? "vs. ayer" : undefined}
+                  />
+                </div>
               </div>
 
               <div className="mt-4 border-t border-voxly-border pt-3">
@@ -869,7 +1012,7 @@ export default function TenantDashboardPage() {
           {/* ================================================================
               3. FILA ANALÍTICA — LLAMADAS IA + RESERVAS DE HOY + CONCILIACIÓN RÁPIDA
               ================================================================ */}
-          <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {/* Tarjeta 1: Rendimiento de Llamadas IA */}
             <article
               className="voxly-widget flex flex-col justify-between rounded-2xl border border-voxly-border bg-voxly-surface p-6 shadow-sm"
@@ -996,6 +1139,13 @@ export default function TenantDashboardPage() {
                 </div>
               </div>
             </article>
+
+            {/* Tarjeta nueva: Platos más vendidos (solo platos del menú) */}
+            <TopDishesCard
+              platos={data.platosMasVendidos ?? []}
+              periodLabel={periodLabel}
+              menuHref={`/dashboard/menu${branchQuery}`}
+            />
 
             {/* Tarjeta 2: Próximas Reservas de Hoy */}
             <article
@@ -1169,16 +1319,32 @@ export default function TenantDashboardPage() {
                     <span className="text-[11px] text-voxly-muted">
                       Tiempo Prom. Cocina
                     </span>
-                    <p className="mt-0.5 font-mono text-sm font-bold text-[#007BFF]">
-                      {data.conciliacionRapidaHoy.promedioCocinaMin} min
+                    <p
+                      className={`mt-0.5 font-mono text-sm font-bold ${
+                        data.conciliacionRapidaHoy.promedioCocinaMin === null
+                          ? "text-voxly-muted"
+                          : "text-[#007BFF]"
+                      }`}
+                    >
+                      {data.conciliacionRapidaHoy.promedioCocinaMin === null
+                        ? "Sin datos"
+                        : `${String(data.conciliacionRapidaHoy.promedioCocinaMin).replace(".", ",")} min`}
                     </p>
                   </div>
                   <div className="rounded-xl border border-voxly-border bg-voxly-elevated p-3">
                     <span className="text-[11px] text-voxly-muted">
                       Tiempo Prom. Delivery
                     </span>
-                    <p className="mt-0.5 font-mono text-sm font-bold text-[#007BFF]">
-                      {data.conciliacionRapidaHoy.promedioDeliveryMin} min
+                    <p
+                      className={`mt-0.5 font-mono text-sm font-bold ${
+                        data.conciliacionRapidaHoy.promedioDeliveryMin === null
+                          ? "text-voxly-muted"
+                          : "text-[#007BFF]"
+                      }`}
+                    >
+                      {data.conciliacionRapidaHoy.promedioDeliveryMin === null
+                        ? "Sin datos"
+                        : `${String(data.conciliacionRapidaHoy.promedioDeliveryMin).replace(".", ",")} min`}
                     </p>
                   </div>
                 </div>

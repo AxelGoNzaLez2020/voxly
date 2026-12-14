@@ -1,14 +1,18 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildAuthenticatedWebhookUrl,
+  ElevenLabsClient,
   EvolutionWhatsAppProvider,
   GoogleCalendarClient,
   OpenAIMenuExtractorClient,
+  parsearCartaEnTexto,
+  parsearPrecioGuaranies,
   VapiTelephonyClient
 } from "./index.js";
 
 describe("@voxly/apis — Adaptadores Privados Evolution API y OpenAI Menu Extractor", () => {
-  it("inicializa instancia con QR Base64 seguro sin exponer URL ni API Key interna", async () => {
+  it("reporta Evolution caído como error explícito (sin QR falso) y sin exponer URL ni API Key interna", async () => {
     const provider = new EvolutionWhatsAppProvider({
       baseUrl: "http://localhost:59999",
       apiKey: "super_secret_evolution_key",
@@ -22,14 +26,31 @@ describe("@voxly/apis — Adaptadores Privados Evolution API y OpenAI Menu Extra
     });
 
     assert.equal(created.instanceName, "voxly_asado_central");
-    assert.equal(created.status, "PENDIENTE_QR");
-    assert.equal(
-      created.qrBase64?.startsWith("data:image/svg+xml;base64,"),
-      true
+    assert.equal(created.status, "DESCONECTADO");
+    assert.equal(created.qrBase64, null);
+    assert.equal(created.errorCode, "PROVEEDOR_NO_DISPONIBLE");
+
+    const status = await provider.getConnectionStatus(
+      "rest_123",
+      "voxly_asado_central"
+    );
+    assert.equal(status.normalizedStatus, "DESCONECTADO");
+    assert.equal(status.verified, false);
+    assert.equal(status.errorCode, "PROVEEDOR_NO_DISPONIBLE");
+
+    const serialized = JSON.stringify({ created, status });
+    assert.equal(serialized.includes("super_secret_evolution_key"), false);
+    assert.equal(serialized.includes("59999"), false);
+  });
+
+  it("agrega el secreto del webhook en la query para Evolution v1.8", () => {
+    const url = buildAuthenticatedWebhookUrl(
+      "http://host.docker.internal:4000/api/webhooks/whatsapp",
+      "secreto_de_prueba_123"
     );
     assert.equal(
-      JSON.stringify(created).includes("super_secret_evolution_key"),
-      false
+      url,
+      "http://host.docker.internal:4000/api/webhooks/whatsapp?secret=secreto_de_prueba_123"
     );
   });
 
@@ -38,12 +59,24 @@ describe("@voxly/apis — Adaptadores Privados Evolution API y OpenAI Menu Extra
       apiKey: "sk-proj-local-placeholder-phase-0"
     });
 
-    const resPdf = await extractor.extractMenuFromUpload({
+    // Sin archivo ni texto no hay nada que leer: no inventa platos
+    const resVacio = await extractor.extractMenuFromUpload({
       fileName: "carta_parrilla_2026.pdf",
       mimeType: "application/pdf"
     });
+    assert.equal(resVacio.ok, false);
+    assert.equal(resVacio.platos.length, 0);
+
+    // Con un PDF pero sin clave real: platos de ejemplo, avisados como modo de prueba
+    const resPdf = await extractor.extractMenuFromUpload({
+      fileName: "carta_parrilla_2026.pdf",
+      mimeType: "application/pdf",
+      fileBase64: Buffer.from("%PDF-1.4 carta de prueba").toString("base64")
+    });
 
     assert.equal(resPdf.ok, true);
+    assert.equal(resPdf.usedOpenAI, false);
+    assert.match(resPdf.warningMessage ?? "", /Modo de prueba/);
     assert.equal(resPdf.platos.length > 0, true);
     assert.equal(
       resPdf.platos.some((p) => p.confianza_baja),
@@ -148,5 +181,79 @@ describe("@voxly/apis — Adaptadores Privados Evolution API y OpenAI Menu Extra
     assert.equal(okWebhook.eventType, "end-of-call-report");
     assert.equal(okWebhook.providerCallId, "vapi_call_001");
     assert.equal(okWebhook.durationSeconds, 94);
+  });
+
+  it("ElevenLabs sin clave real no intenta clonar y devuelve un error claro sin exponer secretos", async () => {
+    const client = new ElevenLabsClient({
+      apiKey: "your_elevenlabs_placeholder",
+      defaultVoiceId: "voice_default_01"
+    });
+    assert.equal(client.isConfigured(), false);
+    const result = await client.createInstantVoiceClone({
+      nombre: "Voz de prueba",
+      archivos: [
+        { data: Buffer.from("RIFF"), filename: "a.wav", mimeType: "audio/wav" }
+      ]
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.voiceId, null);
+    assert.equal(result.errorCode, "NO_CONFIGURADO");
+    assert.equal(result.errorMessage?.includes("placeholder"), false);
+    assert.equal(await client.deleteVoice("voice_x_123"), false);
+  });
+});
+
+describe("@voxly/apis — Lectura local de cartas en texto", () => {
+  it("parsearPrecioGuaranies entiende los formatos de precio comunes", () => {
+    assert.equal(parsearPrecioGuaranies("45.000"), 45000);
+    assert.equal(parsearPrecioGuaranies("Gs. 45.000"), 45000);
+    assert.equal(parsearPrecioGuaranies("45 mil"), 45000);
+    assert.equal(parsearPrecioGuaranies("₲12000"), 12000);
+    assert.equal(parsearPrecioGuaranies("consultar"), 0);
+  });
+
+  it("lee líneas 'Plato - precio' con títulos de categoría, incluidas bebidas y aderezos", () => {
+    const platos = parsearCartaEnTexto(
+      [
+        "PARRILLA",
+        "Bife de chorizo 400g - Gs. 95.000",
+        "Combo 2 45.000",
+        "BEBIDAS",
+        "Coca Cola 500ml - 8.000",
+        "Jugo de naranja: 15 mil",
+        "ADEREZOS",
+        "Chimichurri extra 3.000"
+      ].join("\n")
+    );
+    assert.deepEqual(
+      platos.map((p) => [p.categoria, p.nombre, p.precio_venta]),
+      [
+        ["PARRILLA", "Bife de chorizo 400g", 95000],
+        ["PARRILLA", "Combo 2", 45000],
+        ["BEBIDAS", "Coca Cola 500ml", 8000],
+        ["BEBIDAS", "Jugo de naranja", 15000],
+        ["ADEREZOS", "Chimichurri extra", 3000]
+      ]
+    );
+    // No inventa modificadores ni marca como dudosos los que tienen precio
+    assert.ok(platos.every((p) => p.modificadores.length === 0));
+    assert.ok(platos.every((p) => !p.confianza_baja));
+  });
+
+  it("lee CSV categoria;nombre;precio;descripcion y marca precios faltantes para revisar", () => {
+    const platos = parsearCartaEnTexto(
+      [
+        "categoria;nombre;precio;descripcion",
+        "Pizzas;Muzzarella grande;65.000;8 porciones",
+        "Cafetería;Cortado;;"
+      ].join("\n")
+    );
+    assert.equal(platos.length, 2);
+    assert.equal(platos[0]?.categoria, "Pizzas");
+    assert.equal(platos[0]?.precio_venta, 65000);
+    assert.equal(platos[0]?.descripcion, "8 porciones");
+    assert.equal(platos[0]?.costo_insumo, 22800);
+    assert.equal(platos[1]?.precio_venta, 0);
+    assert.equal(platos[1]?.confianza_baja, true);
   });
 });

@@ -2,13 +2,18 @@ import type { FastifyInstance } from "fastify";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import {
+  ajustesPorEstiloVoz,
   calcularResumenPedido,
   construirSystemPromptVoz,
   DEFAULT_HORARIOS_RESERVA,
   evaluarAdmisionLlamada,
   evaluarCancelacionPedido,
+  etiquetaPlan,
+  evaluarVozCatalogoParaOrganizacion,
   formatGuaranies,
+  normalizarEstiloVoz,
   normalizarMatrizPlanesVoz,
+  puedeUsarAudioWhatsApp,
   resolverCapacidadesPlan,
   resolverVozActiva,
   sanitizarRespuestaHumana,
@@ -19,7 +24,8 @@ import {
   type NivelFormalidadBot,
   type PoliticaDesbordeConcurrencia,
   type PoliticaExcesoMinutos,
-  type TipoEntregaPedido
+  type TipoEntregaPedido,
+  costoLlamadaMicros
 } from "@voxly/logica";
 import { decryptSecretAes256Gcm } from "@voxly/logica/crypto";
 import type {
@@ -40,9 +46,22 @@ import {
   withDistributedResourceLock
 } from "../lib/concurrency-locks.js";
 import { getCachedBranchMenu } from "../lib/menu-cache.js";
+import {
+  cantidadSegura,
+  MAX_PERSONAS_RESERVA,
+  MAX_UNIDADES_POR_ITEM
+} from "../lib/cantidad-segura.js";
 import { getPrismaClient } from "../lib/prisma.js";
 import { emitBranchRealtimeEvent } from "../lib/realtime.js";
 import { sendOrderOrReservationWhatsAppNotification } from "../lib/whatsapp-notifier.js";
+import { refreshBranchWhatsAppStatus } from "../lib/whatsapp-status.js";
+import {
+  consultarVinculacionWhatsapp,
+  iniciarVinculacionWhatsapp
+} from "../lib/whatsapp-vinculacion.js";
+import { resincronizarAsistentesOrganizacion } from "../lib/voz-asistente-sync.js";
+import { sucursalTieneCartaParaBot } from "../lib/archivos-restaurante.js";
+import { enviarCartaGuardadaPorWhatsapp } from "../lib/carta-bot-envio.js";
 import {
   createAuthMiddleware,
   type AuthenticatedSession
@@ -193,7 +212,7 @@ export function buildVoiceTelephonyTools(flags: {
     tools.push({
       name: "enviarMenuPdfPorWhatsapp",
       description:
-        "Envía el archivo PDF de la carta oficial de la sucursal al WhatsApp del cliente mientras hablan por teléfono.",
+        "Envía la carta guardada de la sucursal (PDF o fotos) al WhatsApp del cliente mientras hablan por teléfono.",
       parameters: { type: "object", properties: {}, additionalProperties: false }
     });
   }
@@ -289,6 +308,8 @@ const UpdateBotsConfigSchema = z.object({
     .enum(["SOLO_TEXTO", "ESPEJO_AUDIO", "SIEMPRE_AUDIO"])
     .optional(),
   // Pestaña 2: Bot de Llamadas (Voz IA)
+  voz_catalogo_id: z.string().uuid().optional(),
+  estilo_voz: z.enum(["ALEGRE", "NORMAL", "SERIO"]).optional(),
   bot_voz_activo: z.boolean().optional(),
   saludo_voz_personalizado: z.string().max(800).nullable().optional(),
   despedida_voz_personalizada: z.string().max(600).nullable().optional(),
@@ -348,7 +369,7 @@ export async function registerVozLlamadasRoutes(
               ? { telefono_voz_ia: parsed.telefonoDestino }
               : { id: "00000000-0000-0000-0000-000000000000" },
       include: {
-        organizacion: true,
+        organizacion: { include: { voz_catalogo: true } },
         zonas_delivery: { orderBy: { costo_envio: "asc" } }
       }
     });
@@ -510,11 +531,12 @@ export async function registerVozLlamadasRoutes(
           sucursalNombre: sucursal.nombre,
           nivelFormalidad: (org.nivel_formalidad ??
             "PROFESIONAL_CERCANO") as NivelFormalidadBot,
+          estiloVoz: vozActiva.estilo,
           nombreAsistente: org.nombre_asistente,
           saludoVozPersonalizado: sucursal.saludo_voz_personalizado,
           despedidaVozPersonalizada: sucursal.despedida_voz_personalizada,
           telefonoEmergencia: sucursal.telefono_emergencia,
-          tieneMenuPdf: Boolean(sucursal.menu_pdf_url),
+          tieneMenuPdf: sucursalTieneCartaParaBot(sucursal),
           aceptaDelivery: sucursal.acepta_delivery,
           aceptaRetiro: sucursal.acepta_retiro,
           emiteFacturaRuc: sucursal.emite_factura_ruc,
@@ -570,6 +592,8 @@ export async function registerVozLlamadasRoutes(
             model: "eleven_flash_v2_5",
             stability: vozActiva.estabilidad,
             similarityBoost: vozActiva.similitud,
+            style: vozActiva.expresividad,
+            useSpeakerBoost: true,
             speed: vozActiva.velocidad
           },
           model: {
@@ -712,7 +736,7 @@ export async function registerVozLlamadasRoutes(
                     error: `El producto ${pId} no se encuentra disponible.`
                   };
                 }
-                const qty = Math.max(1, Number(rawItem["cantidad"] ?? 1));
+                const qty = cantidadSegura(rawItem["cantidad"], 1, MAX_UNIDADES_POR_ITEM);
                 const modIds = Array.isArray(rawItem["modificador_ids"])
                   ? (rawItem["modificador_ids"] as string[])
                   : [];
@@ -953,10 +977,7 @@ export async function registerVozLlamadasRoutes(
 
           case "consultarDisponibilidadReserva":
           case "crearReserva": {
-            const cantPersonas = Math.max(
-              1,
-              Number(args["cantidad_personas"] ?? 2)
-            );
+            const cantPersonas = cantidadSegura(args["cantidad_personas"], 2, MAX_PERSONAS_RESERVA);
             const rawFecha =
               typeof args["fecha_hora_inicio"] === "string" &&
               args["fecha_hora_inicio"].trim()
@@ -1159,26 +1180,31 @@ export async function registerVozLlamadasRoutes(
               };
               break;
             }
-            const pdfUrl =
-              sucursal.menu_pdf_url || `/uploads/menus/Menu_${org.slug}.pdf`;
-            const fileName = `Menu_${sucursal.nombre.replace(/\s+/g, "_")}.pdf`;
-            if (sucursal.whatsapp_conectado && sucursal.evolution_instance) {
-              await deps.whatsappProvider.sendDocument(
-                sucursal.evolution_instance,
-                cliente.telefono,
-                pdfUrl,
-                fileName,
-                `Carta oficial de ${org.nombre} - ${sucursal.nombre}`
-              );
+            const envio = await enviarCartaGuardadaPorWhatsapp(deps.whatsappProvider, {
+              organizacionId: org.id,
+              organizacionNombre: org.nombre,
+              sucursal,
+              telefono: cliente.telefono
+            });
+            if (!envio.disponible) {
+              result = {
+                ok: false,
+                mensaje:
+                  "Esta sucursal no tiene una carta guardada para enviar. Contale al cliente las categorías principales."
+              };
+              break;
             }
             await appendPuenteAction({
               tipo: "PDF_ENVIADO",
-              detalle: fileName,
+              detalle: envio.etiqueta,
               timestamp: new Date().toISOString()
             });
             result = {
               ok: true,
-              mensaje: "Listo, te acabo de enviar nuestra carta en PDF a tu WhatsApp."
+              mensaje:
+                envio.tipo === "FOTOS"
+                  ? "Listo, te acabo de enviar las fotos de nuestra carta a tu WhatsApp."
+                  : "Listo, te acabo de enviar nuestra carta en PDF a tu WhatsApp."
             };
             break;
           }
@@ -1394,7 +1420,8 @@ export async function registerVozLlamadasRoutes(
             resumen_ia: parsed.summary,
             sentimiento: parsed.sentiment ?? "NEUTRO",
             motivo_fin: parsed.endedReason ?? existing?.motivo_fin ?? "cliente_colgo",
-            conversacion_id: conversacion.id
+            conversacion_id: conversacion.id,
+            costo_usd_micros: costoLlamadaMicros(parsed.costUsd, duracionSeg)
           },
           create: {
             organizacion_id: org.id,
@@ -1418,7 +1445,8 @@ export async function registerVozLlamadasRoutes(
               : {}),
             resumen_ia: parsed.summary,
             sentimiento: parsed.sentiment ?? "NEUTRO",
-            motivo_fin: parsed.endedReason ?? "cliente_colgo"
+            motivo_fin: parsed.endedReason ?? "cliente_colgo",
+            costo_usd_micros: costoLlamadaMicros(parsed.costUsd, duracionSeg)
           }
         });
 
@@ -1483,6 +1511,54 @@ export async function registerVozLlamadasRoutes(
   // 2. CENTRO DEDICADO DE BOTS IA (CHAT Y VOZ) PARA DUEÑO / ENCARGADO (/bots/*)
   // Bloqueo estricto 403 para PIN_CAJA y PIN_COCINA mediante requireTenantMember
   // ==========================================================================
+  // Vinculación del WhatsApp de la sucursal por QR, desde el panel del dueño o encargado
+  // (quien tiene el celular del local). Solo para una sucursal propia.
+  const sucursalPropia = async (
+    session: Parameters<typeof resolveTenantBranchForDashboard>[0],
+    sucursalId: string
+  ): Promise<boolean> => {
+    const resolved = await resolveTenantBranchForDashboard(session, sucursalId);
+    return resolved?.sucursalId === sucursalId;
+  };
+
+  app.post(
+    "/bots/sucursales/:sucursalId/whatsapp/vincular",
+    { preHandler: [requireTenantMember] },
+    async (request, reply) => {
+      const { sucursalId } = request.params as { sucursalId: string };
+      const session = request.authSession;
+      if (!session || !(await sucursalPropia(session, sucursalId))) {
+        return reply.code(403).send({
+          status: "error",
+          code: "FORBIDDEN",
+          message: "No tenés permisos para vincular el WhatsApp de esta sucursal."
+        });
+      }
+      const whatsapp = await iniciarVinculacionWhatsapp(env, deps.whatsappProvider, {
+        sucursalId,
+        actorId: session.userId,
+        ip: request.ip
+      });
+      if (!whatsapp) {
+        return reply.code(404).send({ status: "error", code: "NOT_FOUND" });
+      }
+      return reply.send({ status: "ok", whatsapp });
+    }
+  );
+
+  app.get(
+    "/bots/sucursales/:sucursalId/whatsapp/vinculacion",
+    { preHandler: [requireTenantMember] },
+    async (request, reply) => {
+      const { sucursalId } = request.params as { sucursalId: string };
+      if (!request.authSession || !(await sucursalPropia(request.authSession, sucursalId))) {
+        return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+      }
+      const whatsapp = await consultarVinculacionWhatsapp(deps.whatsappProvider, sucursalId);
+      return reply.send({ status: "ok", whatsapp });
+    }
+  );
+
   app.get(
     "/bots/configuracion",
     { preHandler: [requireTenantMember] },
@@ -1510,7 +1586,7 @@ export async function registerVozLlamadasRoutes(
       ] = await Promise.all([
         prisma.sucursal.findUnique({
           where: { id: resolved.sucursalId },
-          include: { organizacion: true }
+          include: { organizacion: { include: { voz_catalogo: true } } }
         }),
         prisma.sucursal.findMany({
           where: { organizacion_id: resolved.organizacionId },
@@ -1546,6 +1622,11 @@ export async function registerVozLlamadasRoutes(
         globalVoiceCfg,
         env.VOXLY_DEFAULT_VOICE_ID
       );
+      // Estado de WhatsApp verificado en vivo (mismo criterio que el dashboard).
+      const whatsappLive = await refreshBranchWhatsAppStatus(
+        deps.whatsappProvider,
+        sucursal
+      ).catch(() => null);
 
       const session = request.authSession;
       const sucursalesFiltradas =
@@ -1559,6 +1640,7 @@ export async function registerVozLlamadasRoutes(
           id: org.id,
           nombre: org.nombre,
           plan: org.plan,
+          planEtiqueta: etiquetaPlan(org.plan),
           modoCanales: org.modo_canales
         },
         user: {
@@ -1575,11 +1657,17 @@ export async function registerVozLlamadasRoutes(
           tipo: vozResuelta.tipo,
           nombreVisible: vozResuelta.nombre,
           origen: vozResuelta.origen,
-          usaVozPersonalizada: vozResuelta.tipo === "PERSONALIZADA_CLIENTE"
+          usaVozPersonalizada: vozResuelta.tipo === "PERSONALIZADA_CLIENTE",
+          vozCatalogoId: vozResuelta.vozCatalogoId,
+          estilo: vozResuelta.estilo
         },
+        puedeUsarAudioWhatsApp: puedeUsarAudioWhatsApp(capacidades),
         chatbotWhatsapp: {
           botWhatsappActivo: sucursal.bot_whatsapp_activo,
-          whatsappConectado: sucursal.whatsapp_conectado,
+          whatsappConectado:
+            whatsappLive?.whatsappConectado ?? sucursal.whatsapp_conectado,
+          whatsappEstado: whatsappLive?.connectionStatus ?? null,
+          whatsappError: whatsappLive?.errorMessage ?? null,
           whatsappNumero: sucursal.whatsapp_numero,
           nivelFormalidad: org.nivel_formalidad,
           nivelEmojis: org.nivel_emojis,
@@ -1605,7 +1693,7 @@ export async function registerVozLlamadasRoutes(
         },
         conocimientoConectado: {
           productosActivosCount: productosCount,
-          tieneMenuPdf: Boolean(sucursal.menu_pdf_url),
+          tieneMenuPdf: sucursalTieneCartaParaBot(sucursal),
           zonasDeliveryCount: zonasCount,
           aceptaDelivery: sucursal.acepta_delivery,
           aceptaRetiro: sucursal.acepta_retiro,
@@ -1645,13 +1733,67 @@ export async function registerVozLlamadasRoutes(
         return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
       }
 
+      const cambiaVoz =
+        d.voz_catalogo_id !== undefined || d.estilo_voz !== undefined;
+      if (cambiaVoz || d.modo_audio_whatsapp !== undefined) {
+        const [orgPlan, globalCfgPlan] = await Promise.all([
+          prisma.organizacion.findUnique({
+            where: { id: resolved.organizacionId }
+          }),
+          getOrCreateGlobalVoiceConfig()
+        ]);
+        if (!orgPlan) {
+          return reply.code(404).send({ status: "error", code: "NOT_FOUND" });
+        }
+        const capacidadesPlan = resolverCapacidadesPlan(orgPlan, globalCfgPlan);
+        if (
+          d.modo_audio_whatsapp !== undefined &&
+          d.modo_audio_whatsapp !== "SOLO_TEXTO" &&
+          !puedeUsarAudioWhatsApp(capacidadesPlan)
+        ) {
+          return reply.code(400).send({
+            status: "error",
+            code: "PLAN_SIN_AUDIOS",
+            message: `Tu plan ${etiquetaPlan(orgPlan.plan)} no incluye respuestas con audio. Disponible desde el plan Plus.`
+          });
+        }
+        if (cambiaVoz && !capacidadesPlan.puedeUsarVozTelefonica) {
+          return reply.code(403).send({
+            status: "error",
+            code: "PLAN_SIN_VOZ",
+            message: `Tu plan ${etiquetaPlan(orgPlan.plan)} no incluye voz. Disponible desde el plan Plus.`
+          });
+        }
+        if (d.voz_catalogo_id !== undefined) {
+          const vozElegida = await prisma.vozCatalogo.findUnique({
+            where: { id: d.voz_catalogo_id }
+          });
+          const evaluacion = vozElegida
+            ? evaluarVozCatalogoParaOrganizacion(
+                vozElegida,
+                orgPlan,
+                globalCfgPlan
+              )
+            : { permitida: false, motivo: "La voz elegida no existe." };
+          if (!evaluacion.permitida) {
+            return reply.code(403).send({
+              status: "error",
+              code: "VOZ_NO_PERMITIDA",
+              message: evaluacion.motivo
+            });
+          }
+        }
+      }
+
       await prisma.$transaction(async (tx) => {
         if (
           d.nivel_formalidad !== undefined ||
           d.nivel_emojis !== undefined ||
           d.nombre_asistente !== undefined ||
           d.ritmo_humano_seg !== undefined ||
-          d.modo_audio_whatsapp !== undefined
+          d.modo_audio_whatsapp !== undefined ||
+          d.voz_catalogo_id !== undefined ||
+          d.estilo_voz !== undefined
         ) {
           await tx.organizacion.update({
             where: { id: resolved.organizacionId },
@@ -1670,7 +1812,11 @@ export async function registerVozLlamadasRoutes(
                 : {}),
               ...(d.modo_audio_whatsapp !== undefined
                 ? { modo_audio_whatsapp: d.modo_audio_whatsapp }
-                : {})
+                : {}),
+              ...(d.voz_catalogo_id !== undefined
+                ? { voz_catalogo_id: d.voz_catalogo_id }
+                : {}),
+              ...(d.estilo_voz !== undefined ? { estilo_voz: d.estilo_voz } : {})
             }
           });
         }
@@ -1727,7 +1873,87 @@ export async function registerVozLlamadasRoutes(
         });
       });
 
+      if (cambiaVoz) {
+        void resincronizarAsistentesOrganizacion(
+          env,
+          deps.vapiClient,
+          resolved.organizacionId,
+          request.log
+        );
+      }
+
       return reply.send({ status: "ok" });
+    }
+  );
+
+  // Catálogo de voces visible para el restaurante (jamás expone Voice IDs internos)
+  app.get(
+    "/bots/voces",
+    { preHandler: [requireTenantMember] },
+    async (request, reply) => {
+      const query = request.query as { sucursalId?: string };
+      const resolved = await resolveTenantBranchForDashboard(
+        request.authSession,
+        query.sucursalId
+      );
+      if (!resolved) {
+        return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+      }
+      const [org, globalCfg] = await Promise.all([
+        prisma.organizacion.findUnique({
+          where: { id: resolved.organizacionId },
+          include: { voz_catalogo: true }
+        }),
+        getOrCreateGlobalVoiceConfig()
+      ]);
+      if (!org) {
+        return reply.code(404).send({ status: "error", code: "NOT_FOUND" });
+      }
+      const voces = await prisma.vozCatalogo.findMany({
+        where: {
+          estado: { in: ["ACTIVA", "PROCESANDO"] },
+          OR: [{ tipo: "OFICIAL" }, { organizacion_id: org.id }]
+        },
+        orderBy: [{ tipo: "asc" }, { orden: "asc" }, { createdAt: "asc" }]
+      });
+      const capacidades = resolverCapacidadesPlan(org, globalCfg);
+      const vozActiva = resolverVozActiva(
+        org,
+        null,
+        globalCfg,
+        env.VOXLY_DEFAULT_VOICE_ID
+      );
+      return reply.send({
+        status: "ok",
+        plan: org.plan,
+        planEtiqueta: etiquetaPlan(org.plan),
+        puedeUsarVoz: capacidades.puedeUsarVozTelefonica,
+        puedeUsarVozPropia:
+          capacidades.puedeUsarVozPersonalizada || org.usa_voz_personalizada,
+        estiloActual: normalizarEstiloVoz(org.estilo_voz),
+        vozActualId: vozActiva.vozCatalogoId,
+        voces: voces.map((v) => {
+          const evaluacion = evaluarVozCatalogoParaOrganizacion(
+            v,
+            org,
+            globalCfg
+          );
+          return {
+            id: v.id,
+            nombre: v.nombre,
+            genero: v.genero,
+            tipo: v.tipo,
+            descripcion: v.descripcion,
+            estado: v.estado,
+            bloqueada: !evaluacion.permitida,
+            motivoBloqueo: evaluacion.motivo,
+            enUso:
+              vozActiva.vozCatalogoId === v.id ||
+              (vozActiva.vozCatalogoId === null &&
+                vozActiva.voiceId === v.elevenlabs_voice_id)
+          };
+        })
+      });
     }
   );
 
@@ -1739,7 +1965,9 @@ export async function registerVozLlamadasRoutes(
       const body = z
         .object({
           sucursal_id: z.string().uuid().optional(),
-          sample_text: z.string().max(350).optional()
+          sample_text: z.string().max(350).optional(),
+          voz_catalogo_id: z.string().uuid().optional(),
+          estilo: z.enum(["ALEGRE", "NORMAL", "SERIO"]).optional()
         })
         .safeParse(request.body ?? {});
 
@@ -1754,7 +1982,7 @@ export async function registerVozLlamadasRoutes(
       const [sucursal, globalCfg] = await Promise.all([
         prisma.sucursal.findUnique({
           where: { id: resolved.sucursalId },
-          include: { organizacion: true }
+          include: { organizacion: { include: { voz_catalogo: true } } }
         }),
         getOrCreateGlobalVoiceConfig()
       ]);
@@ -1763,12 +1991,54 @@ export async function registerVozLlamadasRoutes(
         return reply.code(404).send({ status: "error", code: "NOT_FOUND" });
       }
 
-      const voz = resolverVozActiva(
+      const vozActual = resolverVozActiva(
         sucursal.organizacion,
         sucursal,
         globalCfg,
         env.VOXLY_DEFAULT_VOICE_ID
       );
+      let voz = {
+        voiceId: vozActual.voiceId,
+        nombre: vozActual.nombre,
+        tipo: vozActual.tipo as string
+      };
+      const vozCatalogoId = body.success ? body.data.voz_catalogo_id : undefined;
+      if (vozCatalogoId) {
+        // Se puede escuchar cualquier voz oficial activa (para elegir o para conocer otros planes)
+        // y solo las voces propias de ESTA organización.
+        const candidata = await prisma.vozCatalogo.findUnique({
+          where: { id: vozCatalogoId }
+        });
+        const escuchable =
+          candidata &&
+          candidata.estado === "ACTIVA" &&
+          (candidata.tipo === "OFICIAL" ||
+            candidata.organizacion_id === sucursal.organizacion_id);
+        if (!escuchable) {
+          return reply.code(403).send({
+            status: "error",
+            code: "VOZ_NO_DISPONIBLE",
+            message: "Esa voz no está disponible para tu restaurante."
+          });
+        }
+        voz = {
+          voiceId: candidata.elevenlabs_voice_id,
+          nombre: candidata.nombre,
+          tipo:
+            candidata.tipo === "CLIENTE"
+              ? "PERSONALIZADA_CLIENTE"
+              : "PREDETERMINADA_VOXLY"
+        };
+      }
+      const estiloPreview = normalizarEstiloVoz(
+        (body.success ? body.data.estilo : undefined) ??
+          sucursal.organizacion.estilo_voz
+      );
+      const ajustesPreview = ajustesPorEstiloVoz(estiloPreview, {
+        estabilidad: globalCfg.voz_estabilidad,
+        similitud: globalCfg.voz_similitud,
+        velocidad: globalCfg.voz_velocidad
+      });
 
       const sample =
         (body.success ? body.data.sample_text?.trim() : undefined) ||
@@ -1777,13 +2047,15 @@ export async function registerVozLlamadasRoutes(
 
       const preview = await deps.elevenLabsClient.createVoicePreview(
         voz.voiceId,
-        sample
+        sample,
+        ajustesPreview
       );
 
       return reply.send({
         status: "ok",
         vozNombre: voz.nombre,
         vozTipo: voz.tipo,
+        estilo: estiloPreview,
         audioBase64: preview.audioBase64,
         mimeType: preview.mimeType,
         usedElevenLabs: preview.usedElevenLabs,
@@ -2326,7 +2598,7 @@ export async function registerVozLlamadasRoutes(
         prisma.sucursal.findUnique({
           where: { id: sucursalId },
           include: {
-            organizacion: true,
+            organizacion: { include: { voz_catalogo: true } },
             productos: {
               where: { disponible: true },
               orderBy: { createdAt: "asc" },

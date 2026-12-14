@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="870" height="870" viewBox="77 77 870 870"><defs><linearGradient id="g_iso" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2D7BFF"/><stop offset="0.52" stop-color="#2EE6D6"/><stop offset="1" stop-color="#3DF0A0"/></linearGradient></defs><path d="M 512.00 81.92 C 749.53 81.92, 942.08 274.47, 942.08 512.00 C 942.08 749.53, 749.53 942.08, 512.00 942.08 L 202.34 942.08 C 135.83 942.08, 81.92 888.17, 81.92 821.66 L 81.92 512.00 C 81.92 274.47, 274.47 81.92, 512.00 81.92 Z" fill="url(#g_iso)"/>
+<rect x="343.19" y="395.88" width="75.26" height="232.24" rx="37.63" fill="#FFFFFF"/>
+<rect x="474.37" y="284.06" width="75.26" height="455.88" rx="37.63" fill="#FFFFFF"/>
+<rect x="605.54" y="365.77" width="75.26" height="292.45" rx="37.63" fill="#FFFFFF"/></svg>

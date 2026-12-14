@@ -15,7 +15,9 @@ import {
   TenantNavSidebar,
   type TenantNavBranchOption
 } from "../../../components/TenantNavSidebar";
+import { WhatsAppChatButton } from "../../../components/DashboardInsights";
 import { API_BASE_URL } from "../../../lib/session";
+import { resolverUrlArchivo } from "../../../lib/panel-session";
 import {
   formatDateTimePy,
   formatDeliveryTypeLabel,
@@ -117,8 +119,9 @@ function ChatsMonitorContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const sucursalIdQuery = searchParams.get("sucursalId") ?? "";
+  const conversacionIdQuery = searchParams.get("conversacionId");
 
-  const [orgName, setOrgName] = useState("Restaurante Voxly");
+  const [orgName, setOrgName] = useState("");
   const [orgPlan, setOrgPlan] = useState("PRO");
   const [userEmail, setUserEmail] = useState("");
   const [userRole, setUserRole] = useState("DUENO");
@@ -127,14 +130,18 @@ function ChatsMonitorContent() {
     useState<string>(sucursalIdQuery);
 
   const [conversaciones, setConversaciones] = useState<ChatListItemDto[]>([]);
-  const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
+  const [selectedConvId, setSelectedConvId] = useState<string | null>(
+    conversacionIdQuery
+  );
   const [chatDetail, setChatDetail] = useState<ChatDetailDto | null>(null);
   const [filterMode, setFilterMode] = useState<ChatFilterMode>("TODAS");
   const [searchQuery, setSearchQuery] = useState("");
   const [loadingList, setLoadingList] = useState(true);
 
   // Mobile-First navegación: 'list' vs 'chat', y drawer de Memoria del Cliente
-  const [mobileScreen, setMobileScreen] = useState<"list" | "chat">("list");
+  const [mobileScreen, setMobileScreen] = useState<"list" | "chat">(
+    conversacionIdQuery ? "chat" : "list"
+  );
   const [showMobileMemoryDrawer, setShowMobileMemoryDrawer] = useState(false);
 
   // Envío manual humano y simulación interactiva
@@ -840,7 +847,9 @@ function ChatsMonitorContent() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <WhatsAppChatButton telefono={chatDetail.cliente.telefono} />
+
                     <button
                       type="button"
                       onClick={() => setShowMobileMemoryDrawer(true)}
@@ -961,9 +970,21 @@ function ChatsMonitorContent() {
                                   cliente
                                 </p>
                               </div>
-                              <span className="rounded-lg bg-white/20 px-2.5 py-1 font-mono text-[10px] font-bold">
-                                PDF
-                              </span>
+                              {resolverUrlArchivo(msg.mediaUrl) &&
+                              !msg.mediaUrl?.startsWith("data:") ? (
+                                <a
+                                  href={resolverUrlArchivo(msg.mediaUrl) ?? undefined}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="rounded-lg bg-white/20 px-2.5 py-1 text-[10px] font-bold hover:bg-white/30"
+                                >
+                                  Ver PDF
+                                </a>
+                              ) : (
+                                <span className="rounded-lg bg-white/20 px-2.5 py-1 font-mono text-[10px] font-bold">
+                                  PDF
+                                </span>
+                              )}
                             </div>
                           )}
 

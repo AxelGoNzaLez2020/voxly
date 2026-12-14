@@ -1,12 +1,22 @@
 import type { FastifyInstance } from "fastify";
 import {
+  calcularVariacionPorcentual,
   construirMatrizCalorHorarios,
-  type EventoActividadInput
+  construirSerieDiaria,
+  rankingPlatosMasVendidos,
+  resolverCapacidadesPlan,
+  type EventoActividadInput,
+  type EventoSerieDiariaInput
 } from "@voxly/logica";
 import type { EvolutionWhatsAppProvider } from "@voxly/apis";
 import type { AppEnv } from "../config/env.js";
+import {
+  countActiveCalls,
+  getOrCreateGlobalVoiceConfig
+} from "../lib/concurrency-locks.js";
 import { getPrismaClient } from "../lib/prisma.js";
 import { createAuthMiddleware } from "../middleware/auth.js";
+import { refreshBranchWhatsAppStatus } from "../lib/whatsapp-status.js";
 
 /**
  * Rutas Ejecutivas Multi-Sucursal para DUENO y ENCARGADO (/dashboard — Fase 2.5).
@@ -133,6 +143,17 @@ export async function registerTenantRoutes(
         now.getTime() - Math.max(14, daysBack) * 24 * 3600 * 1000
       );
 
+      // Período anterior equivalente para las flechas de tendencia:
+      // HOY se compara con AYER hasta la misma hora; 7D/30D con los N días previos.
+      const DAY_MS = 24 * 3600 * 1000;
+      const prevStart =
+        daysBack === 0
+          ? new Date(startOfToday.getTime() - DAY_MS)
+          : new Date(startOfPeriod.getTime() - daysBack * DAY_MS);
+      const prevEnd =
+        daysBack === 0 ? new Date(now.getTime() - DAY_MS) : startOfPeriod;
+      const startOfYesterday = new Date(startOfToday.getTime() - DAY_MS);
+
       const [
         productosCount,
         pedidosCount,
@@ -141,9 +162,13 @@ export async function registerTenantRoutes(
         pedidosHeatmap,
         conversacionesPeriodo,
         conversacionesHeatmap,
-        reservasHoyList
+        reservasHoyList,
+        pedidosPrevios,
+        conversacionesPrevias,
+        reservasAyerCount,
+        globalVoiceCfg
       ] = await Promise.all([
-        prisma.producto.count({ where: branchFilter }),
+        prisma.producto.count({ where: { ...branchFilter, archivado: false } }),
         prisma.pedido.count({ where: branchFilter }),
         prisma.cliente.count({ where: { organizacion_id: organizacion.id } }),
         prisma.pedido.findMany({
@@ -152,7 +177,11 @@ export async function registerTenantRoutes(
             createdAt: { gte: startOfPeriod, lte: endOfToday }
           },
           include: {
-            items: true
+            items: {
+              include: {
+                producto: { select: { nombre: true, archivado: true } }
+              }
+            }
           },
           orderBy: { createdAt: "desc" }
         }),
@@ -164,7 +193,9 @@ export async function registerTenantRoutes(
           select: {
             createdAt: true,
             canal: true,
-            estado: true
+            estado: true,
+            total: true,
+            cliente_id: true
           }
         }),
         prisma.conversacion.findMany({
@@ -181,7 +212,8 @@ export async function registerTenantRoutes(
           },
           select: {
             createdAt: true,
-            canal: true
+            canal: true,
+            cliente_id: true
           }
         }),
         prisma.reserva.findMany({
@@ -193,7 +225,29 @@ export async function registerTenantRoutes(
             sucursal: { select: { nombre: true } }
           },
           orderBy: { fecha_hora_inicio: "asc" }
-        })
+        }),
+        prisma.pedido.findMany({
+          where: {
+            ...branchFilter,
+            createdAt: { gte: prevStart, lt: prevEnd }
+          },
+          select: { total: true, cliente_id: true, estado: true }
+        }),
+        prisma.conversacion.findMany({
+          where: {
+            ...branchFilter,
+            createdAt: { gte: prevStart, lt: prevEnd }
+          },
+          select: { cliente_id: true, canal: true }
+        }),
+        prisma.reserva.count({
+          where: {
+            ...branchFilter,
+            fecha_hora_inicio: { gte: startOfYesterday, lt: startOfToday },
+            estado: { notIn: ["CANCELADA", "NO_SHOW"] }
+          }
+        }),
+        getOrCreateGlobalVoiceConfig()
       ]);
 
       // 1. Cálculo de KPIs Ejecutivos del Período y de Hoy
@@ -259,7 +313,8 @@ export async function registerTenantRoutes(
           else hoyPosTarjetaGs += p.total;
         }
 
-        if (p.aceptado_at && p.listo_at) {
+        // Tiempos de la tarjeta "Conciliación Rápida del Día": solo pedidos de hoy
+        if (isToday && p.aceptado_at && p.listo_at) {
           const minC =
             (p.listo_at.getTime() - p.aceptado_at.getTime()) / 60000;
           if (minC >= 0 && minC < 240) {
@@ -267,7 +322,7 @@ export async function registerTenantRoutes(
             countCocinaMin++;
           }
         }
-        if (p.enviado_at && p.entregado_at) {
+        if (isToday && p.enviado_at && p.entregado_at) {
           const minD =
             (p.entregado_at.getTime() - p.enviado_at.getTime()) / 60000;
           if (minD >= 0 && minD < 240) {
@@ -369,16 +424,14 @@ export async function registerTenantRoutes(
 
       const branchesWithLiveStatus = await Promise.all(
         availableBranches.map(async (b) => {
-          let liveWaStatus: "CONECTADO" | "PENDIENTE_QR" | "DESCONECTADO" =
-            b.whatsapp_conectado ? "CONECTADO" : "DESCONECTADO";
-
-          if (b.evolution_instance && !b.whatsapp_conectado) {
-            const st = await whatsappProvider.getConnectionStatus(
-              organizacion.id,
-              b.evolution_instance
-            );
-            liveWaStatus = st.normalizedStatus;
-          }
+          // Estado SIEMPRE verificado en vivo (corrige la BD si quedó desfasada)
+          const live = await refreshBranchWhatsAppStatus(whatsappProvider, {
+            id: b.id,
+            organizacion_id: organizacion.id,
+            evolution_instance: b.evolution_instance,
+            whatsapp_conectado: b.whatsapp_conectado
+          });
+          const liveWaStatus = live.connectionStatus;
 
           return {
             id: b.id,
@@ -391,6 +444,7 @@ export async function registerTenantRoutes(
             activo: b.activo,
             evolutionInstance: b.evolution_instance,
             whatsappStatus: liveWaStatus,
+            whatsappError: live.errorMessage,
             googleCalendarConectado: b.google_calendar_conectado
           };
         })
@@ -406,6 +460,121 @@ export async function registerTenantRoutes(
       const showGrossProfit =
         session.rol === "DUENO" || session.rol === "SUPER_ADMIN";
 
+      // 5. Tendencias vs. período anterior (flechas ▲/▼ de las tarjetas)
+      let previoFacturadoGs = 0;
+      const previoClientes = new Set<string>();
+      let previoLlamadas = 0;
+      for (const pp of pedidosPrevios) {
+        if (pp.estado === "CANCELADO") continue;
+        previoFacturadoGs += pp.total;
+        previoClientes.add(pp.cliente_id);
+      }
+      for (const cp of conversacionesPrevias) {
+        previoClientes.add(cp.cliente_id);
+        if (cp.canal === "VOZ") previoLlamadas++;
+      }
+      const tendencias = {
+        etiquetaComparacion:
+          daysBack === 0
+            ? "vs. ayer a esta hora"
+            : `vs. ${daysBack} días anteriores`,
+        dineroRecaudado: {
+          previo: previoFacturadoGs,
+          variacionPct: calcularVariacionPorcentual(
+            totalRecaudadoGs,
+            previoFacturadoGs
+          )
+        },
+        clientesAtendidos: {
+          previo: previoClientes.size,
+          variacionPct: calcularVariacionPorcentual(
+            uniqueClientIdsPeriodo.size,
+            previoClientes.size
+          )
+        },
+        llamadasIa: {
+          previo: previoLlamadas,
+          variacionPct: calcularVariacionPorcentual(
+            llamadasIaCount,
+            previoLlamadas
+          )
+        },
+        reservasHoy: {
+          previo: reservasAyerCount,
+          variacionPct: calcularVariacionPorcentual(
+            reservasActivasHoy.length,
+            reservasAyerCount
+          )
+        }
+      };
+
+      // 6. Serie diaria para los mini-gráficos (HOY muestra los últimos 7 días)
+      const eventosSerie: EventoSerieDiariaInput[] = [];
+      for (const ph of pedidosHeatmap) {
+        if (ph.estado === "CANCELADO") continue;
+        eventosSerie.push({
+          timestamp: ph.createdAt,
+          montoGs: ph.total,
+          clienteId: ph.cliente_id
+        });
+      }
+      for (const ch of conversacionesHeatmap) {
+        eventosSerie.push({
+          timestamp: ch.createdAt,
+          clienteId: ch.cliente_id,
+          esLlamada: ch.canal === "VOZ"
+        });
+      }
+      const serieDiaria = construirSerieDiaria(
+        eventosSerie,
+        Math.max(7, daysBack),
+        now,
+        organizacion.zona_horaria
+      );
+
+      // 7. Platos más vendidos: solo platos que siguen en la carta (los agotados por hoy también cuentan)
+      const platosMasVendidos = rankingPlatosMasVendidos(
+        pedidosPeriodo
+          .filter((p) => p.estado !== "CANCELADO")
+          .flatMap((p) =>
+            p.items.map((it) => ({
+              productoId: it.producto_id,
+              nombre: it.producto.nombre,
+              enMenu: !it.producto.archivado,
+              cantidad: it.cantidad,
+              subtotalGs: it.subtotal
+            }))
+          ),
+        { limite: 5, agruparPorNombre: selectedSucursalId === "ALL" }
+      );
+
+      // 8. Guía para clientes nuevos (pasos de configuración pendientes)
+      const capacidadesVoz = resolverCapacidadesPlan(
+        organizacion,
+        globalVoiceCfg
+      );
+      const sucursalesGuia =
+        selectedSucursalId === "ALL"
+          ? availableBranches
+          : availableBranches.filter((b) => b.id === selectedSucursalId);
+      const branchesGuiaLive =
+        selectedSucursalId === "ALL"
+          ? branchesWithLiveStatus
+          : branchesWithLiveStatus.filter((b) => b.id === selectedSucursalId);
+      const onboarding = {
+        menuCargado: productosCount > 0,
+        horariosConfigurados: sucursalesGuia.some((b) =>
+          Boolean(b.horarios_atencion_json)
+        ),
+        whatsappConectado: branchesGuiaLive.some(
+          (b) => b.whatsappStatus === "CONECTADO"
+        ),
+        planIncluyeVoz: capacidadesVoz.puedeUsarVozTelefonica,
+        vozElegida: Boolean(
+          organizacion.voz_catalogo_id || organizacion.elevenlabs_voice_id_org
+        )
+      };
+
       return reply.send({
         status: "ok",
         dashboard: {
@@ -418,7 +587,7 @@ export async function registerTenantRoutes(
             plan: organizacion.plan,
             moneda: organizacion.moneda,
             zonaHoraria: organizacion.zona_horaria,
-            limiteMinutosVoz: organizacion.limite_minutos_voz,
+            limiteMinutosVoz: capacidadesVoz.minutosIncluidos,
             minutosVozUsadosMes: organizacion.minutos_voz_usados_mes,
             activo: organizacion.activo
           },
@@ -468,7 +637,7 @@ export async function registerTenantRoutes(
               totalLlamadasAtendidas: llamadasIaCount,
               tasaConversionPorcentaje: tasaConversionLlamadas,
               minutosUsadosMes: organizacion.minutos_voz_usados_mes,
-              limiteMinutosMes: organizacion.limite_minutos_voz
+              limiteMinutosMes: capacidadesVoz.minutosIncluidos
             },
             reservasHoy: {
               confirmadasCount: reservasActivasHoy.length,
@@ -486,6 +655,10 @@ export async function registerTenantRoutes(
                 : null
             }
           },
+          tendencias,
+          series: { dias: serieDiaria },
+          platosMasVendidos,
+          onboarding,
           heatmapHorarios,
           rendimientoLlamadas: {
             distribucion: {
@@ -525,12 +698,194 @@ export async function registerTenantRoutes(
             promedioCocinaMin:
               countCocinaMin > 0
                 ? Math.round((sumCocinaMin / countCocinaMin) * 10) / 10
-                : 12.0,
+                : null,
             promedioDeliveryMin:
               countDeliveryMin > 0
                 ? Math.round((sumDeliveryMin / countDeliveryMin) * 10) / 10
-                : 21.0
+                : null
           }
+        }
+      });
+    }
+  );
+
+  /**
+   * Barra "En vivo ahora" del Resumen (solo lectura, liviana para refrescar cada pocos segundos).
+   * Respeta el mismo alcance de sucursales que el resumen: ENCARGADO solo ve la suya.
+   */
+  app.get(
+    "/tenant/en-vivo",
+    { preHandler: [requireTenantMember] },
+    async (request, reply) => {
+      const session = request.authSession;
+      const tenantCtx = session?.tenantContext;
+      if (!session || !tenantCtx) {
+        return reply.code(403).send({
+          status: "error",
+          code: "MISSING_TENANT_CONTEXT",
+          message: "Contexto multi-tenant no disponible."
+        });
+      }
+
+      const query = request.query as { sucursalId?: string };
+      const organizacion = await prisma.organizacion.findUnique({
+        where: { id: tenantCtx.organizacionId },
+        include: {
+          sucursales: {
+            select: { id: true, nombre: true },
+            orderBy: [{ es_casa_matriz: "desc" }, { createdAt: "asc" }]
+          }
+        }
+      });
+      if (!organizacion || !organizacion.activo) {
+        return reply.code(403).send({
+          status: "error",
+          code: "TENANT_SUSPENDED",
+          message: "La organización se encuentra suspendida."
+        });
+      }
+
+      if (
+        session.rol === "ENCARGADO" &&
+        query.sucursalId &&
+        query.sucursalId !== "ALL" &&
+        query.sucursalId !== session.sucursalId
+      ) {
+        return reply.code(403).send({
+          status: "error",
+          code: "CROSS_BRANCH_FORBIDDEN",
+          message: "No tienes acceso a otra sucursal."
+        });
+      }
+
+      const availableBranches =
+        session.rol === "ENCARGADO"
+          ? organizacion.sucursales.filter((s) => s.id === session.sucursalId)
+          : organizacion.sucursales;
+
+      let selectedSucursalId = "ALL";
+      if (session.rol === "ENCARGADO") {
+        selectedSucursalId =
+          session.sucursalId ?? availableBranches[0]?.id ?? "ALL";
+      } else if (availableBranches.length === 1 && availableBranches[0]) {
+        selectedSucursalId = availableBranches[0].id;
+      } else if (
+        query.sucursalId &&
+        query.sucursalId !== "ALL" &&
+        availableBranches.some((b) => b.id === query.sucursalId)
+      ) {
+        selectedSucursalId = query.sucursalId;
+      }
+
+      const branchFilter =
+        selectedSucursalId !== "ALL"
+          ? { organizacion_id: organizacion.id, sucursal_id: selectedSucursalId }
+          : { organizacion_id: organizacion.id };
+
+      const now = new Date();
+      const hace15Min = new Date(now.getTime() - 15 * 60 * 1000);
+      const hace45Min = new Date(now.getTime() - 45 * 60 * 1000);
+      const en2Horas = new Date(now.getTime() + 2 * 3600 * 1000);
+
+      const [
+        chatsActivos,
+        llamadasEnCursoSucursal,
+        llamadasActivasOrg,
+        pedidosEnCocina,
+        pedidosNuevos,
+        reservasProximas2h,
+        esperandoCajaTotal,
+        esperandoCaja,
+        globalVoiceCfg
+      ] = await Promise.all([
+        prisma.conversacion.count({
+          where: {
+            ...branchFilter,
+            canal: "WHATSAPP",
+            ultimo_mensaje_at: { gte: hace15Min }
+          }
+        }),
+        prisma.llamadaVoz.count({
+          where: {
+            ...branchFilter,
+            estado: "EN_CURSO",
+            iniciada_at: { gte: hace45Min }
+          }
+        }),
+        countActiveCalls(env, organizacion.id).catch(() => 0),
+        prisma.pedido.count({
+          where: { ...branchFilter, estado: "EN_COCINA" }
+        }),
+        prisma.pedido.count({
+          where: { ...branchFilter, estado: "NUEVO" }
+        }),
+        prisma.reserva.count({
+          where: {
+            ...branchFilter,
+            fecha_hora_inicio: { gte: now, lte: en2Horas },
+            estado: { in: ["PENDIENTE", "CONFIRMADA"] }
+          }
+        }),
+        prisma.conversacion.count({
+          where: {
+            ...branchFilter,
+            canal: "WHATSAPP",
+            requiere_atencion_humana: true
+          }
+        }),
+        prisma.conversacion.findMany({
+          where: {
+            ...branchFilter,
+            canal: "WHATSAPP",
+            requiere_atencion_humana: true
+          },
+          orderBy: { ultimo_mensaje_at: "desc" },
+          take: 5,
+          select: {
+            id: true,
+            sucursal_id: true,
+            ultimo_mensaje_at: true,
+            whatsapp_jid: true,
+            sucursal: { select: { nombre: true } },
+            cliente: { select: { nombre: true, telefono: true } }
+          }
+        }),
+        getOrCreateGlobalVoiceConfig()
+      ]);
+
+      const capacidades = resolverCapacidadesPlan(organizacion, globalVoiceCfg);
+      const llamadasEnCurso =
+        selectedSucursalId === "ALL"
+          ? Math.max(llamadasEnCursoSucursal, llamadasActivasOrg)
+          : llamadasEnCursoSucursal;
+
+      return reply.send({
+        status: "ok",
+        data: {
+          generadoEn: now.toISOString(),
+          selectedSucursalId,
+          chatsActivos,
+          llamadasEnCurso,
+          llamadasMaximas: capacidades.puedeUsarVozTelefonica
+            ? capacidades.maxLlamadasSimultaneas
+            : 0,
+          planIncluyeVoz: capacidades.puedeUsarVozTelefonica,
+          pedidosEnCocina,
+          pedidosNuevos,
+          reservasProximas2h,
+          esperandoCajaTotal,
+          esperandoCaja: esperandoCaja.map((c) => {
+            const desdeJid = (c.whatsapp_jid ?? "").split("@")[0] ?? "";
+            const digitos = (c.cliente.telefono || desdeJid).replace(/\D/g, "");
+            return {
+              conversacionId: c.id,
+              sucursalId: c.sucursal_id,
+              sucursalNombre: c.sucursal.nombre,
+              nombreCliente: c.cliente.nombre?.trim() || null,
+              telefono: digitos,
+              desde: c.ultimo_mensaje_at.toISOString()
+            };
+          })
         }
       });
     }

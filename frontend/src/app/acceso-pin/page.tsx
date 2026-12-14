@@ -6,7 +6,6 @@ import { VoxlyLogo } from "../../components/VoxlyLogo";
 import { API_BASE_URL } from "../../lib/session";
 
 interface PinBranchInfo {
-  readonly id: string;
   readonly codigoAcceso: string;
   readonly sucursalNombre: string;
   readonly ciudad: string | null;
@@ -113,7 +112,7 @@ function AccesoPinContent() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void lookupBranch(codigoAcceso);
-    }, 220);
+    }, 450);
     return () => window.clearTimeout(timer);
   }, [codigoAcceso, lookupBranch]);
 

@@ -1,0 +1,2493 @@
+{
+ "start": "2026-12-14T21:19:38.124Z",
+ "round": 1,
+ "idle": 0,
+ "errors": 0,
+ "status": "done",
+ "history": [
+  {
+   "at": "2026-12-14T21:24:52.911Z",
+   "mode": "manual",
+   "status": "fail",
+   "fails": 59,
+   "round": 1,
+   "reused": false,
+   "stopHookActive": false
+  },
+  {
+   "at": "2026-12-14T21:25:09.758Z",
+   "mode": "done",
+   "status": "done",
+   "reason": "El cliente pidio transiciones al bajar: 'ponerle trancisiones mientras scrolleamos hacia abajo... como cuando pasamos de una imagen a otra en powerpoint, de des",
+   "round": 1
+  }
+ ],
+ "max": 3,
+ "marker": {
+  "page": "index.html",
+  "url": null,
+  "root": null,
+  "kind": "software",
+  "category": "asistente con IA que atiende WhatsApp y llamadas de negocios y restaurantes: pedidos, reservas, carta, caja, cocina y ventas",
+  "primary": "Pedir una demo",
+  "rounds": 3,
+  "start": "2026-12-14T21:19:38.124Z",
+  "by": "gate.mjs --start"
+ },
+ "manual": true,
+ "roundKey": "6c008b5b179dfc8b:38128a78",
+ "roundFree": false,
+ "idleFree": false,
+ "blockKey": null,
+ "fp": "6c008b5b179dfc8b",
+ "page": "index.html",
+ "found": {
+  "fails": [
+   {
+    "check": "scroll-reveal",
+    "where": "h2#voces-h \"Voces listas para usar, o la voz de tu m\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "h2#voces-h \"Voces listas para usar, o la voz de tu m\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#voces > div.wrap > div.grid > p.span-8.t-lead \"Voxly trae una voz femenina y una mascul\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#voces > div.wrap > div.grid > p.span-8.t-lead \"Voxly trae una voz femenina y una mascul\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "h2#panel-h \"Cada chat y cada llamada, en un solo pan\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "h2#panel-h \"Cada chat y cada llamada, en un solo pan\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#panel > div.wrap > div.grid > p.span-6.start-7 \"Voxly responde con tu carta, tus precios\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#panel > div.wrap > div.grid > p.span-6.start-7 \"Voxly responde con tu carta, tus precios\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#panel > div.wrap > div.vx-campo.fill \"Chats / Hoy Buscar / Todos 32 WhatsApp 2\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#panel > div.wrap > div.vx-campo.fill \"Chats / Hoy Buscar / Todos 32 WhatsApp 2\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#pasos > div.wrap > div.section-head \"Voxly atendiendo en 3 pasos. Todo se con\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#pasos > div.wrap > div.section-head \"Voxly atendiendo en 3 pasos. Todo se con\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#pasos > div.wrap > div.grid > article.card.card--row:nth-of-type(1) \"1 Cargá tu carta El importador con IA le\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#pasos > div.wrap > div.grid > article.card.card--row:nth-of-type(1) \"1 Cargá tu carta El importador con IA le\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#pasos > div.wrap > div.grid > article.card.card--row:nth-of-type(2) \"2 Conectá tu WhatsApp Escaneás un código\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#pasos > div.wrap > div.grid > article.card.card--row:nth-of-type(2) \"2 Conectá tu WhatsApp Escaneás un código\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#pasos > div.wrap > div.grid > article.card.card--row:nth-of-type(3) \"3 Elegí qué atiende Voxly Activás las ll\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#pasos > div.wrap > div.grid > article.card.card--row:nth-of-type(3) \"3 Elegí qué atiende Voxly Activás las ll\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "h2#integraciones-h \"La tecnología detrás de Voxly\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "h2#integraciones-h \"La tecnología detrás de Voxly\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "div.wrap > div.vx-int__head > div.grid > p.span-6.start-1 \"Voxly ya trae estos servicios conectados\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "div.wrap > div.vx-int__head > div.grid > p.span-6.start-1 \"Voxly ya trae estos servicios conectados\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#integraciones > div.wrap > div.vx-int__head > a.btn.btn--secondary \"Ver la plataforma\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#integraciones > div.wrap > div.vx-int__head > a.btn.btn--secondary \"Ver la plataforma\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#integraciones > div.wrap > figure.vx-int__rail.fill \"OpenAI Google Maps PostgreSQL ElevenLabs\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#integraciones > div.wrap > figure.vx-int__rail.fill \"OpenAI Google Maps PostgreSQL ElevenLabs\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "div.wrap > div.grid.vx-band__head > div.span-8.stack-4 > p.pill \"La plataforma Voxly\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "div.wrap > div.grid.vx-band__head > div.span-8.stack-4 > p.pill \"La plataforma Voxly\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "h2#plataforma-h \"Todos tus canales llegan a Voxly. Cada p\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "h2#plataforma-h \"Todos tus canales llegan a Voxly. Cada p\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#plataforma > div.wrap > div.grid.vx-band__head > p.span-6.muted \"Voxly responde, arma el pedido y lo pasa\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#plataforma > div.wrap > div.grid.vx-band__head > p.span-6.muted \"Voxly responde, arma el pedido y lo pasa\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#plataforma > div.wrap > div.vx-band__dg \"Llamadas Voz con IA WhatsApp Mensajes Au\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#plataforma > div.wrap > div.vx-band__dg \"Llamadas Voz con IA WhatsApp Mensajes Au\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "h2#llamadas-h \"Atiende las llamadas con voz natural\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "h2#llamadas-h \"Atiende las llamadas con voz natural\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "div.wrap > div.grid.fill > div.span-6.vx-llam__txt > p.t-lead \"Voxly contesta la línea de tu negocio, t\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "div.wrap > div.grid.fill > div.span-6.vx-llam__txt > p.t-lead \"Voxly contesta la línea de tu negocio, t\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#llamadas > div.wrap > div.grid.fill > div.span-6.start-7 \"En llamada 00:49 CLIENTE Hola, ¿puedo en\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#llamadas > div.wrap > div.grid.fill > div.span-6.start-7 \"En llamada 00:49 CLIENTE Hola, ¿puedo en\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "div.wrap > div.grid.fill > div.span-6.vx-llam__txt > ul.checks \"300 minutos por mes en Plus, 1.000 en Si\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "div.wrap > div.grid.fill > div.span-6.vx-llam__txt > ul.checks \"300 minutos por mes en Plus, 1.000 en Si\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "h2#precios-h \"Precios por plan\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "h2#precios-h \"Precios por plan\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "div.wrap > div.section-head.section-head--row > div:nth-of-type(1) > p \"Se paga mes a mes, sin contrato anual. P\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "div.wrap > div.section-head.section-head--row > div:nth-of-type(1) > p \"Se paga mes a mes, sin contrato anual. P\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#precios > div.wrap > div.section-head.section-head--row > div.vx-calc \"¿Cuántas conversaciones de WhatsApp reci\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#precios > div.wrap > div.section-head.section-head--row > div.vx-calc \"¿Cuántas conversaciones de WhatsApp reci\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#precios > div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(1) \"Plan Start Para atender WhatsApp con IA.\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#precios > div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(1) \"Plan Start Para atender WhatsApp con IA.\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#precios > div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(2) \"Plan Plus Recomendado Para vos Para aten\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#precios > div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(2) \"Plan Plus Recomendado Para vos Para aten\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#precios > div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(3) \"Plan Signature Para atender con la voz d\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#precios > div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(3) \"Plan Signature Para atender con la voz d\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#precios > div.wrap > div.vx-precios__pie \"Pasado lo incluido: US$ 0,05 por convers\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#precios > div.wrap > div.vx-precios__pie \"Pasado lo incluido: US$ 0,05 por convers\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "h2#demo-h \"Una demo con los datos de tu negocio\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "h2#demo-h \"Una demo con los datos de tu negocio\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "div.wrap > div.grid.fill > div.span-6.vx-demo__txt > p.t-lead \"Escribí el nombre de tu negocio y mirá c\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "div.wrap > div.grid.fill > div.span-6.vx-demo__txt > p.t-lead \"Escribí el nombre de tu negocio y mirá c\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "div.wrap > div.grid.fill > div.span-6.vx-demo__txt > form.form.vx-form \"Tu nombre Email Nombre del negocio Rubro\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "div.wrap > div.grid.fill > div.span-6.vx-demo__txt > form.form.vx-form \"Tu nombre Email Nombre del negocio Rubro\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#demo > div.wrap > div.grid.fill > div.span-6.start-7 \"R Restaurante del Lago en línea VISTA PR\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#demo > div.wrap > div.grid.fill > div.span-6.start-7 \"R Restaurante del Lago en línea VISTA PR\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "h2#preguntas-h \"Preguntas sobre Voxly\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "h2#preguntas-h \"Preguntas sobre Voxly\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#preguntas > div.wrap.grid > div.group.vx-preg__txt > p.vx-preg__sub \"Lo que más nos consultan antes de empeza\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#preguntas > div.wrap.grid > div.group.vx-preg__txt > p.vx-preg__sub \"Lo que más nos consultan antes de empeza\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#preguntas > div.wrap.grid > div.group.vx-preg__txt > div.vx-faq \"01 ¿Sirve para mi tipo de negocio? 02 ¿Q\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#preguntas > div.wrap.grid > div.group.vx-preg__txt > div.vx-faq \"01 ¿Sirve para mi tipo de negocio? 02 ¿Q\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#preguntas > div.wrap.grid > div.group.vx-preg__escena \"lunes 14 de diciembre 18:20 Tu WhatsApp \"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#preguntas > div.wrap.grid > div.group.vx-preg__escena \"lunes 14 de diciembre 18:20 Tu WhatsApp \""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "h2#close-h \"Tu negocio, siempre activo\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "h2#close-h \"Tu negocio, siempre activo\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "footer#contact > div.wrap > div.closing__cta.vx-foot__big > div.vx-wave",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "footer#contact > div.wrap > div.closing__cta.vx-foot__big > div.vx-wave"
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "div.wrap > div.closing__links > div.grid:nth-of-type(1) > div.span-4.stack-4 \"Probá Voxly con tu negocio Planes desde \"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "div.wrap > div.closing__links > div.grid:nth-of-type(1) > div.span-4.stack-4 \"Probá Voxly con tu negocio Planes desde \""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "div.wrap > div.closing__links > div.grid:nth-of-type(1) > div.span-2.start-7 \"PRODUCTO Panel de chats Puesta en marcha\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "div.wrap > div.closing__links > div.grid:nth-of-type(1) > div.span-2.start-7 \"PRODUCTO Panel de chats Puesta en marcha\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "div.wrap > div.closing__links > div.grid:nth-of-type(1) > div.span-2.start-9 \"RUBROS Gastronomía Otros rubros, en cami\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "div.wrap > div.closing__links > div.grid:nth-of-type(1) > div.span-2.start-9 \"RUBROS Gastronomía Otros rubros, en cami\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "div.wrap > div.closing__links > div.grid:nth-of-type(1) > div.span-2.start-11 \"RECURSOS Voces Precios Preguntas\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "div.wrap > div.closing__links > div.grid:nth-of-type(1) > div.span-2.start-11 \"RECURSOS Voces Precios Preguntas\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "div.wrap > div.closing__links > div.grid.vx-foot__places > div.span-4:nth-of-type(1) \"Paraguay Ciudad del Este\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "div.wrap > div.closing__links > div.grid.vx-foot__places > div.span-4:nth-of-type(1) \"Paraguay Ciudad del Este\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "div.wrap > div.closing__links > div.grid.vx-foot__places > div.span-4:nth-of-type(2) \"Ventas Escribinos por WhatsApp\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "div.wrap > div.closing__links > div.grid.vx-foot__places > div.span-4:nth-of-type(2) \"Ventas Escribinos por WhatsApp\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "div.wrap > div.closing__links > div.grid.vx-foot__places > div.span-4:nth-of-type(3) \"Clientes Soporte desde tu panel\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "div.wrap > div.closing__links > div.grid.vx-foot__places > div.span-4:nth-of-type(3) \"Clientes Soporte desde tu panel\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "footer#contact > div.wrap > div.closing__links > div.footer__legal \"© 2026 Voxly. Hecho en Paraguay. Las mar\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "footer#contact > div.wrap > div.closing__links > div.footer__legal \"© 2026 Voxly. Hecho en Paraguay. Las mar\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "footer#contact > div.wrap > div.closing__links > dl.vx-taem \"UN PRODUCTO DE TAEM\"",
+    "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "footer#contact > div.wrap > div.closing__links > dl.vx-taem \"UN PRODUCTO DE TAEM\""
+    ]
+   },
+   {
+    "check": "cta",
+    "where": "main#top > section.hero.hero--centred",
+    "msg": "the hero has no button (the nav's does not count)",
+    "fix": "add the action: a button in the hero, one on every priced item, one in the closing section",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "cta"
+    ],
+    "wheres": [
+     "main#top > section.hero.hero--centred"
+    ]
+   },
+   {
+    "check": "phone-number",
+    "where": "div.wrap.grid > div.group.vx-preg__txt > p.vx-preg__sub > a \"https://wa.me/595994450320?text=Hola%2C%\"",
+    "msg": "a WhatsApp link calls a number in a real dialable format: \"https://wa.me/595994450320?text=Hola%2C%\"; a visitor can dial it and reach a stranger (and 1 more like it: div.grid.vx-foot__places > div.span-4:nth-of-type(2) > p > a)",
+    "fix": "drop the number and its tel: link (a \"Request a call\" form may stand in), unless the brief gives the number",
+    "widths": [
+     1440
+    ],
+    "from": "consistency",
+    "ids": [
+     "phone-number"
+    ],
+    "wheres": [
+     "div.wrap.grid > div.group.vx-preg__txt > p.vx-preg__sub > a \"https://wa.me/595994450320?text=Hola%2C%\""
+    ]
+   },
+   {
+    "check": "row-lines",
+    "where": "section#integraciones > div.wrap > figure.vx-int__rail.fill > div.mo-mq__rail \"OpenAIGoogle MapsPostgreSQL ElevenLabsNo\"",
+    "msg": "a clipped carousel: its window runs 0-1440px, not on the container at 80-1360px; 1 item cut at rest (SR-7)",
+    "fix": "show every item inside the container, or stack them: no sideways scroller, no half-cut carousel",
+    "widths": [
+     1440
+    ],
+    "from": "consistency",
+    "ids": [
+     "row-lines"
+    ],
+    "wheres": [
+     "section#integraciones > div.wrap > figure.vx-int__rail.fill > div.mo-mq__rail \"OpenAIGoogle MapsPostgreSQL ElevenLabsNo\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#panel > div.wrap > div.vx-campo.fill \"Voxly · Carla Medina WhatsApp Hoy, 20:41\"",
+    "msg": "starts an animation (0.8 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#panel > div.wrap > div.vx-campo.fill \"Voxly · Carla Medina WhatsApp Hoy, 20:41\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#plataforma > div.wrap > div.vx-band__dg \"Voxly Respondido En caja En cocina Entre\"",
+    "msg": "starts an animation (0.8 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#plataforma > div.wrap > div.vx-band__dg \"Voxly Respondido En caja En cocina Entre\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#precios > div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(1) \"Plan Start US$ 59 por mes Instalación US\"",
+    "msg": "starts an animation (0.8 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#precios > div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(1) \"Plan Start US$ 59 por mes Instalación US\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#precios > div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(2) \"Plan Plus Recomendado Para vos US$ 229 p\"",
+    "msg": "starts an animation (0.8 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#precios > div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(2) \"Plan Plus Recomendado Para vos US$ 229 p\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#precios > div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(3) \"Plan Signature US$ 549 por mes Instalaci\"",
+    "msg": "starts an animation (0.8 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#precios > div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(3) \"Plan Signature US$ 549 por mes Instalaci\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#demo > div.wrap > div.grid.fill > div.span-6.start-7 \"R Restaurante del Lago escribiendo… VIST\"",
+    "msg": "starts an animation (0.8 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#demo > div.wrap > div.grid.fill > div.span-6.start-7 \"R Restaurante del Lago escribiendo… VIST\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#preguntas > div.wrap.grid > div.group.vx-preg__txt > div.vx-faq \"¿Sirve para mi tipo de negocio? ¿Qué pas\"",
+    "msg": "starts an animation (0.8 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#preguntas > div.wrap.grid > div.group.vx-preg__txt > div.vx-faq \"¿Sirve para mi tipo de negocio? ¿Qué pas\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "section#preguntas > div.wrap.grid > div.group.vx-preg__escena \"lunes 14 de diciembre 18:23 Nuevo pedido\"",
+    "msg": "starts an animation (0.8 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "section#preguntas > div.wrap.grid > div.group.vx-preg__escena \"lunes 14 de diciembre 18:23 Nuevo pedido\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "div.wrap > div.closing__cta.vx-foot__big > div.stack-4.vx-foot__intro > a.nav__logo",
+    "msg": "starts an animation (0.8 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "div.wrap > div.closing__cta.vx-foot__big > div.stack-4.vx-foot__intro > a.nav__logo"
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "div.wrap > div.closing__cta.vx-foot__big > div.stack-4.vx-foot__intro > h3.vx-foot__title \"Probá Voxly con tu negocio\"",
+    "msg": "starts an animation (0.8 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "div.wrap > div.closing__cta.vx-foot__big > div.stack-4.vx-foot__intro > h3.vx-foot__title \"Probá Voxly con tu negocio\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "div.wrap > div.closing__cta.vx-foot__big > div.stack-4.vx-foot__intro > p \"Planes desde US$ 59 por mes, sin contrat\"",
+    "msg": "starts an animation (0.8 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "div.wrap > div.closing__cta.vx-foot__big > div.stack-4.vx-foot__intro > p \"Planes desde US$ 59 por mes, sin contrat\""
+    ]
+   },
+   {
+    "check": "scroll-reveal",
+    "where": "div.wrap > div.closing__cta.vx-foot__big > div.stack-4.vx-foot__intro > a.btn.btn--primary \"Pedir una demo\"",
+    "msg": "starts an animation (0.8 s) the moment it is scrolled into view (an IntersectionObserver)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+    "widths": [
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "scroll-reveal"
+    ],
+    "wheres": [
+     "div.wrap > div.closing__cta.vx-foot__big > div.stack-4.vx-foot__intro > a.btn.btn--primary \"Pedir una demo\""
+    ]
+   },
+   {
+    "check": "hero-lines",
+    "where": "section.hero h1",
+    "msg": "the check fills the h1 to 36 characters (this hero's maxChars in heroes.json), not the page's own: it takes 4 lines at 390, 3 at most",
+    "fix": "the check fills the h1 to this hero's maxChars, not your own: take the next type pairing the deal printed (start.mjs); when the h1 is final and fits, waive it (target: section.hero h1)",
+    "widths": [
+     390
+    ],
+    "from": "layout",
+    "ids": [
+     "hero-lines"
+    ],
+    "wheres": [
+     "section.hero h1"
+    ]
+   }
+  ],
+  "warns": [
+   {
+    "check": "nav",
+    "where": "header.nav > div.wrap.nav__bar > div.nav__actions > a.nav__link.vx-cta \"Pedir una demo\"",
+    "msg": "the nav is lopsided: its last item ends 6px inside the content's edge (1360px), while its first starts on the other edge",
+    "fix": "start the nav's first item and end its last on the content's two edges",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "cut-text",
+    "where": "ul.ui-toggles__list > li.ui-tg:nth-of-type(4) > span.ui-tg__text > span.ui-tg__label \"Responder con audios\"",
+    "msg": "cut 8px at the bottom by the overflow of div.wrap > div.grid > article.card.card--row:nth-of-type(3) > div.panel: a fragment run out through its panel's edge",
+    "fix": "give the text room: no overflow clipping a line, no line past its box",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "pricing-tiers",
+    "where": "section#precios > div.wrap > div.grid.vx-planes \"Plan Start Para atender WhatsApp con IA.\"",
+    "msg": "3 priced cards laid out as plans (one marked \"Plan Plus Recomendado Pa\"), with no subscription to choose",
+    "fix": "plan cards only for a subscription: show rooms, dishes or goods as themselves (a photograph, what it is, its price, one action)",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "copy-headings",
+    "where": "h2#voces-h \"Voces listas para usar, o la voz de tu m\"",
+    "msg": "\"Voces listas para usar, o la voz de tu marca\" names no product, part, place or section (the one brand line a page may have)",
+    "fix": "name the thing in every heading: the product, a part, the place or a section noun",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "copy-buttons",
+    "where": "div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(1) > a.btn.btn--secondary \"Elegir Start\"",
+    "msg": "\"Elegir Start\" does not start with a verb (book, buy, try, start, get, see...) (and 3 more like it: \"Elegir Plus\", \"Elegir Signature\", \"Pedir una demo\")",
+    "fix": "label buttons with a verb and what the visitor gets (\"Book a room\", \"Start free trial\")",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "copy-actions",
+    "where": "div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(1) > a.btn.btn--secondary \"Elegir Start\"",
+    "msg": "4 labels for one target /index.html#demo: \"Elegir Start\", \"Elegir Plus\", \"Elegir Signature\", \"Pedir una demo\"",
+    "fix": "few actions, one wording: at most 2 in the hero, the main action word for word in nav, hero and close",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "copy-actions",
+    "where": "(the page)",
+    "msg": "the main action \"Pedir una demo\" does not read word for word the same in the nav or hero",
+    "fix": "few actions, one wording: at most 2 in the hero, the main action word for word in nav, hero and close",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "heading-scale",
+    "where": "div.grid.vx-planes > article.card.card--plan:nth-of-type(1) > p.price > span.t-stat \"US$ 59\"",
+    "msg": "figures in 2 sizes, 26, 38px (\"2.400\" at 26px, \"US$ 59\" at 38px)",
+    "fix": "set the page's figures (stats, measures, prices) in one or two sizes",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "text-contrast",
+    "where": "div.app__pane.app__pane--open > div.ui.ui-panel > div.ui-chat__input > span.ui-chat__ph \"Escribí un mensaje\"",
+    "msg": "1 line of text in drawn mocks read under 4.5:1 (1 colour pair), the worst \"Escribí un mensaje\" in #6d7379 on #f5f5f6 at 4.4:1",
+    "fix": "lift the mocks' muted text (labels, meta, initials) to 4.5:1 on their own panel, or set it larger",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "busy-ground",
+    "where": "div.grid.vx-planes > article.card.card--plan:nth-of-type(2) > div.vx-plan-head > span.badge \"Recomendado\"",
+    "msg": "text over a busy part of a effect (its luminance varies by 0.13 under the words)",
+    "fix": "move the text to a calm part of the picture, or put it on a panel",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "section-gaps",
+    "where": "main#top > section.hero.hero--centred / section#voces",
+    "msg": "112px between these sections, -39% against the median 184px",
+    "fix": "use one gap between sections (all within 25% of each other)",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "section-gaps",
+    "where": "section#pasos / section#integraciones",
+    "msg": "248px between these sections, +35% against the median 184px",
+    "fix": "use one gap between sections (all within 25% of each other)",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "section-gaps",
+    "where": "section#demo / section#preguntas",
+    "msg": "uneven space at the edge of a band: 112px outside its edge, 72px inside it (the space on either side of a change of ground reads as one gap only when the two match)",
+    "fix": "use one gap between sections (all within 25% of each other)",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "section-gaps",
+    "where": "section#preguntas / footer#contact",
+    "msg": "uneven space at the edge of a band: 72px outside its edge, 114px inside it (the space on either side of a change of ground reads as one gap only when the two match)",
+    "fix": "use one gap between sections (all within 25% of each other)",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "nav-family",
+    "where": "header.nav",
+    "msg": "the nav changes form as the page scrolls: its bar moves from 80-1360px to 720-1888px",
+    "fix": "keep one nav on every screen: the same bar, fill, links and type",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "nav-labels",
+    "where": "div.wrap.nav__bar > nav.nav__links > div.nav__item:nth-of-type(1) > a.nav__link \"Producto\"",
+    "msg": "\"Producto\" opens a section headed \"Cada chat y cada llamada, en un solo panel\"",
+    "fix": "name each nav link after the heading of the section it opens",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "nav-labels",
+    "where": "div.nav__item:nth-of-type(1) > div.nav__menu > div.wrap.grid > a.menu-card.span-4:nth-of-type(2) \"Puesta en marcha Tu carta, tu WhatsApp y\"",
+    "msg": "\"Puesta en marcha Tu carta, tu WhatsApp y\" opens a section headed \"Voxly atendiendo en 3 pasos. Todo se configura des\"",
+    "fix": "name each nav link after the heading of the section it opens",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "nav-labels",
+    "where": "div.wrap.nav__bar > nav.nav__links > div.nav__item:nth-of-type(3) > a.nav__link \"Plataforma\"",
+    "msg": "\"Plataforma\" opens a section headed \"Todos tus canales llegan a Voxly. Cada pedido, a l\"",
+    "fix": "name each nav link after the heading of the section it opens",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "fade-cut",
+    "where": "div.ui-win__main > ul.ui-win__rows > li.ui-win__row:nth-of-type(7) > span.ui-win__sub \"Cumpleaños, 12 personas\"",
+    "msg": "2 lines of div.ui.ui-panel fade out under its edge (\"Cumpleaños, 12 persona\", \"Atendido\"): drawn at a fraction of #4d535b on #ffffff, half-erased",
+    "fix": "fit the mock's rows inside its panel (fewer rows, a taller panel), or end the fade below the last whole row: no row half-erased",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "fade-cut",
+    "where": "div.ui-msg.ui-msg--bot:nth-of-type(3) > span.ui-msg__col > span.ui-chat__answer > span.ui-chat__w:nth-of-type(7) \"¿Pagás\"",
+    "msg": "3 lines of div.ui.ui-panel fade out under its edge (\"¿Pagás\", \"Carta del local\", \"Zonas de envío\"): drawn at a fraction of #35383e on #ffffff, half-erased",
+    "fix": "fit the mock's rows inside its panel (fewer rows, a taller panel), or end the fade below the last whole row: no row half-erased",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "fade-cut",
+    "where": "div.vx-ch__ventana > div.vx-ch__lista > p.vx-ch__m.vx-ch__m--v:nth-of-type(5) > span \"Listo, Ana: mesa para 4 el sábado a las \"",
+    "msg": "a line of div.ui.ui-vx-chat fades out under its edge (\"Listo, Ana: mesa para \"): drawn at a fraction of #0d1117 on #ffffff, half-erased",
+    "fix": "fit the mock's rows inside its panel (fewer rows, a taller panel), or end the fade below the last whole row: no row half-erased",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "copy-length",
+    "where": "section#precios \"Precios por plan\"",
+    "msg": "1 section over 90 words a screen outside the UI mocks (\"Precios por plan\" 173); 62 words a screen across the page (615 words in 10 screens): a tech page says it in about 80 or fewer",
+    "fix": "cut every section to its heading, one line and the product UI: the UI says the rest; no second paragraph, no list of feature sentences",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "nav-current",
+    "where": "header.nav",
+    "msg": "the nav stays on screen with 6 links to the page's sections, but never marks the one you are in (no link changes as the page scrolls)",
+    "fix": "mark the link of the section on screen (a colour, a weight or a line under it) as the visitor scrolls",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "container-edges",
+    "where": "div.mo-mq__rail > ul.mo-mq__track:nth-of-type(1) > li:nth-of-type(1) > span.vx-int__item:nth-of-type(1) \"OpenAI\"",
+    "msg": "a box runs 0-176px, outside the container lines of section 5 at 80-1360px: full width is for background layers and grounds only (it is in a scroll scene: told as a WARN) (SR-6)",
+    "fix": "keep it inside the container lines (.wrap): full width is for background layers and grounds only",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "container-edges",
+    "where": "div.mo-mq__rail > ul.mo-mq__track:nth-of-type(1) > li:nth-of-type(1) > span.vx-int__item:nth-of-type(2) \"Google Maps\"",
+    "msg": "a box runs 0-176px, outside the container lines of section 5 at 80-1360px: full width is for background layers and grounds only (it is in a scroll scene: told as a WARN) (SR-6)",
+    "fix": "keep it inside the container lines (.wrap): full width is for background layers and grounds only",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "container-edges",
+    "where": "div.mo-mq__rail > ul.mo-mq__track:nth-of-type(1) > li:nth-of-type(1) > span.vx-int__item:nth-of-type(3) \"PostgreSQL\"",
+    "msg": "a box runs 0-176px, outside the container lines of section 5 at 80-1360px: full width is for background layers and grounds only (it is in a scroll scene: told as a WARN) (and 7 more like it: \"ElevenLabs\", \"Node.js\", \"Redis\") (SR-6)",
+    "fix": "keep it inside the container lines (.wrap): full width is for background layers and grounds only",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "container-edges",
+    "where": "figure.vx-int__rail.fill > div.mo-mq__rail > ul.mo-mq__track:nth-of-type(1) > li:nth-of-type(1) \"OpenAIGoogle MapsPostgreSQL\"",
+    "msg": "1 text block starts on a left line at x -8, -88px from the container's left: text starts on the container's left, or on one split line (x 623, 732, 841) (it is in a scroll scene: told as a WARN) (SR-6)",
+    "fix": "start the text on the container's left, or on the one split line every split shares",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "row-lines",
+    "where": "ul.mo-mq__track:nth-of-type(1) > li:nth-of-type(7) > span.vx-int__item:nth-of-type(1) > span \"ElevenLabs\"",
+    "msg": "\"ElevenLabs\" ends at 1372px, past the container's right line at 1360px (it is in a scroll scene: told as a WARN) (SR-7)",
+    "fix": "end it at the container's right line",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "split-pair",
+    "where": "section#integraciones > div.wrap > figure.vx-int__rail.fill > div.mo-mq__rail \"OpenAIGoogle MapsPostgreSQL ElevenLabsNo\"",
+    "msg": "the split's columns are off the page's one pair of lines: its right column starts at x 3112, the first split's at 732; its right column starts at x 3112, on none of the split lines 623 (k=5), 732 (k=6), 841 (k=7) (it is in a scroll scene: told as a WARN) (SR-8)",
+    "fix": "start every split's right column on one shared line (wrap.left + k x (width + 24) / 12, k 5, 6 or 7; 6 on a place page) and end the left one 24px before it",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "nav",
+    "where": "header.nav > div.wrap.nav__bar > button.nav__toggle",
+    "msg": "the nav is lopsided: its last item ends 13px inside the content's edge (366px), while its first starts on the other edge",
+    "fix": "start the nav's first item and end its last on the content's two edges",
+    "widths": [
+     390
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "cta",
+    "where": "section#llamadas \"Atiende las llamadas con voz natural\"",
+    "msg": "a section over 1.5 screens long with no link or button in it",
+    "fix": "add the action: a button in the hero, one on every priced item, one in the closing section",
+    "widths": [
+     390
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "section-gaps",
+    "where": "section#plataforma / section#llamadas",
+    "msg": "uneven space at the edge of a band: 91px outside its edge, 48px inside it (the space on either side of a change of ground reads as one gap only when the two match)",
+    "fix": "use one gap between sections (all within 25% of each other)",
+    "widths": [
+     390
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "copy-stat-strip",
+    "msg": "stat strip x1",
+    "fix": "a strip only of figures the brief gives (a price, hours, a count); otherwise put each number in the sentence it proves, or leave it out (references/copy-tells.md)",
+    "widths": [],
+    "from": "copy",
+    "where": "copy x1: \"1.000 / 3.000 / 8.000...\"",
+    "exact": false
+   }
+  ],
+  "crashed": [],
+  "seconds": {
+   "consistency": 289,
+   "layout": 24
+  }
+ },
+ "open": [
+  {
+   "check": "scroll-reveal",
+   "where": "h2#voces-h \"Voces listas para usar, o la voz de tu m\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "h2#voces-h \"Voces listas para usar, o la voz de tu m\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#voces > div.wrap > div.grid > p.span-8.t-lead \"Voxly trae una voz femenina y una mascul\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#voces > div.wrap > div.grid > p.span-8.t-lead \"Voxly trae una voz femenina y una mascul\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "h2#panel-h \"Cada chat y cada llamada, en un solo pan\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "h2#panel-h \"Cada chat y cada llamada, en un solo pan\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#panel > div.wrap > div.grid > p.span-6.start-7 \"Voxly responde con tu carta, tus precios\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#panel > div.wrap > div.grid > p.span-6.start-7 \"Voxly responde con tu carta, tus precios\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#panel > div.wrap > div.vx-campo.fill \"Chats / Hoy Buscar / Todos 32 WhatsApp 2\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#panel > div.wrap > div.vx-campo.fill \"Chats / Hoy Buscar / Todos 32 WhatsApp 2\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#pasos > div.wrap > div.section-head \"Voxly atendiendo en 3 pasos. Todo se con\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#pasos > div.wrap > div.section-head \"Voxly atendiendo en 3 pasos. Todo se con\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#pasos > div.wrap > div.grid > article.card.card--row:nth-of-type(1) \"1 Cargá tu carta El importador con IA le\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#pasos > div.wrap > div.grid > article.card.card--row:nth-of-type(1) \"1 Cargá tu carta El importador con IA le\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#pasos > div.wrap > div.grid > article.card.card--row:nth-of-type(2) \"2 Conectá tu WhatsApp Escaneás un código\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#pasos > div.wrap > div.grid > article.card.card--row:nth-of-type(2) \"2 Conectá tu WhatsApp Escaneás un código\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#pasos > div.wrap > div.grid > article.card.card--row:nth-of-type(3) \"3 Elegí qué atiende Voxly Activás las ll\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#pasos > div.wrap > div.grid > article.card.card--row:nth-of-type(3) \"3 Elegí qué atiende Voxly Activás las ll\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "h2#integraciones-h \"La tecnología detrás de Voxly\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "h2#integraciones-h \"La tecnología detrás de Voxly\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "div.wrap > div.vx-int__head > div.grid > p.span-6.start-1 \"Voxly ya trae estos servicios conectados\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "div.wrap > div.vx-int__head > div.grid > p.span-6.start-1 \"Voxly ya trae estos servicios conectados\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#integraciones > div.wrap > div.vx-int__head > a.btn.btn--secondary \"Ver la plataforma\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#integraciones > div.wrap > div.vx-int__head > a.btn.btn--secondary \"Ver la plataforma\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#integraciones > div.wrap > figure.vx-int__rail.fill \"OpenAI Google Maps PostgreSQL ElevenLabs\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#integraciones > div.wrap > figure.vx-int__rail.fill \"OpenAI Google Maps PostgreSQL ElevenLabs\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "div.wrap > div.grid.vx-band__head > div.span-8.stack-4 > p.pill \"La plataforma Voxly\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "div.wrap > div.grid.vx-band__head > div.span-8.stack-4 > p.pill \"La plataforma Voxly\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "h2#plataforma-h \"Todos tus canales llegan a Voxly. Cada p\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "h2#plataforma-h \"Todos tus canales llegan a Voxly. Cada p\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#plataforma > div.wrap > div.grid.vx-band__head > p.span-6.muted \"Voxly responde, arma el pedido y lo pasa\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#plataforma > div.wrap > div.grid.vx-band__head > p.span-6.muted \"Voxly responde, arma el pedido y lo pasa\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#plataforma > div.wrap > div.vx-band__dg \"Llamadas Voz con IA WhatsApp Mensajes Au\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#plataforma > div.wrap > div.vx-band__dg \"Llamadas Voz con IA WhatsApp Mensajes Au\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "h2#llamadas-h \"Atiende las llamadas con voz natural\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "h2#llamadas-h \"Atiende las llamadas con voz natural\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "div.wrap > div.grid.fill > div.span-6.vx-llam__txt > p.t-lead \"Voxly contesta la línea de tu negocio, t\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "div.wrap > div.grid.fill > div.span-6.vx-llam__txt > p.t-lead \"Voxly contesta la línea de tu negocio, t\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#llamadas > div.wrap > div.grid.fill > div.span-6.start-7 \"En llamada 00:49 CLIENTE Hola, ¿puedo en\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#llamadas > div.wrap > div.grid.fill > div.span-6.start-7 \"En llamada 00:49 CLIENTE Hola, ¿puedo en\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "div.wrap > div.grid.fill > div.span-6.vx-llam__txt > ul.checks \"300 minutos por mes en Plus, 1.000 en Si\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "div.wrap > div.grid.fill > div.span-6.vx-llam__txt > ul.checks \"300 minutos por mes en Plus, 1.000 en Si\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "h2#precios-h \"Precios por plan\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "h2#precios-h \"Precios por plan\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "div.wrap > div.section-head.section-head--row > div:nth-of-type(1) > p \"Se paga mes a mes, sin contrato anual. P\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "div.wrap > div.section-head.section-head--row > div:nth-of-type(1) > p \"Se paga mes a mes, sin contrato anual. P\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#precios > div.wrap > div.section-head.section-head--row > div.vx-calc \"¿Cuántas conversaciones de WhatsApp reci\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#precios > div.wrap > div.section-head.section-head--row > div.vx-calc \"¿Cuántas conversaciones de WhatsApp reci\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#precios > div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(1) \"Plan Start Para atender WhatsApp con IA.\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#precios > div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(1) \"Plan Start Para atender WhatsApp con IA.\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#precios > div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(2) \"Plan Plus Recomendado Para vos Para aten\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#precios > div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(2) \"Plan Plus Recomendado Para vos Para aten\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#precios > div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(3) \"Plan Signature Para atender con la voz d\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#precios > div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(3) \"Plan Signature Para atender con la voz d\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#precios > div.wrap > div.vx-precios__pie \"Pasado lo incluido: US$ 0,05 por convers\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#precios > div.wrap > div.vx-precios__pie \"Pasado lo incluido: US$ 0,05 por convers\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "h2#demo-h \"Una demo con los datos de tu negocio\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "h2#demo-h \"Una demo con los datos de tu negocio\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "div.wrap > div.grid.fill > div.span-6.vx-demo__txt > p.t-lead \"Escribí el nombre de tu negocio y mirá c\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "div.wrap > div.grid.fill > div.span-6.vx-demo__txt > p.t-lead \"Escribí el nombre de tu negocio y mirá c\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "div.wrap > div.grid.fill > div.span-6.vx-demo__txt > form.form.vx-form \"Tu nombre Email Nombre del negocio Rubro\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "div.wrap > div.grid.fill > div.span-6.vx-demo__txt > form.form.vx-form \"Tu nombre Email Nombre del negocio Rubro\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#demo > div.wrap > div.grid.fill > div.span-6.start-7 \"R Restaurante del Lago en línea VISTA PR\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#demo > div.wrap > div.grid.fill > div.span-6.start-7 \"R Restaurante del Lago en línea VISTA PR\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "h2#preguntas-h \"Preguntas sobre Voxly\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "h2#preguntas-h \"Preguntas sobre Voxly\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#preguntas > div.wrap.grid > div.group.vx-preg__txt > p.vx-preg__sub \"Lo que más nos consultan antes de empeza\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#preguntas > div.wrap.grid > div.group.vx-preg__txt > p.vx-preg__sub \"Lo que más nos consultan antes de empeza\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#preguntas > div.wrap.grid > div.group.vx-preg__txt > div.vx-faq \"01 ¿Sirve para mi tipo de negocio? 02 ¿Q\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#preguntas > div.wrap.grid > div.group.vx-preg__txt > div.vx-faq \"01 ¿Sirve para mi tipo de negocio? 02 ¿Q\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#preguntas > div.wrap.grid > div.group.vx-preg__escena \"lunes 14 de diciembre 18:20 Tu WhatsApp \"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#preguntas > div.wrap.grid > div.group.vx-preg__escena \"lunes 14 de diciembre 18:20 Tu WhatsApp \""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "h2#close-h \"Tu negocio, siempre activo\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "h2#close-h \"Tu negocio, siempre activo\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "footer#contact > div.wrap > div.closing__cta.vx-foot__big > div.vx-wave",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "footer#contact > div.wrap > div.closing__cta.vx-foot__big > div.vx-wave"
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "div.wrap > div.closing__links > div.grid:nth-of-type(1) > div.span-4.stack-4 \"Probá Voxly con tu negocio Planes desde \"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "div.wrap > div.closing__links > div.grid:nth-of-type(1) > div.span-4.stack-4 \"Probá Voxly con tu negocio Planes desde \""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "div.wrap > div.closing__links > div.grid:nth-of-type(1) > div.span-2.start-7 \"PRODUCTO Panel de chats Puesta en marcha\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "div.wrap > div.closing__links > div.grid:nth-of-type(1) > div.span-2.start-7 \"PRODUCTO Panel de chats Puesta en marcha\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "div.wrap > div.closing__links > div.grid:nth-of-type(1) > div.span-2.start-9 \"RUBROS Gastronomía Otros rubros, en cami\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "div.wrap > div.closing__links > div.grid:nth-of-type(1) > div.span-2.start-9 \"RUBROS Gastronomía Otros rubros, en cami\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "div.wrap > div.closing__links > div.grid:nth-of-type(1) > div.span-2.start-11 \"RECURSOS Voces Precios Preguntas\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "div.wrap > div.closing__links > div.grid:nth-of-type(1) > div.span-2.start-11 \"RECURSOS Voces Precios Preguntas\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "div.wrap > div.closing__links > div.grid.vx-foot__places > div.span-4:nth-of-type(1) \"Paraguay Ciudad del Este\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "div.wrap > div.closing__links > div.grid.vx-foot__places > div.span-4:nth-of-type(1) \"Paraguay Ciudad del Este\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "div.wrap > div.closing__links > div.grid.vx-foot__places > div.span-4:nth-of-type(2) \"Ventas Escribinos por WhatsApp\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "div.wrap > div.closing__links > div.grid.vx-foot__places > div.span-4:nth-of-type(2) \"Ventas Escribinos por WhatsApp\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "div.wrap > div.closing__links > div.grid.vx-foot__places > div.span-4:nth-of-type(3) \"Clientes Soporte desde tu panel\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "div.wrap > div.closing__links > div.grid.vx-foot__places > div.span-4:nth-of-type(3) \"Clientes Soporte desde tu panel\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "footer#contact > div.wrap > div.closing__links > div.footer__legal \"© 2026 Voxly. Hecho en Paraguay. Las mar\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "footer#contact > div.wrap > div.closing__links > div.footer__legal \"© 2026 Voxly. Hecho en Paraguay. Las mar\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "footer#contact > div.wrap > div.closing__links > dl.vx-taem \"UN PRODUCTO DE TAEM\"",
+   "msg": "starts an animation (1.0 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "footer#contact > div.wrap > div.closing__links > dl.vx-taem \"UN PRODUCTO DE TAEM\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#panel > div.wrap > div.vx-campo.fill \"Voxly · Carla Medina WhatsApp Hoy, 20:41\"",
+   "msg": "starts an animation (0.8 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#panel > div.wrap > div.vx-campo.fill \"Voxly · Carla Medina WhatsApp Hoy, 20:41\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#plataforma > div.wrap > div.vx-band__dg \"Voxly Respondido En caja En cocina Entre\"",
+   "msg": "starts an animation (0.8 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#plataforma > div.wrap > div.vx-band__dg \"Voxly Respondido En caja En cocina Entre\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#precios > div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(1) \"Plan Start US$ 59 por mes Instalación US\"",
+   "msg": "starts an animation (0.8 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#precios > div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(1) \"Plan Start US$ 59 por mes Instalación US\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#precios > div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(2) \"Plan Plus Recomendado Para vos US$ 229 p\"",
+   "msg": "starts an animation (0.8 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#precios > div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(2) \"Plan Plus Recomendado Para vos US$ 229 p\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#precios > div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(3) \"Plan Signature US$ 549 por mes Instalaci\"",
+   "msg": "starts an animation (0.8 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#precios > div.wrap > div.grid.vx-planes > article.card.card--plan:nth-of-type(3) \"Plan Signature US$ 549 por mes Instalaci\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#demo > div.wrap > div.grid.fill > div.span-6.start-7 \"R Restaurante del Lago escribiendo… VIST\"",
+   "msg": "starts an animation (0.8 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#demo > div.wrap > div.grid.fill > div.span-6.start-7 \"R Restaurante del Lago escribiendo… VIST\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#preguntas > div.wrap.grid > div.group.vx-preg__txt > div.vx-faq \"¿Sirve para mi tipo de negocio? ¿Qué pas\"",
+   "msg": "starts an animation (0.8 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#preguntas > div.wrap.grid > div.group.vx-preg__txt > div.vx-faq \"¿Sirve para mi tipo de negocio? ¿Qué pas\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "section#preguntas > div.wrap.grid > div.group.vx-preg__escena \"lunes 14 de diciembre 18:23 Nuevo pedido\"",
+   "msg": "starts an animation (0.8 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "section#preguntas > div.wrap.grid > div.group.vx-preg__escena \"lunes 14 de diciembre 18:23 Nuevo pedido\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "div.wrap > div.closing__cta.vx-foot__big > div.stack-4.vx-foot__intro > a.nav__logo",
+   "msg": "starts an animation (0.8 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "div.wrap > div.closing__cta.vx-foot__big > div.stack-4.vx-foot__intro > a.nav__logo"
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "div.wrap > div.closing__cta.vx-foot__big > div.stack-4.vx-foot__intro > h3.vx-foot__title \"Probá Voxly con tu negocio\"",
+   "msg": "starts an animation (0.8 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "div.wrap > div.closing__cta.vx-foot__big > div.stack-4.vx-foot__intro > h3.vx-foot__title \"Probá Voxly con tu negocio\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "div.wrap > div.closing__cta.vx-foot__big > div.stack-4.vx-foot__intro > p \"Planes desde US$ 59 por mes, sin contrat\"",
+   "msg": "starts an animation (0.8 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "div.wrap > div.closing__cta.vx-foot__big > div.stack-4.vx-foot__intro > p \"Planes desde US$ 59 por mes, sin contrat\""
+   ]
+  },
+  {
+   "check": "scroll-reveal",
+   "where": "div.wrap > div.closing__cta.vx-foot__big > div.stack-4.vx-foot__intro > a.btn.btn--primary \"Pedir una demo\"",
+   "msg": "starts an animation (0.8 s) the moment it is scrolled into view (an IntersectionObserver)",
+   "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
+   "widths": [
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "scroll-reveal"
+   ],
+   "wheres": [
+    "div.wrap > div.closing__cta.vx-foot__big > div.stack-4.vx-foot__intro > a.btn.btn--primary \"Pedir una demo\""
+   ]
+  }
+ ],
+ "waived": [
+  {
+   "check": "cta",
+   "where": "main#top > section.hero.hero--centred",
+   "msg": "the hero has no button (the nav's does not count)",
+   "fix": "add the action: a button in the hero, one on every priced item, one in the closing section",
+   "widths": [
+    1440,
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "cta"
+   ],
+   "wheres": [
+    "main#top > section.hero.hero--centred"
+   ],
+   "reason": "the client asked to take the hero's two buttons (Pedir una demo, Ver precios) and the plans line out, so the hero shows the headline, the lead and Pulpi, the mascot, at work; the main action stays one tap away in the nav (Pedir una demo, on every screen) and in the closing demo section"
+  },
+  {
+   "check": "phone-number",
+   "where": "div.wrap.grid > div.group.vx-preg__txt > p.vx-preg__sub > a \"https://wa.me/595994450320?text=Hola%2C%\"",
+   "msg": "a WhatsApp link calls a number in a real dialable format: \"https://wa.me/595994450320?text=Hola%2C%\"; a visitor can dial it and reach a stranger (and 1 more like it: div.grid.vx-foot__places > div.span-4:nth-of-type(2) > p > a)",
+   "fix": "drop the number and its tel: link (a \"Request a call\" form may stand in), unless the brief gives the number",
+   "widths": [
+    1440
+   ],
+   "from": "consistency",
+   "ids": [
+    "phone-number"
+   ],
+   "wheres": [
+    "div.wrap.grid > div.group.vx-preg__txt > p.vx-preg__sub > a \"https://wa.me/595994450320?text=Hola%2C%\""
+   ],
+   "reason": "the number is the client's own: the brief gives it (0994 450 320, Paraguay, +595 994 450 320) and asks that the demo requests and the contact go to that WhatsApp; the two Escribinos por WhatsApp links (the questions and the footer, told as one finding) open a chat with a written message, as the brief asks"
+  },
+  {
+   "check": "row-lines",
+   "where": "section#integraciones > div.wrap > figure.vx-int__rail.fill > div.mo-mq__rail \"OpenAIGoogle MapsPostgreSQL ElevenLabsNo\"",
+   "msg": "a clipped carousel: its window runs 0-1440px, not on the container at 80-1360px; 1 item cut at rest (SR-7)",
+   "fix": "show every item inside the container, or stack them: no sideways scroller, no half-cut carousel",
+   "widths": [
+    1440
+   ],
+   "from": "consistency",
+   "ids": [
+    "row-lines"
+   ],
+   "wheres": [
+    "section#integraciones > div.wrap > figure.vx-int__rail.fill > div.mo-mq__rail \"OpenAIGoogle MapsPostgreSQL ElevenLabsNo\""
+   ],
+   "reason": "the kit's own marquee-row moment (assets/moments/marquee-row/moment.css): its rail clips the running track and its aria-hidden copy behind an edge mask by design, so a column of tiles is always part-way through an edge; the client asked for an animated logo carousel running the full width of the screen on a computer (the Integrates reference), so its window runs 0-1440px, past the container; three rows of tiles move as one; it keeps running (the client asked for every animation to stay animated), and on a phone or under reduced motion the logos stand still in a grid inside the container"
+  },
+  {
+   "check": "hero-lines",
+   "where": "section.hero h1",
+   "msg": "the check fills the h1 to 36 characters (this hero's maxChars in heroes.json), not the page's own: it takes 4 lines at 390, 3 at most",
+   "fix": "the check fills the h1 to this hero's maxChars, not your own: take the next type pairing the deal printed (start.mjs); when the h1 is final and fits, waive it (target: section.hero h1)",
+   "widths": [
+    390
+   ],
+   "from": "layout",
+   "ids": [
+    "hero-lines"
+   ],
+   "wheres": [
+    "section.hero h1"
+   ],
+   "reason": "the h1 is final (33 characters, the headline of the hero the client chose): it takes 2 lines at 1440 and 3 at 390 inside the first screen; only the 36-character stress fill takes 4 at 390"
+  }
+ ],
+ "warnCount": 33,
+ "at": "2026-12-14T21:25:09.759Z",
+ "doneReason": "El cliente pidio transiciones al bajar: 'ponerle trancisiones mientras scrolleamos hacia abajo... como cuando pasamos de una imagen a otra en powerpoint, de desvanecimiento pero que aparezca'. Las unicas FAIL abiertas son scroll-reveal, que es justo lo pedido."
+}

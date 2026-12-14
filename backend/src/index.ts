@@ -8,7 +8,7 @@ async function bootstrap(): Promise<void> {
   const env = loadAndValidateEnv();
 
   // 2. Inicialización del servidor Fastify blindado
-  const app = await buildServer(env);
+  const app = await buildServer(env, { startBackgroundJobs: true });
 
   // 3. Cierre limpio de conexiones (Graceful Shutdown)
   const shutdown = async (signal: string) => {

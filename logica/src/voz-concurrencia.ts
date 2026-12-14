@@ -30,11 +30,56 @@ export type VozUtilizadaTipoOperativo =
 
 export type SentimientoLlamadaOperativo = "POSITIVO" | "NEUTRO" | "NEGATIVO";
 
+/** Estilo de habla de la MISMA voz (ajustes de ElevenLabs + tono del prompt). */
+export type EstiloVozOperativo = "ALEGRE" | "NORMAL" | "SERIO";
+
+export const ESTILOS_VOZ: readonly EstiloVozOperativo[] = Object.freeze([
+  "ALEGRE",
+  "NORMAL",
+  "SERIO"
+]);
+
+export type TipoVozCatalogoOperativo = "OFICIAL" | "CLIENTE";
+export type EstadoVozCatalogoOperativo =
+  | "PROCESANDO"
+  | "ACTIVA"
+  | "ERROR"
+  | "ARCHIVADA";
+
+/** Entrada mínima de una voz del catálogo para resolver la voz activa (server-side). */
+export interface VozCatalogoResolverInput {
+  readonly id: string;
+  readonly nombre: string;
+  readonly tipo: TipoVozCatalogoOperativo;
+  readonly elevenlabs_voice_id: string;
+  readonly organizacion_id: string | null;
+  readonly estado: EstadoVozCatalogoOperativo;
+}
+
+export interface AjustesVozElevenLabs {
+  readonly estabilidad: number;
+  readonly similitud: number;
+  /** Parámetro `style` de ElevenLabs (exageración expresiva 0..1). */
+  readonly expresividad: number;
+  readonly velocidad: number;
+}
+
 export interface PlanCapacidadVozConfig {
   readonly vozTelefonica: boolean;
   readonly vozPersonalizada: boolean;
   readonly minutosIncluidos: number;
   readonly maxLlamadasSimultaneas: number;
+  /** Conversaciones de chat por mes (un cliente que escribe en un día). */
+  readonly conversacionesIncluidas: number;
+  /** Precios comerciales en centavos de dólar (US$ 229 = 22900). Siempre + IVA. */
+  readonly precioMensualCents: number;
+  readonly instalacionCents: number;
+  /** La instalación se cobra en cuotas junto con las primeras mensualidades. */
+  readonly cuotasInstalacion: number;
+  readonly precioConversacionExtraCents: number;
+  readonly precioMinutoExtraCents: number;
+  readonly precioLineaExtraCents: number;
+  readonly precioSucursalExtraCents: number;
 }
 
 export type MatrizPlanesVozConfig = Readonly<
@@ -42,23 +87,50 @@ export type MatrizPlanesVozConfig = Readonly<
 >;
 
 export const DEFAULT_PLANES_CONFIG_VOZ: MatrizPlanesVozConfig = Object.freeze({
+  // Start
   ESENCIAL: Object.freeze({
     vozTelefonica: false,
     vozPersonalizada: false,
     minutosIncluidos: 0,
-    maxLlamadasSimultaneas: 0
+    maxLlamadasSimultaneas: 0,
+    conversacionesIncluidas: 1000,
+    precioMensualCents: 5900,
+    instalacionCents: 20000,
+    cuotasInstalacion: 2,
+    precioConversacionExtraCents: 5,
+    precioMinutoExtraCents: 0,
+    precioLineaExtraCents: 0,
+    precioSucursalExtraCents: 2900
   }),
+  // Plus
   PRO: Object.freeze({
     vozTelefonica: true,
     vozPersonalizada: false,
     minutosIncluidos: 300,
-    maxLlamadasSimultaneas: 1
+    maxLlamadasSimultaneas: 1,
+    conversacionesIncluidas: 3000,
+    precioMensualCents: 22900,
+    instalacionCents: 30000,
+    cuotasInstalacion: 2,
+    precioConversacionExtraCents: 5,
+    precioMinutoExtraCents: 45,
+    precioLineaExtraCents: 2500,
+    precioSucursalExtraCents: 2900
   }),
+  // Signature
   ENTERPRISE: Object.freeze({
     vozTelefonica: true,
     vozPersonalizada: true,
     minutosIncluidos: 1000,
-    maxLlamadasSimultaneas: 5
+    maxLlamadasSimultaneas: 5,
+    conversacionesIncluidas: 8000,
+    precioMensualCents: 54900,
+    instalacionCents: 45000,
+    cuotasInstalacion: 3,
+    precioConversacionExtraCents: 5,
+    precioMinutoExtraCents: 40,
+    precioLineaExtraCents: 2500,
+    precioSucursalExtraCents: 2900
   })
 });
 
@@ -73,6 +145,7 @@ export interface ConfigGlobalVozInput {
 }
 
 export interface OrganizacionPlanVozInput {
+  readonly id?: string;
   readonly plan: PlanSaaS;
   readonly habilitar_voz_telefonica?: boolean | null;
   readonly usa_voz_personalizada?: boolean;
@@ -80,6 +153,9 @@ export interface OrganizacionPlanVozInput {
   readonly limite_minutos_voz?: number | null;
   readonly minutos_voz_usados_mes?: number | null;
   readonly elevenlabs_voice_id_org?: string | null;
+  /** Voz elegida del catálogo (requiere `include: { voz_catalogo: true }`). */
+  readonly voz_catalogo?: VozCatalogoResolverInput | null;
+  readonly estilo_voz?: EstiloVozOperativo | null;
 }
 
 export interface SucursalVozInput {
@@ -136,8 +212,12 @@ export interface VozActivaResuelta {
   readonly voiceId: string;
   readonly nombre: string;
   readonly origen: "SUCURSAL" | "ORGANIZACION" | "GLOBAL_VOXLY";
+  /** Id de la voz del catálogo usada (null si vino de IDs heredados o del global). */
+  readonly vozCatalogoId: string | null;
+  readonly estilo: EstiloVozOperativo;
   readonly estabilidad: number;
   readonly similitud: number;
+  readonly expresividad: number;
   readonly velocidad: number;
 }
 
@@ -145,6 +225,7 @@ export interface ContextoSucursalVozInput {
   readonly organizacionNombre: string;
   readonly sucursalNombre: string;
   readonly nivelFormalidad: NivelFormalidadBot;
+  readonly estiloVoz?: EstiloVozOperativo | null;
   readonly nombreAsistente?: string | null;
   readonly saludoVozPersonalizado?: string | null;
   readonly despedidaVozPersonalizada?: string | null;
@@ -176,32 +257,29 @@ function parseSinglePlanEntry(
     return fallback;
   }
   const rec = raw as Record<string, unknown>;
-  const vozTelefonica =
-    typeof rec["vozTelefonica"] === "boolean"
-      ? rec["vozTelefonica"]
-      : fallback.vozTelefonica;
-  const vozPersonalizada =
-    typeof rec["vozPersonalizada"] === "boolean"
-      ? rec["vozPersonalizada"]
-      : fallback.vozPersonalizada;
-  const minutosIncluidos =
-    typeof rec["minutosIncluidos"] === "number" &&
-    Number.isFinite(rec["minutosIncluidos"]) &&
-    rec["minutosIncluidos"] >= 0
-      ? Math.round(rec["minutosIncluidos"])
-      : fallback.minutosIncluidos;
-  const maxLlamadasSimultaneas =
-    typeof rec["maxLlamadasSimultaneas"] === "number" &&
-    Number.isFinite(rec["maxLlamadasSimultaneas"]) &&
-    rec["maxLlamadasSimultaneas"] >= 0
-      ? Math.round(rec["maxLlamadasSimultaneas"])
-      : fallback.maxLlamadasSimultaneas;
+  const bool = (key: keyof PlanCapacidadVozConfig): boolean =>
+    typeof rec[key] === "boolean" ? (rec[key] as boolean) : (fallback[key] as boolean);
+  // Números enteros >= 0; si falta (config guardada antes de esta versión) usa el valor por defecto.
+  const entero = (key: keyof PlanCapacidadVozConfig, minimo = 0): number => {
+    const v = rec[key];
+    return typeof v === "number" && Number.isFinite(v) && v >= minimo
+      ? Math.round(v)
+      : (fallback[key] as number);
+  };
 
   return {
-    vozTelefonica,
-    vozPersonalizada,
-    minutosIncluidos,
-    maxLlamadasSimultaneas
+    vozTelefonica: bool("vozTelefonica"),
+    vozPersonalizada: bool("vozPersonalizada"),
+    minutosIncluidos: entero("minutosIncluidos"),
+    maxLlamadasSimultaneas: entero("maxLlamadasSimultaneas"),
+    conversacionesIncluidas: entero("conversacionesIncluidas"),
+    precioMensualCents: entero("precioMensualCents"),
+    instalacionCents: entero("instalacionCents"),
+    cuotasInstalacion: entero("cuotasInstalacion", 1),
+    precioConversacionExtraCents: entero("precioConversacionExtraCents"),
+    precioMinutoExtraCents: entero("precioMinutoExtraCents"),
+    precioLineaExtraCents: entero("precioLineaExtraCents"),
+    precioSucursalExtraCents: entero("precioSucursalExtraCents")
   };
 }
 
@@ -356,12 +434,149 @@ export function evaluarAdmisionLlamada(
   });
 }
 
+function clamp01(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(1, Math.max(0, value));
+}
+
+function redondear2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+/**
+ * Normaliza cualquier valor desconocido a un estilo válido (NORMAL por defecto).
+ */
+export function normalizarEstiloVoz(raw: unknown): EstiloVozOperativo {
+  return raw === "ALEGRE" || raw === "SERIO" || raw === "NORMAL"
+    ? raw
+    : "NORMAL";
+}
+
+/**
+ * Ajustes de ElevenLabs para un estilo, partiendo de la base global editable en HQ.
+ * - NORMAL: la base global tal cual (los sliders de HQ siguen mandando).
+ * - ALEGRE: menos estabilidad (más variación), más expresividad, un poco más rápida.
+ * - SERIO: más estabilidad, cero exageración, un poco más pausada.
+ */
+export function ajustesPorEstiloVoz(
+  estilo: EstiloVozOperativo,
+  base?: {
+    readonly estabilidad?: number | null | undefined;
+    readonly similitud?: number | null | undefined;
+    readonly velocidad?: number | null | undefined;
+  } | null
+): AjustesVozElevenLabs {
+  const estabilidadBase = clamp01(base?.estabilidad ?? 0.55);
+  const similitudBase = clamp01(base?.similitud ?? 0.8);
+  const velocidadBase = Math.min(1.2, Math.max(0.7, base?.velocidad ?? 1.0));
+
+  switch (estilo) {
+    case "ALEGRE":
+      return Object.freeze({
+        estabilidad: redondear2(clamp01(estabilidadBase - 0.2)),
+        similitud: redondear2(similitudBase),
+        expresividad: 0.45,
+        velocidad: redondear2(Math.min(1.2, velocidadBase * 1.05))
+      });
+    case "SERIO":
+      return Object.freeze({
+        estabilidad: redondear2(clamp01(estabilidadBase + 0.2)),
+        similitud: redondear2(clamp01(similitudBase + 0.05)),
+        expresividad: 0,
+        velocidad: redondear2(Math.max(0.7, velocidadBase * 0.95))
+      });
+    case "NORMAL":
+    default:
+      return Object.freeze({
+        estabilidad: redondear2(estabilidadBase),
+        similitud: redondear2(similitudBase),
+        expresividad: 0.15,
+        velocidad: redondear2(velocidadBase)
+      });
+  }
+}
+
+/**
+ * Línea de tono para el prompt telefónico: acompaña el estilo de la voz con la forma de hablar.
+ */
+export function instruccionTonoPorEstilo(estilo: EstiloVozOperativo): string {
+  switch (estilo) {
+    case "ALEGRE":
+      return "ESTILO DE VOZ [ALEGRE]: Sonreí al hablar y transmití entusiasmo y buena energía, con expresiones cálidas como «excelente elección», sin exagerar.";
+    case "SERIO":
+      return "ESTILO DE VOZ [SERIO]: Hablá con calma, de forma pausada, sobria y profesional; evitá exclamaciones y bromas.";
+    case "NORMAL":
+    default:
+      return "ESTILO DE VOZ [NORMAL]: Hablá de forma amable, natural y cercana, con ritmo tranquilo.";
+  }
+}
+
+/**
+ * Nombre comercial visible de cada plan (el enum interno no cambia).
+ */
+export function etiquetaPlan(plan: PlanSaaS): string {
+  switch (plan) {
+    case "ESENCIAL":
+      return "Start";
+    case "PRO":
+      return "Plus";
+    case "ENTERPRISE":
+      return "Signature";
+    default:
+      return String(plan);
+  }
+}
+
+/**
+ * El plan Start no incluye audios del bot en WhatsApp: los audios van atados a la capacidad de voz.
+ */
+export function puedeUsarAudioWhatsApp(
+  capacidades: Pick<CapacidadesPlanResueltas, "puedeUsarVozTelefonica">
+): boolean {
+  return capacidades.puedeUsarVozTelefonica;
+}
+
+/**
+ * Indica si una voz del catálogo puede ser elegida/usada por una organización según su plan.
+ */
+export function evaluarVozCatalogoParaOrganizacion(
+  voz: VozCatalogoResolverInput,
+  org: OrganizacionPlanVozInput,
+  configGlobal?: ConfigGlobalVozInput | null
+): { readonly permitida: boolean; readonly motivo: string | null } {
+  if (voz.estado !== "ACTIVA") {
+    return { permitida: false, motivo: "La voz no está activa todavía." };
+  }
+  const capacidades = resolverCapacidadesPlan(org, configGlobal);
+  if (!capacidades.puedeUsarVozTelefonica) {
+    return {
+      permitida: false,
+      motivo: `Tu plan ${etiquetaPlan(org.plan)} no incluye voz. Disponible desde el plan Plus.`
+    };
+  }
+  if (voz.tipo === "OFICIAL") {
+    return { permitida: true, motivo: null };
+  }
+  if (!org.id || voz.organizacion_id !== org.id) {
+    return { permitida: false, motivo: "Esta voz pertenece a otro cliente." };
+  }
+  if (!(capacidades.puedeUsarVozPersonalizada || org.usa_voz_personalizada)) {
+    return {
+      permitida: false,
+      motivo: "La voz propia está disponible en el plan Signature."
+    };
+  }
+  return { permitida: true, motivo: null };
+}
+
 /**
  * 3. `resolverVozActiva(org, sucursal, configGlobal, defaultEnvVoiceId)`:
  * Selecciona la voz exacta de ElevenLabs respetando jerarquía:
- *   1) Voz personalizada de Sucursal (si está autorizada y activa)
- *   2) Voz personalizada de Organización (si está autorizada y cargada)
- *   3) Voz Predeterminada Global de Voxly (ConfiguracionGlobalVoz -> fallback .env)
+ *   1) Voz personalizada de Sucursal asignada por el admin (si está autorizada y activa)
+ *   2) Voz elegida del catálogo por la Organización (oficial, o propia si el plan lo permite)
+ *   3) Voz personalizada heredada de Organización (`elevenlabs_voice_id_org`)
+ *   4) Voz Predeterminada Global de Voxly (ConfiguracionGlobalVoz -> fallback .env)
+ * El estilo (ALEGRE/NORMAL/SERIO) ajusta estabilidad, expresividad y velocidad de esa misma voz.
  */
 export function resolverVozActiva(
   org: OrganizacionPlanVozInput,
@@ -370,29 +585,63 @@ export function resolverVozActiva(
   defaultEnvVoiceId: string
 ): VozActivaResuelta {
   const capacidades = resolverCapacidadesPlan(org, configGlobal);
-  const estabilidad = configGlobal?.voz_estabilidad ?? 0.55;
-  const similitud = configGlobal?.voz_similitud ?? 0.8;
-  const velocidad = configGlobal?.voz_velocidad ?? 1.0;
+  const estilo = normalizarEstiloVoz(org.estilo_voz);
+  const ajustes = ajustesPorEstiloVoz(estilo, {
+    estabilidad: configGlobal?.voz_estabilidad,
+    similitud: configGlobal?.voz_similitud,
+    velocidad: configGlobal?.voz_velocidad
+  });
+  const comun = {
+    estilo,
+    estabilidad: ajustes.estabilidad,
+    similitud: ajustes.similitud,
+    expresividad: ajustes.expresividad,
+    velocidad: ajustes.velocidad
+  };
 
   const permitePersonalizada =
     capacidades.puedeUsarVozPersonalizada || Boolean(org.usa_voz_personalizada);
 
-  if (permitePersonalizada) {
-    const branchVoiceId = sucursal?.elevenlabs_voice_id?.trim() ?? "";
-    if (sucursal?.usa_voz_personalizada_sucursal && branchVoiceId.length > 0) {
+  const branchVoiceId = sucursal?.elevenlabs_voice_id?.trim() ?? "";
+
+  if (
+    permitePersonalizada &&
+    sucursal?.usa_voz_personalizada_sucursal &&
+    branchVoiceId.length > 0
+  ) {
+    return Object.freeze({
+      tipo: "PERSONALIZADA_CLIENTE",
+      voiceId: branchVoiceId,
+      nombre:
+        sucursal.voz_personalizada_nombre?.trim() ||
+        "Voz Personalizada de Sucursal",
+      origen: "SUCURSAL",
+      vozCatalogoId: null,
+      ...comun
+    });
+  }
+
+  const vozCatalogo = org.voz_catalogo ?? null;
+  if (vozCatalogo && vozCatalogo.elevenlabs_voice_id.trim().length > 0) {
+    const evaluacion = evaluarVozCatalogoParaOrganizacion(
+      vozCatalogo,
+      org,
+      configGlobal
+    );
+    if (evaluacion.permitida) {
+      const esPropia = vozCatalogo.tipo === "CLIENTE";
       return Object.freeze({
-        tipo: "PERSONALIZADA_CLIENTE",
-        voiceId: branchVoiceId,
-        nombre:
-          sucursal.voz_personalizada_nombre?.trim() ||
-          "Voz Personalizada de Sucursal",
-        origen: "SUCURSAL",
-        estabilidad,
-        similitud,
-        velocidad
+        tipo: esPropia ? "PERSONALIZADA_CLIENTE" : "PREDETERMINADA_VOXLY",
+        voiceId: vozCatalogo.elevenlabs_voice_id.trim(),
+        nombre: vozCatalogo.nombre,
+        origen: esPropia ? "ORGANIZACION" : "GLOBAL_VOXLY",
+        vozCatalogoId: vozCatalogo.id,
+        ...comun
       });
     }
+  }
 
+  if (permitePersonalizada) {
     const orgVoiceId = org.elevenlabs_voice_id_org?.trim() ?? "";
     if (orgVoiceId.length > 0) {
       return Object.freeze({
@@ -402,9 +651,8 @@ export function resolverVozActiva(
           sucursal?.voz_personalizada_nombre?.trim() ||
           "Voz Personalizada de Marca",
         origen: "ORGANIZACION",
-        estabilidad,
-        similitud,
-        velocidad
+        vozCatalogoId: null,
+        ...comun
       });
     }
 
@@ -416,9 +664,8 @@ export function resolverVozActiva(
           sucursal?.voz_personalizada_nombre?.trim() ||
           "Voz Personalizada de Sucursal",
         origen: "SUCURSAL",
-        estabilidad,
-        similitud,
-        velocidad
+        vozCatalogoId: null,
+        ...comun
       });
     }
   }
@@ -434,9 +681,8 @@ export function resolverVozActiva(
     nombre:
       configGlobal?.voz_predeterminada_nombre?.trim() || "Voz Oficial Voxly",
     origen: "GLOBAL_VOXLY",
-    estabilidad,
-    similitud,
-    velocidad
+    vozCatalogoId: null,
+    ...comun
   });
 }
 
@@ -559,6 +805,7 @@ export function construirSystemPromptVoz(
     "=== IDENTIDAD TELEFÓNICA EN VIVO ===",
     identidad,
     formalidadTexto,
+    instruccionTonoPorEstilo(normalizarEstiloVoz(contextoSucursal.estiloVoz)),
     saludoHablado,
     despedidaHablada,
     "",

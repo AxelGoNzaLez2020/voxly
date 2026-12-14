@@ -197,6 +197,8 @@ export class VapiTelephonyClient implements VoiceTelephonyProvider {
         model: "eleven_flash_v2_5",
         stability: input.voiceConfig.estabilidad,
         similarityBoost: input.voiceConfig.similitud,
+        style: input.voiceConfig.expresividad ?? 0.15,
+        useSpeakerBoost: true,
         speed: input.voiceConfig.velocidad
       },
       stopSpeakingPlan: {
@@ -480,6 +482,13 @@ export class VapiTelephonyClient implements VoiceTelephonyProvider {
           ? root["motivo_fin"]
           : null;
 
+    // Costo total de la llamada que informa Vapi en el end-of-call-report (en dólares).
+    const costRaw = msg["cost"] ?? callObj["cost"];
+    const costUsd =
+      typeof costRaw === "number" && Number.isFinite(costRaw) && costRaw >= 0
+        ? costRaw
+        : null;
+
     const status =
       typeof msg["status"] === "string"
         ? msg["status"]
@@ -503,7 +512,8 @@ export class VapiTelephonyClient implements VoiceTelephonyProvider {
       transcriptMessages,
       summary,
       sentiment,
-      endedReason
+      endedReason,
+      costUsd
     };
   }
 }

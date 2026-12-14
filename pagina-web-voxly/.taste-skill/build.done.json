@@ -1,0 +1,11 @@
+{
+ "page": "index.html",
+ "url": null,
+ "root": null,
+ "kind": "software",
+ "category": "asistente con IA que atiende WhatsApp y llamadas de negocios y restaurantes: pedidos, reservas, carta, caja, cocina y ventas",
+ "primary": "Pedir una demo",
+ "rounds": 3,
+ "start": "2026-12-14T21:19:38.124Z",
+ "by": "gate.mjs --start"
+}

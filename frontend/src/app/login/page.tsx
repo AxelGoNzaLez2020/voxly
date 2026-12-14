@@ -40,6 +40,29 @@ function GoogleGIcon() {
   );
 }
 
+/** Teclado numérico: entrada con PIN para el equipo del local. */
+function PinPadIcon() {
+  return (
+    <svg
+      className="h-5 w-5 shrink-0"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <circle cx="6" cy="5" r="1.6" />
+      <circle cx="12" cy="5" r="1.6" />
+      <circle cx="18" cy="5" r="1.6" />
+      <circle cx="6" cy="11" r="1.6" />
+      <circle cx="12" cy="11" r="1.6" />
+      <circle cx="18" cy="11" r="1.6" />
+      <circle cx="6" cy="17" r="1.6" />
+      <circle cx="12" cy="17" r="1.6" />
+      <circle cx="18" cy="17" r="1.6" />
+      <circle cx="12" cy="22" r="1.4" />
+    </svg>
+  );
+}
+
 function CloseSvgIcon() {
   return (
     <svg
@@ -259,15 +282,32 @@ function LoginContent() {
             </button>
           </div>
 
-          {/* Enlace Discreto Centrado: Acceso rápido Caja / Cocina */}
-          <div className="mt-5 flex w-full justify-center">
+          {/* Separador entre las dos formas de entrar */}
+          <div className="mt-5 flex w-full items-center gap-3" aria-hidden="true">
+            <span className="h-px flex-1 bg-white/10" />
+            <span className="text-[11px] font-medium text-slate-500">o</span>
+            <span className="h-px flex-1 bg-white/10" />
+          </div>
+
+          {/* Entrada secundaria: equipo de Caja y Cocina con PIN */}
+          <div className="mt-5 w-full">
             <button
               type="button"
               onClick={() => router.push("/acceso-pin")}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-400 transition-colors hover:text-[#007BFF] active:scale-[0.98]"
+              disabled={isLoading}
+              className="group flex min-h-[50px] w-full items-center gap-3.5 rounded-xl border border-white/10 bg-white/[0.03] px-5 py-3 text-left transition-colors duration-200 hover:border-[#007BFF]/45 hover:bg-[#007BFF]/[0.06] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
             >
-              <span className="h-1.5 w-1.5 rounded-full bg-[#007BFF]" />
-              <span>Acceso rápido Caja / Cocina</span>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#007BFF]/10 text-[#3B9BFF] transition-colors group-hover:bg-[#007BFF]/20">
+                <PinPadIcon />
+              </span>
+              <span className="flex min-w-0 flex-col">
+                <span className="text-sm font-semibold text-white">
+                  Entrar a Caja o Cocina
+                </span>
+                <span className="text-xs text-slate-400">
+                  Con el PIN del local
+                </span>
+              </span>
             </button>
           </div>
         </section>

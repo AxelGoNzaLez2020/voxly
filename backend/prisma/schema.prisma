@@ -42,6 +42,8 @@ enum ConceptoPagoSaaS {
   SUCURSAL_EXTRA
   EXCEDENTE_MINUTOS
   VOZ_PERSONALIZADA
+  EXCEDENTE_CHAT
+  LINEA_EXTRA
 }
 
 enum ModoAudioWhatsApp {
@@ -164,6 +166,29 @@ enum VozUtilizadaTipo {
   PERSONALIZADA_CLIENTE
 }
 
+enum EstiloVoz {
+  ALEGRE
+  NORMAL
+  SERIO
+}
+
+enum GeneroVoz {
+  MASCULINA
+  FEMENINA
+}
+
+enum TipoVozCatalogo {
+  OFICIAL
+  CLIENTE
+}
+
+enum EstadoVozCatalogo {
+  PROCESANDO
+  ACTIVA
+  ERROR
+  ARCHIVADA
+}
+
 enum SentimientoLlamada {
   POSITIVO
   NEUTRO
@@ -185,38 +210,79 @@ model ConfiguracionGlobalVoz {
   @@map("configuracion_global_voz")
 }
 
+/// 0.b VozCatalogo (Voces oficiales Voxly para planes con voz + voces clonadas exclusivas por cliente)
+/// ⚠️ SEGURIDAD: `elevenlabs_voice_id` jamás se expone al frontend del restaurante.
+model VozCatalogo {
+  id                           String            @id @default(uuid()) @db.Uuid
+  nombre                       String
+  genero                       GeneroVoz
+  tipo                         TipoVozCatalogo
+  descripcion                  String?
+  elevenlabs_voice_id          String            @unique
+  organizacion_id              String?           @db.Uuid
+  estado                       EstadoVozCatalogo @default(ACTIVA)
+  orden                        Int               @default(0)
+  error_detalle                String?
+  consentimiento_confirmado_at DateTime?
+  consentimiento_usuario_id    String?           @db.Uuid
+  createdAt                    DateTime          @default(now()) @map("created_at")
+  updatedAt                    DateTime          @updatedAt @map("updated_at")
+
+  organizacion            Organizacion?  @relation("VocesPropiasOrganizacion", fields: [organizacion_id], references: [id], onDelete: Cascade)
+  organizaciones_que_usan Organizacion[] @relation("VozSeleccionadaOrganizacion")
+
+  @@index([tipo, estado])
+  @@index([organizacion_id])
+  @@map("voces_catalogo")
+}
+
 /// 1. Organizacion (La Marca / Restaurante que paga la suscripción SaaS)
 model Organizacion {
-  id                     String            @id @default(uuid()) @db.Uuid
-  nombre                 String
-  slug                   String            @unique
-  rubro                  RubroOrganizacion @default(GASTRONOMIA)
-  ruc_empresa            String?
-  telefono_contacto      String
-  moneda                 String            @default("PYG")
-  zona_horaria           String            @default("America/Asuncion")
-  modo_canales           ModoCanales       @default(POR_SUCURSAL)
+  id                String            @id @default(uuid()) @db.Uuid
+  nombre            String
+  slug              String            @unique
+  rubro             RubroOrganizacion @default(GASTRONOMIA)
+  ruc_empresa       String?
+  telefono_contacto String
+  moneda            String            @default("PYG")
+  zona_horaria      String            @default("America/Asuncion")
+  modo_canales      ModoCanales       @default(POR_SUCURSAL)
 
-  // Plan y Control SaaS
-  plan                   PlanSaaS          @default(PRO)
-  precio_mensual         Int               @default(350000)
-  moneda_cobro           String            @default("PYG")
-  dia_vencimiento        Int               @default(5)
-  limite_minutos_voz     Int               @default(300)
-  minutos_voz_usados_mes Int               @default(0)
-  activo                 Boolean           @default(true)
-  notas_internas         String?           @db.Text
+  // Plan y Control SaaS. Con moneda_cobro "USD" los montos van en centavos de dólar.
+  plan                   PlanSaaS @default(PRO)
+  /// null = sigue el precio del plan (HQ → Bots, Voces y Planes); con valor = precio personalizado.
+  precio_mensual         Int?
+  moneda_cobro           String   @default("USD")
+  dia_vencimiento        Int      @default(5)
+  /// null = sigue los minutos del plan; con valor = límite personalizado.
+  limite_minutos_voz     Int?
+  minutos_voz_usados_mes Int      @default(0)
+
+  // Facturación por uso (Fase 7): null en el límite = el del plan
+  limite_conversaciones_mes Int?
+  instalacion_total         Int     @default(0)
+  instalacion_cuotas        Int     @default(1)
+  /// Mes (YYYY-MM) al que pertenecen los contadores de consumo actuales.
+  periodo_consumo           String?
+  activo                 Boolean  @default(true)
+  notas_internas         String?  @db.Text
 
   // Identidad, Voz Oficial/Personalizada y Personalidad del Bot (Fase 3)
-  logo_url                 String?             @db.Text
-  usa_voz_personalizada    Boolean             @default(false)
-  costo_addon_voz          Int                 @default(0)
-  elevenlabs_voice_id_org  String?
-  modo_audio_whatsapp      ModoAudioWhatsApp   @default(ESPEJO_AUDIO)
-  nivel_formalidad         NivelFormalidadBot  @default(PROFESIONAL_CERCANO)
-  nivel_emojis             NivelEmojisBot      @default(NINGUNO)
-  nombre_asistente         String?
-  ritmo_humano_seg         Int                 @default(3)
+  logo_url                String?            @db.Text
+  usa_voz_personalizada   Boolean            @default(false)
+  costo_addon_voz         Int                @default(0)
+  elevenlabs_voice_id_org String?
+  modo_audio_whatsapp     ModoAudioWhatsApp  @default(ESPEJO_AUDIO)
+  nivel_formalidad        NivelFormalidadBot @default(PROFESIONAL_CERCANO)
+  nivel_emojis            NivelEmojisBot     @default(NINGUNO)
+  nombre_asistente        String?
+  ritmo_humano_seg        Int                @default(3)
+
+  // Voz elegida del catálogo (oficial o propia) + estilo de habla de la misma voz (Fase 6)
+  voz_catalogo_id String?       @db.Uuid
+  estilo_voz      EstiloVoz     @default(NORMAL)
+  voz_catalogo    VozCatalogo?  @relation("VozSeleccionadaOrganizacion", fields: [voz_catalogo_id], references: [id], onDelete: SetNull)
+  voces_propias   VozCatalogo[] @relation("VocesPropiasOrganizacion")
 
   // Control de Telefonía IA, Concurrencia Escalable y Overrides Comerciales (Fase 4)
   habilitar_voz_telefonica       Boolean?
@@ -224,8 +290,8 @@ model Organizacion {
   politica_exceso_minutos        PoliticaExcesoMinutos        @default(DESVIAR_HUMANO)
   politica_desborde_concurrencia PoliticaDesbordeConcurrencia @default(DESVIAR_HUMANO)
 
-  createdAt              DateTime          @default(now()) @map("created_at")
-  updatedAt              DateTime          @updatedAt @map("updated_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   sucursales     Sucursal[]
   usuarios       Usuario[]
@@ -251,69 +317,71 @@ model Organizacion {
 
 /// 2. Sucursal (1 o múltiples locales físicos dentro de una Organización)
 model Sucursal {
-  id                          String   @id @default(uuid()) @db.Uuid
-  organizacion_id             String   @db.Uuid
-  nombre                      String
+  id                  String  @id @default(uuid()) @db.Uuid
+  organizacion_id     String  @db.Uuid
+  nombre              String
   /// Código corto y legible para acceso por PIN en Caja y Cocina (ej. CABRERA-01)
-  codigo_acceso               String?  @unique
-  direccion                   String?
-  ciudad                      String?
-  ubicacion_maps_url          String?
-  telefono_local              String?
-  telefono_emergencia         String?
-  es_casa_matriz              Boolean  @default(false)
+  codigo_acceso       String? @unique
+  direccion           String?
+  ciudad              String?
+  ubicacion_maps_url  String?
+  telefono_local      String?
+  telefono_emergencia String?
+  es_casa_matriz      Boolean @default(false)
 
   // Configuración Operativa, Carta PDF y PINs Hasheados (Fase 2)
   menu_pdf_url                String?
-  permite_cancelacion_cliente Boolean  @default(true)
-  minutos_limite_cancelacion  Int      @default(5)
+  /// Fotos de la carta guardadas para que el bot las envíe (nombres de archivo en uploads/menus/<org>/<sucursal>/carta)
+  menu_fotos_json             Json?
+  permite_cancelacion_cliente Boolean @default(true)
+  minutos_limite_cancelacion  Int     @default(5)
   pin_caja_hash               String?
   pin_cocina_hash             String?
 
   // Configuración de Reservas y Sincronización con Google Calendar (Fase 2.5)
-  acepta_reservas             Boolean  @default(true)
-  capacidad_maxima_reservas   Int      @default(40)
-  duracion_reserva_min        Int      @default(90)
-  horarios_reserva_json       Json?
-  google_calendar_id          String?
-  google_calendar_token_enc   String?  @db.Text
-  google_calendar_conectado   Boolean  @default(false)
+  acepta_reservas           Boolean @default(true)
+  capacidad_maxima_reservas Int     @default(40)
+  duracion_reserva_min      Int     @default(90)
+  horarios_reserva_json     Json?
+  google_calendar_id        String?
+  google_calendar_token_enc String? @db.Text
+  google_calendar_conectado Boolean @default(false)
 
   // Canales y Credenciales por Sucursal
-  evolution_instance          String?  @unique
-  evolution_token_enc         String?  @db.Text
-  whatsapp_conectado          Boolean  @default(false)
-  whatsapp_numero             String?
-  vapi_assistant_id           String?
-  elevenlabs_voice_id         String?
+  evolution_instance  String? @unique
+  evolution_token_enc String? @db.Text
+  whatsapp_conectado  Boolean @default(false)
+  whatsapp_numero     String?
+  vapi_assistant_id   String?
+  elevenlabs_voice_id String?
 
   // Cerebro Vivo del Local: Datos Operativos del Dueño (Fase 3)
-  acepta_delivery             Boolean  @default(true)
-  acepta_retiro               Boolean  @default(true)
-  emite_factura_ruc           Boolean  @default(true)
-  datos_transferencia         String?  @db.Text
-  horarios_atencion_json      Json?
-  instrucciones_extra_local   String?  @db.Text
+  acepta_delivery           Boolean @default(true)
+  acepta_retiro             Boolean @default(true)
+  emite_factura_ruc         Boolean @default(true)
+  datos_transferencia       String? @db.Text
+  horarios_atencion_json    Json?
+  instrucciones_extra_local String? @db.Text
 
   // Configuración Dedicada por Canal: Chatbot WhatsApp y Bot de Llamadas (Fase 4)
-  bot_whatsapp_activo            Boolean  @default(true)
-  saludo_whatsapp_personalizado  String?  @db.Text
-  notif_whatsapp_pedidos         Boolean  @default(true)
-  notif_whatsapp_reservas        Boolean  @default(true)
-  bot_voz_activo                 Boolean  @default(true)
+  bot_whatsapp_activo            Boolean @default(true)
+  saludo_whatsapp_personalizado  String? @db.Text
+  notif_whatsapp_pedidos         Boolean @default(true)
+  notif_whatsapp_reservas        Boolean @default(true)
+  bot_voz_activo                 Boolean @default(true)
   telefono_voz_ia                String?
   vapi_phone_number_id           String?
-  usa_voz_personalizada_sucursal Boolean  @default(false)
+  usa_voz_personalizada_sucursal Boolean @default(false)
   voz_personalizada_nombre       String?
-  saludo_voz_personalizado       String?  @db.Text
-  despedida_voz_personalizada    String?  @db.Text
-  puente_pdf_en_llamada          Boolean  @default(true)
-  puente_gps_en_llamada          Boolean  @default(true)
-  puente_resumen_alias_whatsapp  Boolean  @default(true)
+  saludo_voz_personalizado       String? @db.Text
+  despedida_voz_personalizada    String? @db.Text
+  puente_pdf_en_llamada          Boolean @default(true)
+  puente_gps_en_llamada          Boolean @default(true)
+  puente_resumen_alias_whatsapp  Boolean @default(true)
 
-  activo                      Boolean  @default(true)
-  createdAt                   DateTime @default(now()) @map("created_at")
-  updatedAt                   DateTime @updatedAt @map("updated_at")
+  activo    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   organizacion   Organizacion          @relation(fields: [organizacion_id], references: [id], onDelete: Restrict)
   usuarios       Usuario[]
@@ -335,17 +403,17 @@ model Sucursal {
 
 /// 3. Usuario (Lista Blanca Google OAuth: SUPER_ADMIN, DUENO o ENCARGADO)
 model Usuario {
-  id               String        @id @default(uuid()) @db.Uuid
-  email            String        @unique
+  id               String     @id @default(uuid()) @db.Uuid
+  email            String     @unique
   nombre           String
   avatar_url       String?
   rol              RolUsuario
-  activo           Boolean       @default(true)
-  organizacion_id  String?       @db.Uuid
-  sucursal_id      String?       @db.Uuid
+  activo           Boolean    @default(true)
+  organizacion_id  String?    @db.Uuid
+  sucursal_id      String?    @db.Uuid
   ultimo_acceso_at DateTime?
-  createdAt        DateTime      @default(now()) @map("created_at")
-  updatedAt        DateTime      @updatedAt @map("updated_at")
+  createdAt        DateTime   @default(now()) @map("created_at")
+  updatedAt        DateTime   @updatedAt @map("updated_at")
 
   organizacion       Organizacion? @relation(fields: [organizacion_id], references: [id], onDelete: Restrict)
   sucursal           Sucursal?     @relation(fields: [sucursal_id], references: [id], onDelete: Restrict)
@@ -365,7 +433,7 @@ model PagoSaaS {
   concepto          ConceptoPagoSaaS
   periodo_mes       String
   monto             Int
-  moneda            String           @default("PYG")
+  moneda            String           @default("USD")
   estado            EstadoPagoSaaS   @default(PENDIENTE)
   metodo_pago       MetodoPagoSaaS?
   comprobante_ref   String?
@@ -386,13 +454,13 @@ model PagoSaaS {
 
 /// 5. AuditLog (Bitácora inmutable de acciones críticas)
 model AuditLog {
-  id              String        @id @default(uuid()) @db.Uuid
-  actor_id        String        @db.Uuid
-  organizacion_id String?       @db.Uuid
+  id              String   @id @default(uuid()) @db.Uuid
+  actor_id        String   @db.Uuid
+  organizacion_id String?  @db.Uuid
   accion          String
   detalle_json    Json
   ip              String?
-  createdAt       DateTime      @default(now()) @map("created_at")
+  createdAt       DateTime @default(now()) @map("created_at")
 
   actor        Usuario       @relation(fields: [actor_id], references: [id], onDelete: Restrict)
   organizacion Organizacion? @relation(fields: [organizacion_id], references: [id], onDelete: SetNull)
@@ -414,6 +482,8 @@ model Producto {
   precio_venta    Int
   costo_insumo    Int      @default(0)
   disponible      Boolean  @default(true)
+  /// Plato quitado de la carta que tiene ventas: se oculta del menú y del bot, pero se conserva para los reportes
+  archivado       Boolean  @default(false)
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")
 
@@ -426,6 +496,7 @@ model Producto {
   @@index([sucursal_id])
   @@index([organizacion_id, sucursal_id, disponible])
   @@index([organizacion_id, sucursal_id, categoria])
+  @@index([organizacion_id, sucursal_id, archivado])
   @@map("productos")
 }
 
@@ -573,24 +644,24 @@ model ItemPedido {
 
 /// 11. Conversacion (Aislada por organizacion_id y sucursal_id + Control Takeover Fase 3)
 model Conversacion {
-  id                       String                @id @default(uuid()) @db.Uuid
-  organizacion_id          String                @db.Uuid
-  sucursal_id              String                @db.Uuid
-  cliente_id               String                @db.Uuid
+  id                       String         @id @default(uuid()) @db.Uuid
+  organizacion_id          String         @db.Uuid
+  sucursal_id              String         @db.Uuid
+  cliente_id               String         @db.Uuid
   canal                    CanalOperativo
   whatsapp_jid             String?
-  bot_pausado              Boolean               @default(false)
+  bot_pausado              Boolean        @default(false)
   bot_pausado_hasta        DateTime?
-  requiere_atencion_humana Boolean               @default(false)
-  ultimo_mensaje_at        DateTime              @default(now())
-  transcripcion            String?               @db.Text
+  requiere_atencion_humana Boolean        @default(false)
+  ultimo_mensaje_at        DateTime       @default(now())
+  transcripcion            String?        @db.Text
   audio_url                String?
   duracion_segundos        Int?
-  resumen_ia               String?               @db.Text
+  resumen_ia               String?        @db.Text
   sentimiento              String?
-  termino_en_pedido        Boolean               @default(false)
-  createdAt                DateTime              @default(now()) @map("created_at")
-  updatedAt                DateTime              @updatedAt @map("updated_at")
+  termino_en_pedido        Boolean        @default(false)
+  createdAt                DateTime       @default(now()) @map("created_at")
+  updatedAt                DateTime       @updatedAt @map("updated_at")
 
   organizacion Organizacion          @relation(fields: [organizacion_id], references: [id], onDelete: Restrict)
   sucursal     Sucursal              @relation(fields: [sucursal_id], references: [id], onDelete: Restrict)
@@ -621,6 +692,8 @@ model MensajeConversacion {
   lat             Float?
   lng             Float?
   whatsapp_msg_id String?                 @unique
+  /// Lo que nos costó generar esta respuesta del bot (IA + audio), en micro-dólares.
+  costo_usd_micros Int                    @default(0)
   createdAt       DateTime                @default(now()) @map("created_at")
 
   organizacion Organizacion @relation(fields: [organizacion_id], references: [id], onDelete: Restrict)
@@ -631,27 +704,28 @@ model MensajeConversacion {
   @@index([sucursal_id])
   @@index([conversacion_id])
   @@index([organizacion_id, sucursal_id, conversacion_id, createdAt])
+  @@index([organizacion_id, createdAt])
   @@map("mensajes_conversacion")
 }
 
 /// 12. Reserva (Aislada por organizacion_id y sucursal_id + Sincronización con Google Calendar)
 model Reserva {
-  id                String         @id @default(uuid()) @db.Uuid
-  organizacion_id   String         @db.Uuid
-  sucursal_id       String         @db.Uuid
-  cliente_id        String?        @db.Uuid
+  id                String        @id @default(uuid()) @db.Uuid
+  organizacion_id   String        @db.Uuid
+  sucursal_id       String        @db.Uuid
+  cliente_id        String?       @db.Uuid
   nombre_cliente    String
   telefono_cliente  String
   cantidad_personas Int
   fecha_hora_inicio DateTime
   fecha_hora_fin    DateTime
   zona_o_mesa       String?
-  canal             CanalReserva   @default(MANUAL)
-  estado            EstadoReserva  @default(CONFIRMADA)
+  canal             CanalReserva  @default(MANUAL)
+  estado            EstadoReserva @default(CONFIRMADA)
   notas             String?
   google_event_id   String?
-  createdAt         DateTime       @default(now()) @map("created_at")
-  updatedAt         DateTime       @updatedAt @map("updated_at")
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
 
   organizacion Organizacion @relation(fields: [organizacion_id], references: [id], onDelete: Restrict)
   sucursal     Sucursal     @relation(fields: [sucursal_id], references: [id], onDelete: Restrict)
@@ -712,6 +786,8 @@ model LlamadaVoz {
   pedido_id                     String?             @db.Uuid
   reserva_id                    String?             @db.Uuid
   acciones_puente_whatsapp_json Json?
+  /// Costo real de la llamada (informado por Vapi o estimado), en micro-dólares.
+  costo_usd_micros              Int                 @default(0)
   createdAt                     DateTime            @default(now()) @map("created_at")
   updatedAt                     DateTime            @updatedAt @map("updated_at")
 

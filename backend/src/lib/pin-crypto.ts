@@ -45,6 +45,30 @@ export function verifyOperationalPin(
   }
 }
 
+/** Igual que verifyOperationalPin pero sin bloquear el event loop (para el login público). */
+export async function verifyOperationalPinAsync(
+  pin: string,
+  storedHash: string | null | undefined
+): Promise<boolean> {
+  if (!storedHash) return false;
+  const clean = pin.trim();
+  if (!PIN_REGEX.test(clean)) return false;
+  const parts = storedHash.split(":");
+  if (parts.length !== 3 || parts[0] !== "scrypt_v1") return false;
+  const [, salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+  try {
+    const actualBuf = await new Promise<Buffer>((resolve, reject) =>
+      crypto.scrypt(clean, salt, SCRYPT_KEYLEN, (err, key) => (err ? reject(err) : resolve(key)))
+    );
+    const expectedBuf = Buffer.from(expectedHex, "hex");
+    if (actualBuf.length !== expectedBuf.length) return false;
+    return crypto.timingSafeEqual(actualBuf, expectedBuf);
+  } catch {
+    return false;
+  }
+}
+
 interface PinAttemptBucket {
   count: number;
   resetAtMs: number;
@@ -52,7 +76,31 @@ interface PinAttemptBucket {
 
 const PIN_MAX_ATTEMPTS = 5;
 const PIN_WINDOW_MS = 15 * 60 * 1000; // 15 minutos
+/**
+ * Tope por LOCAL sin importar la IP: aunque alguien rote IPs, no puede probar más de
+ * 30 PINs cada 15 minutos contra un mismo código de local.
+ */
+const PIN_MAX_ATTEMPTS_POR_LOCAL = 30;
 const attemptBuckets = new Map<string, PinAttemptBucket>();
+
+function claveLocal(codigoAcceso: string): string {
+  return `local:${codigoAcceso.trim().toUpperCase()}`;
+}
+
+function bucketVigente(key: string, now: number): PinAttemptBucket | null {
+  const bucket = attemptBuckets.get(key);
+  if (!bucket || now >= bucket.resetAtMs) return null;
+  return bucket;
+}
+
+function sumarIntento(key: string, now: number): void {
+  const bucket = bucketVigente(key, now);
+  if (!bucket) {
+    attemptBuckets.set(key, { count: 1, resetAtMs: now + PIN_WINDOW_MS });
+    return;
+  }
+  bucket.count += 1;
+}
 
 /**
  * Protección Anti-Fuerza Bruta para `/acceso-pin`:
@@ -64,9 +112,13 @@ export function checkPinRateLimit(
 ): { readonly allowed: boolean; readonly remainingAttempts: number } {
   const key = `${ip}:${codigoAcceso.trim().toUpperCase()}`;
   const now = Date.now();
-  const bucket = attemptBuckets.get(key);
+  const local = bucketVigente(claveLocal(codigoAcceso), now);
+  if (local && local.count >= PIN_MAX_ATTEMPTS_POR_LOCAL) {
+    return { allowed: false, remainingAttempts: 0 };
+  }
+  const bucket = bucketVigente(key, now);
 
-  if (!bucket || now >= bucket.resetAtMs) {
+  if (!bucket) {
     return { allowed: true, remainingAttempts: PIN_MAX_ATTEMPTS };
   }
 
@@ -81,19 +133,9 @@ export function checkPinRateLimit(
 }
 
 export function recordPinFailedAttempt(ip: string, codigoAcceso: string): void {
-  const key = `${ip}:${codigoAcceso.trim().toUpperCase()}`;
   const now = Date.now();
-  const bucket = attemptBuckets.get(key);
-
-  if (!bucket || now >= bucket.resetAtMs) {
-    attemptBuckets.set(key, {
-      count: 1,
-      resetAtMs: now + PIN_WINDOW_MS
-    });
-    return;
-  }
-
-  bucket.count += 1;
+  sumarIntento(`${ip}:${codigoAcceso.trim().toUpperCase()}`, now);
+  sumarIntento(claveLocal(codigoAcceso), now);
 }
 
 export function clearPinFailedAttempts(ip: string, codigoAcceso: string): void {

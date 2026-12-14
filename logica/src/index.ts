@@ -58,13 +58,25 @@ export {
 } from "./whatsapp-brain.js";
 
 export {
+  ajustesPorEstiloVoz,
   construirSystemPromptVoz,
   DEFAULT_PLANES_CONFIG_VOZ,
+  ESTILOS_VOZ,
+  etiquetaPlan,
   evaluarAdmisionLlamada,
+  evaluarVozCatalogoParaOrganizacion,
+  instruccionTonoPorEstilo,
+  normalizarEstiloVoz,
   normalizarMatrizPlanesVoz,
+  puedeUsarAudioWhatsApp,
   resolverCapacidadesPlan,
   resolverVozActiva,
+  type AjustesVozElevenLabs,
   type CapacidadesPlanResueltas,
+  type EstadoVozCatalogoOperativo,
+  type EstiloVozOperativo,
+  type TipoVozCatalogoOperativo,
+  type VozCatalogoResolverInput,
   type ConfigGlobalVozInput,
   type ContextoSucursalVozInput,
   type EstadoLlamadaVozOperativo,
@@ -248,3 +260,66 @@ export function createTenantContext(input: {
     locale: input.locale ?? DEFAULT_PARAGUAY_LOCALE
   });
 }
+
+export {
+  calcularVariacionPorcentual,
+  claveDiaLocal,
+  construirSerieDiaria,
+  normalizarNombrePlato,
+  rankingPlatosMasVendidos,
+  type EventoSerieDiariaInput,
+  type ItemVendidoInput,
+  type PlatoMasVendido,
+  type PuntoSerieDiaria
+} from "./dashboard-analytics.js";
+
+export {
+  CATEGORIAS_CARTA_SUGERIDAS,
+  calcularRangoReporte,
+  deduplicarPlatosImportados,
+  inicioDiaLocalUtc,
+  planificarImportacionCarta,
+  sumarDiasLocal,
+  type ActualizacionPlatoPlan,
+  type ModificadorImportadoInput,
+  type ModoImportacionCarta,
+  type PlanImportacionCarta,
+  type PlatoExistenteInput,
+  type PlatoImportadoInput,
+  type PresetRangoReporte,
+  type RangoReporte
+} from "./carta-menu.js";
+
+export {
+  digitosFaltantesTelefonoPY,
+  digitosLocalesTelefonoPY,
+  esTelefonoPYValido,
+  formatearDigitosTelefonoPY,
+  MAX_DIGITOS_TELEFONO_PY,
+  normalizarTelefonoPY,
+  PREFIJO_PARAGUAY,
+  tipoTelefonoPY,
+  type TipoTelefonoPY
+} from "./telefono-py.js";
+
+export {
+  DOMINIOS_GMAIL,
+  esServidorCorreoGoogle,
+  revisarCorreoGoogle,
+  type RevisionCorreoGoogle
+} from "./correo-google.js";
+
+export {
+  calcularFacturaUso,
+  COSTOS_PROVEEDORES,
+  costoLlamadaMicros,
+  costoTurnoChatMicros,
+  formatUsdCents,
+  MICROS_POR_CENTAVO,
+  minutosFacturablesLlamada,
+  montoCuotaInstalacionCents,
+  periodoAnterior,
+  type EntradaFacturaUso,
+  type FacturaUso,
+  type UsoTurnoChat
+} from "./facturacion-uso.js";

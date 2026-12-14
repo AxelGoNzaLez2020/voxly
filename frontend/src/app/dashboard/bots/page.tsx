@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -8,6 +8,9 @@ import {
   type TenantNavBranchOption
 } from "../../../components/TenantNavSidebar";
 import { ChatBotSimulator } from "../../../components/ChatBotSimulator";
+import { VoicePickerPanel } from "../../../components/VoicePickerPanel";
+import { VincularWhatsappModal } from "../../../components/VincularWhatsappModal";
+import { formatPlanLabel } from "../../../lib/formatters";
 import { API_BASE_URL } from "../../../lib/session";
 
 type BotsTabKey = "WHATSAPP" | "VOZ" | "CONOCIMIENTO" | "PROBAR";
@@ -42,10 +45,19 @@ interface BotsConfigPayload {
     readonly nombreVisible: string;
     readonly origen: string;
     readonly usaVozPersonalizada: boolean;
+    readonly estilo?: "ALEGRE" | "NORMAL" | "SERIO";
   };
+  readonly puedeUsarAudioWhatsApp?: boolean;
   readonly chatbotWhatsapp: {
     readonly botWhatsappActivo: boolean;
     readonly whatsappConectado: boolean;
+    readonly whatsappEstado?:
+      | "CONECTADO"
+      | "PENDIENTE_QR"
+      | "DESCONECTADO"
+      | "ERROR"
+      | null;
+    readonly whatsappError?: string | null;
     readonly whatsappNumero: string | null;
     readonly nivelFormalidad:
       | "FORMAL_EJECUTIVO"
@@ -106,14 +118,12 @@ function BotsConfigContent() {
   const [activeTab, setActiveTab] = useState<BotsTabKey>(initialTab);
   const [selectedSucursalId, setSelectedSucursalId] =
     useState<string>(sucursalIdQuery);
+  const [mostrarQr, setMostrarQr] = useState(false);
   const [data, setData] = useState<BotsConfigPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [previewingVoice, setPreviewingVoice] = useState(false);
-  const [previewWarning, setPreviewWarning] = useState<string | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   // Estado editable Pestaña 1 (Chatbot WhatsApp)
   const [botWhatsappActivo, setBotWhatsappActivo] = useState(true);
@@ -216,7 +226,9 @@ function BotsConfigContent() {
           nombre_asistente: nombreAsistente.trim() || null,
           saludo_whatsapp_personalizado: saludoWhatsapp.trim() || null,
           ritmo_humano_seg: ritmoHumanoSeg,
-          modo_audio_whatsapp: modoAudioWhatsapp,
+          ...(data?.puedeUsarAudioWhatsApp === false
+            ? {}
+            : { modo_audio_whatsapp: modoAudioWhatsapp }),
           notif_whatsapp_pedidos: notifPedidos,
           notif_whatsapp_reservas: notifReservas
         })
@@ -265,38 +277,6 @@ function BotsConfigContent() {
     }
   }
 
-  async function handlePlayVoicePreview() {
-    if (!selectedSucursalId) return;
-    setPreviewingVoice(true);
-    setPreviewWarning(null);
-    try {
-      const res = await fetch(`${API_BASE_URL}/bots/voz/preview`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          sucursal_id: selectedSucursalId,
-          sample_text: saludoVoz.trim() || undefined
-        })
-      });
-      if (res.ok) {
-        const json = (await res.json()) as {
-          audioBase64: string;
-          warningMessage: string | null;
-        };
-        if (json.warningMessage) setPreviewWarning(json.warningMessage);
-        if (json.audioBase64) {
-          audioRef.current?.pause();
-          const audio = new Audio(json.audioBase64);
-          audioRef.current = audio;
-          void audio.play();
-        }
-      }
-    } finally {
-      setPreviewingVoice(false);
-    }
-  }
-
   const branchQuery = selectedSucursalId
     ? `?sucursalId=${encodeURIComponent(selectedSucursalId)}`
     : "";
@@ -316,7 +296,7 @@ function BotsConfigContent() {
   return (
     <TenantNavSidebar
       activePath="/dashboard/bots"
-      orgName={data?.organizacion.nombre ?? "Restaurante Voxly"}
+      orgName={data?.organizacion.nombre ?? ""}
       orgPlan={data?.organizacion.plan ?? "PRO"}
       userEmail={data?.user.email ?? ""}
       userRole={data?.user.rol ?? "DUENO"}
@@ -391,6 +371,19 @@ function BotsConfigContent() {
             {/* ==============================================================
                 PESTAÑA 1: CHATBOT WHATSAPP
                 ============================================================== */}
+            {mostrarQr && (
+              <VincularWhatsappModal
+                sucursalId={data.selectedSucursalId}
+                sucursalNombre={
+                  data.sucursales.find((x) => x.id === data.selectedSucursalId)?.nombre ??
+                  "Sucursal"
+                }
+                numero={data.chatbotWhatsapp.whatsappNumero ?? null}
+                onClose={() => setMostrarQr(false)}
+                onConectado={() => void loadBotsConfig(data.selectedSucursalId)}
+              />
+            )}
+
             {activeTab === "WHATSAPP" && (
               <form
                 onSubmit={(e) => void handleSaveWhatsAppBot(e)}
@@ -407,24 +400,63 @@ function BotsConfigContent() {
                         className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                           data.chatbotWhatsapp.whatsappConectado
                             ? "bg-[#2CEAA3]/20 text-[#2CEAA3]"
-                            : "bg-amber-500/20 text-amber-400"
+                            : data.chatbotWhatsapp.whatsappEstado === "ERROR"
+                              ? "bg-red-500/20 text-red-400"
+                              : "bg-amber-500/20 text-amber-400"
                         }`}
                       >
                         {data.chatbotWhatsapp.whatsappConectado
                           ? "WhatsApp Conectado"
-                          : "Pendiente de Vinculación"}
+                          : data.chatbotWhatsapp.whatsappEstado === "ERROR"
+                            ? "Error de Conexión"
+                            : "Falta escanear el QR"}
                       </span>
                     </div>
-                    <p className="mt-1 text-xs text-voxly-muted">
-                      Número conectado:{" "}
-                      <strong className="font-mono text-voxly-text">
-                        {data.chatbotWhatsapp.whatsappNumero ??
-                          "Sin número asignado"}
-                      </strong>
-                    </p>
+                    {data.chatbotWhatsapp.whatsappConectado ? (
+                      <p className="mt-1 text-xs text-voxly-muted">
+                        Número conectado:{" "}
+                        <strong className="font-mono text-voxly-text">
+                          {data.chatbotWhatsapp.whatsappNumero ??
+                            "Vinculado (número no registrado)"}
+                        </strong>
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-xs text-voxly-muted">
+                        {data.chatbotWhatsapp.whatsappNumero ? (
+                          <>
+                            Número a vincular:{" "}
+                            <span className="font-mono">
+                              {data.chatbotWhatsapp.whatsappNumero}
+                            </span>{" "}
+                            · todavía no está conectado
+                          </>
+                        ) : (
+                          "Todavía no hay un número de WhatsApp vinculado."
+                        )}
+                      </p>
+                    )}
+                    {data.chatbotWhatsapp.whatsappEstado === "ERROR" &&
+                      data.chatbotWhatsapp.whatsappError && (
+                        <p className="mt-1 text-xs font-semibold text-red-400">
+                          {data.chatbotWhatsapp.whatsappError}
+                        </p>
+                      )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-3">
+                    {!data.chatbotWhatsapp.whatsappConectado && (
+                      <button
+                        type="button"
+                        onClick={() => setMostrarQr(true)}
+                        className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#007BFF] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#0069D9]"
+                      >
+                        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                          <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z" strokeLinejoin="round" />
+                          <path d="M14 14h2v2h-2zM18 14h2M14 18h2M18 18h2v2" strokeLinecap="round" />
+                        </svg>
+                        Escanear QR
+                      </button>
+                    )}
                     <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border border-voxly-border bg-voxly-elevated px-4 py-2">
                       <span className="text-xs font-bold text-voxly-text">
                         {botWhatsappActivo ? "Bot Encendido" : "Bot Pausado"}
@@ -571,10 +603,36 @@ function BotsConfigContent() {
                       <h2 className="text-sm font-bold text-voxly-text">
                         Audios en WhatsApp
                       </h2>
-                      <span className="rounded-lg bg-[#007BFF]/15 px-2.5 py-1 text-[10px] font-bold text-[#007BFF]">
-                        Voz: {data.vozResumen.nombreVisible}
-                      </span>
+                      {data.puedeUsarAudioWhatsApp === false ? (
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-[#0F172A] px-2.5 py-1 text-[10px] font-bold text-white">
+                          <svg
+                            className="h-3 w-3"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth={2}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden
+                          >
+                            <rect x="4" y="11" width="16" height="10" rx="2" />
+                            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                          </svg>
+                          Disponible desde el plan Plus
+                        </span>
+                      ) : (
+                        <span className="rounded-lg bg-[#007BFF]/15 px-2.5 py-1 text-[10px] font-bold text-[#007BFF]">
+                          Voz: {data.vozResumen.nombreVisible}
+                        </span>
+                      )}
                     </div>
+                    {data.puedeUsarAudioWhatsApp === false && (
+                      <p className="text-[11px] text-voxly-muted">
+                        Tu plan {formatPlanLabel(data.capacidades.plan)} responde
+                        siempre por escrito. Las notas de voz del bot vienen con
+                        los planes Plus y Signature.
+                      </p>
+                    )}
                     <div className="grid grid-cols-1 gap-2">
                       {(
                         [
@@ -597,9 +655,15 @@ function BotsConfigContent() {
                         <button
                           key={m.key}
                           type="button"
+                          disabled={
+                            data.puedeUsarAudioWhatsApp === false &&
+                            m.key !== "SOLO_TEXTO"
+                          }
                           onClick={() => setModoAudioWhatsapp(m.key)}
-                          className={`min-h-[44px] rounded-xl border px-3.5 py-2.5 text-left text-xs font-bold transition ${
-                            modoAudioWhatsapp === m.key
+                          className={`min-h-[44px] rounded-xl border px-3.5 py-2.5 text-left text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-45 ${
+                            (data.puedeUsarAudioWhatsApp === false
+                              ? "SOLO_TEXTO"
+                              : modoAudioWhatsapp) === m.key
                               ? "border-[#007BFF] bg-[#007BFF]/15 text-[#007BFF]"
                               : "border-voxly-border bg-voxly-elevated text-voxly-muted hover:text-voxly-text"
                           }`}
@@ -681,14 +745,13 @@ function BotsConfigContent() {
                 {!data.capacidades.puedeUsarVozTelefonica && (
                   <div className="voxly-widget rounded-2xl border border-amber-500/45 bg-amber-500/10 p-5">
                     <h2 className="text-sm font-extrabold text-amber-400">
-                      Canal Telefónico de Voz IA no incluido en el Plan{" "}
-                      {data.capacidades.plan}
+                      Las llamadas con Voz IA no están incluidas en el plan{" "}
+                      {formatPlanLabel(data.capacidades.plan)}
                     </h2>
                     <p className="mt-1 text-xs text-voxly-muted">
-                      Tu plan actual cubre el motor completo de WhatsApp IA, Caja,
-                      Cocina y Reservas. Para activar la atención telefónica
-                      concurrente con Voz IA, solicitá el upgrade a Plan PRO o
-                      ENTERPRISE desde Soporte Técnico.
+                      Tu plan actual cubre el chatbot de WhatsApp, Caja, Cocina y
+                      Reservas. Para que el bot atienda llamadas con voz, pedí el
+                      cambio al plan Plus o Signature desde Soporte Técnico.
                     </p>
                   </div>
                 )}
@@ -713,7 +776,7 @@ function BotsConfigContent() {
                             ? botVozActivo
                               ? "Línea Activa"
                               : "Pausado"
-                            : "Requiere Plan PRO"}
+                            : "Requiere plan Plus"}
                         </span>
                       </div>
                       <p className="mt-1 text-xs text-voxly-muted">
@@ -807,40 +870,12 @@ function BotsConfigContent() {
                   </div>
                 </section>
 
-                {/* Voz del Asistente (Sin exponer Voice IDs internos) */}
-                <section className="voxly-widget flex flex-col justify-between gap-4 rounded-2xl border border-voxly-border bg-voxly-surface p-5 shadow-sm sm:flex-row sm:items-center">
-                  <div>
-                    <span className="rounded-full bg-[#007BFF]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#007BFF]">
-                      {data.vozResumen.usaVozPersonalizada
-                        ? "Voz Personalizada de Marca"
-                        : "Voz Oficial Voxly • Predeterminada"}
-                    </span>
-                    <h2 className="mt-1.5 text-base font-bold text-voxly-text">
-                      {data.vozResumen.nombreVisible}
-                    </h2>
-                    <p className="mt-0.5 text-xs text-voxly-muted">
-                      {data.vozResumen.usaVozPersonalizada
-                        ? "Tu restaurante opera con una identidad vocal exclusiva configurada por ingeniería."
-                        : "¿Querés que el asistente hable con una voz exclusiva de tu marca? Solicitá el add-on de Voz Personalizada a tu asesor."}
-                    </p>
-                    {previewWarning && (
-                      <p className="mt-1.5 text-[11px] font-medium text-amber-400">
-                        {previewWarning}
-                      </p>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={previewingVoice}
-                    onClick={() => void handlePlayVoicePreview()}
-                    className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl border border-[#2CEAA3]/45 bg-[#2CEAA3]/15 px-4 py-2 text-xs font-extrabold text-[#2CEAA3] transition hover:bg-[#2CEAA3] hover:text-slate-950 disabled:opacity-50"
-                  >
-                    {previewingVoice
-                      ? "Generando muestra..."
-                      : "▶ Escuchar Vista Previa de Voz"}
-                  </button>
-                </section>
+                {/* Voz del Asistente: voces oficiales, voz propia y estilo (sin exponer Voice IDs) */}
+                <VoicePickerPanel
+                  sucursalId={selectedSucursalId}
+                  saludoMuestra={saludoVoz}
+                  onChanged={() => void loadBotsConfig(selectedSucursalId)}
+                />
 
                 {/* Guion Telefónico y Puente Omnicanal Voz <-> WhatsApp */}
                 <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">

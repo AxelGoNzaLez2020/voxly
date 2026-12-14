@@ -1,12 +1,12 @@
 import crypto from "node:crypto";
-import fs from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { Prisma } from "@prisma/client";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import {
+  calcularRangoReporte,
   calcularResumenPedido,
   evaluarCancelacionPedido,
+  normalizarNombrePlato,
   validarTransicionPedido,
   type EstadoPedidoOperativo,
   type TipoEntregaPedido
@@ -24,6 +24,7 @@ import {
   hashOperationalPin,
   verifyOperationalPin
 } from "../lib/pin-crypto.js";
+import { esLinkDeMapasSeguro } from "../lib/link-mapas.js";
 import { getPrismaClient } from "../lib/prisma.js";
 import {
   emitBranchRealtimeEvent,
@@ -31,17 +32,27 @@ import {
 } from "../lib/realtime.js";
 import { sendOrderOrReservationWhatsAppNotification } from "../lib/whatsapp-notifier.js";
 import {
+  CARTA_MAX_FOTOS,
+  borrarCartaBot,
+  decodificarBase64,
+  descartarCartaPendiente,
+  existePdfCartaBot,
+  fotosCartaDesdeJson,
+  guardarCartaPendiente,
+  leerFotoCartaBot,
+  leerPdfCartaBot,
+  publicarCartaPendienteParaBot
+} from "../lib/archivos-restaurante.js";
+import { aplicarImportacionCarta, quitarPlatosDeCarta } from "../lib/carta-import.js";
+import {
   createAuthMiddleware,
   type AuthenticatedSession
 } from "../middleware/auth.js";
 
-const currentDir = path.dirname(fileURLToPath(import.meta.url));
-const UPLOADS_ROOT = path.resolve(currentDir, "../../uploads/menus");
-
 const CreateProductoSchema = z.object({
   sucursal_id: z.string().uuid(),
-  nombre: z.string().min(2).max(140),
-  descripcion: z.string().max(400).optional(),
+  nombre: z.string().min(2).max(160),
+  descripcion: z.string().max(600).optional(),
   categoria: z.string().min(2).max(80),
   precio_venta: z.coerce.number().int().min(0).optional(),
   precio_gs: z.coerce.number().int().min(0).optional(),
@@ -62,6 +73,16 @@ const CreateProductoSchema = z.object({
 
 const ExtractAiMenuSchema = z.object({
   sucursal_id: z.string().uuid(),
+  archivos: z
+    .array(
+      z.object({
+        file_name: z.string().min(1).max(180),
+        mime_type: z.string().max(80),
+        base64_data: z.string().min(10)
+      })
+    )
+    .max(CARTA_MAX_FOTOS)
+    .optional(),
   fileName: z.string().min(1).max(180).optional(),
   file_name: z.string().min(1).max(180).optional(),
   mimeType: z.string().optional(),
@@ -75,12 +96,14 @@ const ExtractAiMenuSchema = z.object({
 const ConfirmImportAiMenuSchema = z.object({
   sucursal_id: z.string().uuid(),
   reemplazar_catalogo: z.boolean().optional().default(false),
+  modo: z.enum(["REEMPLAZAR", "SUMAR_ACTUALIZAR"]).optional(),
+  guardar_carta_para_bot: z.boolean().optional().default(false),
   platos: z
     .array(
       z.object({
-        categoria: z.string().min(1),
-        nombre: z.string().min(1),
-        descripcion: z.string().optional(),
+        categoria: z.string().min(1).max(80),
+        nombre: z.string().min(1).max(160),
+        descripcion: z.string().max(600).nullable().optional(),
         precio_venta: z.coerce.number().int().min(0).optional(),
         precio_gs: z.coerce.number().int().min(0).optional(),
         costo_insumo: z.coerce.number().int().min(0).optional(),
@@ -98,6 +121,7 @@ const ConfirmImportAiMenuSchema = z.object({
       })
     )
     .min(1)
+    .max(800)
 });
 
 const CloneBranchMenuSchema = z.object({
@@ -131,7 +155,17 @@ const UpdateBranchConfigSchema = z.object({
   instrucciones_extra_local: z.string().max(2000).nullable().optional(),
   direccion: z.string().max(300).nullable().optional(),
   ciudad: z.string().max(120).nullable().optional(),
-  ubicacion_maps_url: z.string().max(600).nullable().optional(),
+  // El bot reenvía este link a los clientes: solo https y de un servicio de mapas
+  // conocido, para que nadie pueda colar un link de phishing en nombre del local.
+  ubicacion_maps_url: z
+    .string()
+    .max(600)
+    .refine((v) => v.trim() === "" || esLinkDeMapasSeguro(v.trim()), {
+      message: "Pegá un link de Google Maps, Apple Maps o Waze (https)."
+    })
+    .nullable()
+    .optional(),
+  /** Ignorado: el logo se carga solo desde HQ. Se acepta para no romper clientes viejos. */
   logo_url: z.string().nullable().optional()
 });
 
@@ -340,7 +374,11 @@ export async function registerOperacionRoutes(
       })}\n\n`
     );
 
-    const unsubscribe = subscribeToBranchRoom(resolved.sucursalId, reply.raw);
+    const unsubscribe = subscribeToBranchRoom(
+      resolved.sucursalId,
+      reply.raw,
+      session.rol === "PIN_COCINA" ? "COCINA" : "COMPLETO"
+    );
     const heartbeat = setInterval(() => {
       try {
         reply.raw.write(": ping\n\n");
@@ -391,7 +429,8 @@ export async function registerOperacionRoutes(
           prisma.producto.findMany({
             where: {
               organizacion_id: resolved.organizacionId,
-              sucursal_id: resolved.sucursalId
+              sucursal_id: resolved.sucursalId,
+              archivado: false
             },
             orderBy: [{ categoria: "asc" }, { nombre: "asc" }],
             include: {
@@ -406,6 +445,11 @@ export async function registerOperacionRoutes(
       if (!sucursal) {
         return reply.code(404).send({ status: "error", code: "NOT_FOUND" });
       }
+
+      const fotosCartaBot = fotosCartaDesdeJson(sucursal.menu_fotos_json);
+      const pdfCartaBotDisponible = sucursal.menu_pdf_url
+        ? await existePdfCartaBot(resolved.organizacionId, sucursal.id)
+        : false;
 
       const mappedBranches = (
         session.rol === "ENCARGADO"
@@ -430,6 +474,17 @@ export async function registerOperacionRoutes(
           codigoAcceso: sucursal.codigo_acceso,
           esCasaMatriz: sucursal.es_casa_matriz,
           menuPdfUrl: sucursal.menu_pdf_url,
+          cartaBot: pdfCartaBotDisponible
+            ? { tipo: "PDF", cantidad: 1, urls: [`/operacion/menu-pdf/${sucursal.id}`] }
+            : fotosCartaBot.length > 0
+              ? {
+                  tipo: "FOTOS",
+                  cantidad: fotosCartaBot.length,
+                  urls: fotosCartaBot.map(
+                    (f) => `/operacion/menu-fotos/${sucursal.id}/${f.archivo}`
+                  )
+                }
+              : null,
           restauranteNombre: sucursal.organizacion.nombre
         },
         sucursales: mappedBranches,
@@ -601,8 +656,8 @@ export async function registerOperacionRoutes(
     const { productoId } = request.params as { productoId: string };
     const body = z
       .object({
-        nombre: z.string().min(2).max(140).optional(),
-        descripcion: z.string().max(400).nullable().optional(),
+        nombre: z.string().min(2).max(160).optional(),
+        descripcion: z.string().max(600).nullable().optional(),
         categoria: z.string().min(2).max(80).optional(),
         precio_venta: z.coerce.number().int().min(0).optional(),
         precio_gs: z.coerce.number().int().min(0).optional(),
@@ -719,10 +774,17 @@ export async function registerOperacionRoutes(
         return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
       }
 
-      await prisma.producto.delete({ where: { id: prod.id } });
+      const quitado = await prisma.$transaction((tx) =>
+        quitarPlatosDeCarta(tx, resolved.organizacionId, resolved.sucursalId, [
+          prod.id
+        ])
+      );
       await invalidateAndRebuildBranchMenuCache(env, resolved.sucursalId);
 
-      return reply.send({ status: "ok" });
+      return reply.send({
+        status: "ok",
+        archivado: quitado.archivados > 0
+      });
     }
   );
 
@@ -752,48 +814,43 @@ export async function registerOperacionRoutes(
     const fileBase64 = d.base64_data ?? d.fileBase64;
     const rawTextOrCsv = d.raw_text ?? d.rawTextOrCsv;
 
-    let menuPdfUrl: string | null = null;
+    const archivos = [
+      ...(d.archivos ?? []).map((a) => ({
+        fileName: a.file_name,
+        mimeType: a.mime_type,
+        base64: a.base64_data
+      })),
+      ...(fileBase64 ? [{ fileName, mimeType, base64: fileBase64 }] : [])
+    ];
 
-    if (
-      mimeType === "application/pdf" ||
-      fileName.toLowerCase().endsWith(".pdf")
-    ) {
-      const branchDir = path.join(
-        UPLOADS_ROOT,
-        resolved.organizacionId,
-        resolved.sucursalId
-      );
-      await fs.mkdir(branchDir, { recursive: true });
-      const pdfPath = path.join(branchDir, "carta_oficial.pdf");
-
-      const rawBase64 = fileBase64
-        ? fileBase64.replace(/^data:[^;]+;base64,/, "")
-        : Buffer.from(`%PDF-1.4 Carta Oficial ${fileName}`, "utf8").toString(
-            "base64"
-          );
-
-      await fs.writeFile(pdfPath, Buffer.from(rawBase64, "base64"));
-      menuPdfUrl = `/operacion/menu-pdf/${resolved.sucursalId}`;
-
-      await prisma.sucursal.update({
-        where: { id: resolved.sucursalId },
-        data: { menu_pdf_url: menuPdfUrl }
-      });
+    // Lo subido queda como "carta pendiente": el bot solo la usa si el dueño lo confirma al importar.
+    const cartaPendiente =
+      archivos.length > 0
+        ? await guardarCartaPendiente(
+            resolved.organizacionId,
+            resolved.sucursalId,
+            archivos.map((a) => ({ contenido: decodificarBase64(a.base64) }))
+          )
+        : null;
+    if (archivos.length === 0) {
+      await descartarCartaPendiente(resolved.organizacionId, resolved.sucursalId);
     }
 
     const rawExtraction = await menuExtractor.extractMenuFromUpload({
       fileName,
       mimeType,
-      ...(fileBase64 ? { fileBase64 } : {}),
+      archivos,
       ...(rawTextOrCsv ? { rawTextOrCsv } : {})
     });
 
-    await invalidateAndRebuildBranchMenuCache(env, resolved.sucursalId);
-
     return reply.send({
       status: "ok",
-      menuPdfUrl,
+      menuPdfUrl: null,
+      cartaPendiente: cartaPendiente
+        ? { tipo: cartaPendiente.tipo, cantidad: cartaPendiente.archivos.length }
+        : null,
       extraction: {
+        ok: rawExtraction.ok,
         sourceMode: rawExtraction.usedOpenAI ? "OPENAI_VISION" : "FALLBACK_ASSISTED",
         warnings: rawExtraction.warningMessage
           ? [rawExtraction.warningMessage]
@@ -815,12 +872,12 @@ export async function registerOperacionRoutes(
 
   app.post(
     "/operacion/menu/import-preview",
-    { preHandler: [requireCatalogManager] },
+    { preHandler: [requireCatalogManager], bodyLimit: 40 * 1024 * 1024 },
     extractAiMenuHandler
   );
   app.post(
     "/operacion/menu/importar-ia/extraer",
-    { preHandler: [requireCatalogManager] },
+    { preHandler: [requireCatalogManager], bodyLimit: 40 * 1024 * 1024 },
     extractAiMenuHandler
   );
 
@@ -838,26 +895,82 @@ export async function registerOperacionRoutes(
         return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
       }
 
-      const pdfPath = path.join(
-        UPLOADS_ROOT,
+      const buf = await leerPdfCartaBot(
         resolved.organizacionId,
-        resolved.sucursalId,
-        "carta_oficial.pdf"
+        resolved.sucursalId
       );
-
-      try {
-        const buf = await fs.readFile(pdfPath);
-        return reply
-          .header("Content-Type", "application/pdf")
-          .header("Content-Disposition", 'inline; filename="carta_oficial.pdf"')
-          .send(buf);
-      } catch {
+      if (!buf) {
         return reply.code(404).send({
           status: "error",
           code: "PDF_NOT_FOUND",
           message: "El archivo PDF de la carta no se encuentra en el servidor."
         });
       }
+      return reply
+        .header("Content-Type", "application/pdf")
+        .header("Content-Disposition", 'inline; filename="carta.pdf"')
+        .header("Cross-Origin-Resource-Policy", "cross-origin")
+        .send(buf);
+    }
+  );
+
+  // Ver una foto de la carta guardada para el bot (solo usuarios del restaurante)
+  app.get(
+    "/operacion/menu-fotos/:sucursalId/:archivo",
+    { preHandler: [requireTenantMember] },
+    async (request, reply) => {
+      const session = request.authSession;
+      const { sucursalId, archivo } = request.params as {
+        sucursalId: string;
+        archivo: string;
+      };
+      if (!session) return;
+
+      const resolved = await resolveAuthorizedSucursal(session, sucursalId);
+      if (!resolved) {
+        return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+      }
+      const buf = await leerFotoCartaBot(
+        resolved.organizacionId,
+        resolved.sucursalId,
+        archivo
+      );
+      if (!buf) {
+        return reply.code(404).send({ status: "error", code: "NOT_FOUND" });
+      }
+      const ext = archivo.split(".").pop();
+      return reply
+        .header(
+          "Content-Type",
+          ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg"
+        )
+        .header("Cache-Control", "private, max-age=300")
+        .header("Cross-Origin-Resource-Policy", "cross-origin")
+        .send(buf);
+    }
+  );
+
+  // Dejar de usar la carta guardada en el bot (el bot pasa a describir los platos por texto)
+  app.delete(
+    "/operacion/menu/carta-bot",
+    { preHandler: [requireCatalogManager] },
+    async (request, reply) => {
+      const session = request.authSession;
+      const query = request.query as { sucursalId?: string };
+      if (!session || !query.sucursalId) {
+        return reply.code(400).send({ status: "error", code: "INVALID_BRANCH" });
+      }
+      const resolved = await resolveAuthorizedSucursal(session, query.sucursalId);
+      if (!resolved) {
+        return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
+      }
+      await borrarCartaBot(resolved.organizacionId, resolved.sucursalId);
+      await prisma.sucursal.update({
+        where: { id: resolved.sucursalId },
+        data: { menu_pdf_url: null, menu_fotos_json: Prisma.DbNull }
+      });
+      await invalidateAndRebuildBranchMenuCache(env, resolved.sucursalId);
+      return reply.send({ status: "ok" });
     }
   );
 
@@ -882,54 +995,56 @@ export async function registerOperacionRoutes(
       return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
     }
 
-    let importedCount = 0;
+    const modo =
+      d.modo ?? (d.reemplazar_catalogo ? "REEMPLAZAR" : "SUMAR_ACTUALIZAR");
 
-    await prisma.$transaction(async (tx) => {
-      if (d.reemplazar_catalogo) {
-        await tx.modificadorProducto.deleteMany({
-          where: {
-            organizacion_id: resolved.organizacionId,
-            sucursal_id: resolved.sucursalId
-          }
-        });
-      }
+    const resultado = await prisma.$transaction(
+      (tx) =>
+        aplicarImportacionCarta(tx, {
+          organizacionId: resolved.organizacionId,
+          sucursalId: resolved.sucursalId,
+          modo,
+          platos: d.platos.map((plato) => ({
+            nombre: plato.nombre,
+            descripcion: plato.descripcion ?? null,
+            categoria: plato.categoria,
+            precioGs: plato.precio_gs ?? plato.precio_venta ?? 0,
+            costoInsumoGs: plato.costo_insumo_gs ?? plato.costo_insumo ?? 0,
+            modificadores: plato.modificadores.map((m) => ({
+              nombre: m.nombre,
+              precioExtraGs: m.precio_extra,
+              obligatorio: m.obligatorio
+            }))
+          }))
+        }),
+      { timeout: 60_000, maxWait: 10_000 }
+    );
 
-      for (const plato of d.platos) {
-        const precioVenta = plato.precio_gs ?? plato.precio_venta ?? 0;
-        const costoInsumo = plato.costo_insumo_gs ?? plato.costo_insumo ?? 0;
-
-        const createdProd = await tx.producto.create({
+    // Carta para el bot: solo si el dueño eligió usarla. Si no, la anterior queda como estaba.
+    let cartaGuardada: "PDF" | "FOTOS" | null = null;
+    if (d.guardar_carta_para_bot) {
+      const publicada = await publicarCartaPendienteParaBot(
+        resolved.organizacionId,
+        resolved.sucursalId
+      );
+      if (publicada) {
+        await prisma.sucursal.update({
+          where: { id: resolved.sucursalId },
           data: {
-            organizacion_id: resolved.organizacionId,
-            sucursal_id: resolved.sucursalId,
-            categoria: plato.categoria.trim(),
-            nombre: plato.nombre.trim(),
-            descripcion: plato.descripcion?.trim() || null,
-            precio_venta: precioVenta,
-            costo_insumo: costoInsumo,
-            disponible: true
+            menu_pdf_url: publicada.menuPdfUrl,
+            menu_fotos_json: publicada.menuFotos
+              ? publicada.menuFotos.map((f) => ({
+                  archivo: f.archivo,
+                  mimeType: f.mimeType
+                }))
+              : Prisma.DbNull
           }
         });
-
-        if (plato.modificadores.length > 0) {
-          await tx.modificadorProducto.createMany({
-            data: plato.modificadores
-              .filter((m) => m.nombre.trim().length > 0)
-              .map((m) => ({
-                organizacion_id: resolved.organizacionId,
-                sucursal_id: resolved.sucursalId,
-                producto_id: createdProd.id,
-                nombre: m.nombre.trim(),
-                precio_extra: m.precio_extra,
-                obligatorio: m.obligatorio,
-                disponible: true
-              }))
-          });
-        }
-
-        importedCount++;
+        cartaGuardada = publicada.menuPdfUrl ? "PDF" : "FOTOS";
       }
-    });
+    } else {
+      await descartarCartaPendiente(resolved.organizacionId, resolved.sucursalId);
+    }
 
     const rebuilt = await invalidateAndRebuildBranchMenuCache(
       env,
@@ -938,7 +1053,13 @@ export async function registerOperacionRoutes(
 
     return reply.code(201).send({
       status: "ok",
-      importedCount,
+      modo,
+      importedCount: resultado.creados + resultado.actualizados,
+      creados: resultado.creados,
+      actualizados: resultado.actualizados,
+      eliminados: resultado.eliminados,
+      archivados: resultado.archivados,
+      cartaGuardada,
       redisUpdatedAt: rebuilt?.updatedAt ?? null
     });
   };
@@ -988,6 +1109,7 @@ export async function registerOperacionRoutes(
         where: { id: source_sucursal_id },
         include: {
           productos: {
+            where: { archivado: false },
             include: { modificadores: true }
           }
         }
@@ -1016,40 +1138,28 @@ export async function registerOperacionRoutes(
       return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
     }
 
-    let clonedCount = 0;
-
-    await prisma.$transaction(async (tx) => {
-      for (const prod of sourceBranch.productos) {
-        const newProd = await tx.producto.create({
-          data: {
-            organizacion_id: targetBranch.organizacion_id,
-            sucursal_id: targetBranch.id,
+    const resultadoClon = await prisma.$transaction(
+      (tx) =>
+        aplicarImportacionCarta(tx, {
+          organizacionId: targetBranch.organizacion_id,
+          sucursalId: targetBranch.id,
+          modo: parsed.data.reemplazar_destino ? "REEMPLAZAR" : "SUMAR_ACTUALIZAR",
+          platos: sourceBranch.productos.map((prod) => ({
             nombre: prod.nombre,
             descripcion: prod.descripcion,
             categoria: prod.categoria,
-            precio_venta: prod.precio_venta,
-            costo_insumo: prod.costo_insumo,
-            disponible: true
-          }
-        });
-
-        if (prod.modificadores.length > 0) {
-          await tx.modificadorProducto.createMany({
-            data: prod.modificadores.map((m) => ({
-              organizacion_id: targetBranch.organizacion_id,
-              sucursal_id: targetBranch.id,
-              producto_id: newProd.id,
+            precioGs: prod.precio_venta,
+            costoInsumoGs: prod.costo_insumo,
+            modificadores: prod.modificadores.map((m) => ({
               nombre: m.nombre,
-              precio_extra: m.precio_extra,
-              obligatorio: m.obligatorio,
-              disponible: true
+              precioExtraGs: m.precio_extra,
+              obligatorio: m.obligatorio
             }))
-          });
-        }
-
-        clonedCount++;
-      }
-    });
+          }))
+        }),
+      { timeout: 60_000, maxWait: 10_000 }
+    );
+    const clonedCount = resultadoClon.creados + resultadoClon.actualizados;
 
     await invalidateAndRebuildBranchMenuCache(env, targetBranch.id);
 
@@ -1218,12 +1328,7 @@ export async function registerOperacionRoutes(
       return reply.code(403).send({ status: "error", code: "FORBIDDEN" });
     }
 
-    if (d.logo_url !== undefined) {
-      await prisma.organizacion.update({
-        where: { id: resolved.organizacionId },
-        data: { logo_url: d.logo_url?.trim() || null }
-      });
-    }
+    // El logo del restaurante lo carga solo el equipo Voxly desde HQ: `logo_url` se ignora aquí.
 
     const updated = await prisma.sucursal.update({
       where: { id: resolved.sucursalId },
@@ -2325,7 +2430,7 @@ export async function registerOperacionRoutes(
               id: true,
               nombre: true,
               codigo_acceso: true,
-              organizacion: { select: { nombre: true } }
+              organizacion: { select: { nombre: true, logo_url: true } }
             }
           }),
           prisma.pedido.findMany({
@@ -2416,7 +2521,8 @@ export async function registerOperacionRoutes(
           id: sucursal?.id ?? resolved.sucursalId,
           nombre: sucursal?.nombre ?? "Cocina",
           codigoAcceso: sucursal?.codigo_acceso ?? "LOCAL-01",
-          restauranteNombre: sucursal?.organizacion.nombre ?? "Restaurante"
+          restauranteNombre: sucursal?.organizacion.nombre ?? "Restaurante",
+          logoUrl: sucursal?.organizacion.logo_url ?? null
         },
         pedidos: mappedKdsOrders,
         comandas: mappedKdsOrders,
@@ -2572,39 +2678,22 @@ export async function registerOperacionRoutes(
         targetSucursalId = query.sucursalId;
       }
 
-      const now = new Date();
-      let startDate = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate(),
-        0,
-        0,
-        0
-      );
-      let endDate = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate(),
-        23,
-        59,
-        59,
-        999
-      );
+      const organizacionReporte = await prisma.organizacion.findUnique({
+        where: { id: session.organizacionId },
+        select: { nombre: true, logo_url: true, zona_horaria: true }
+      });
 
-      const preset = query.preset ?? "HOY";
-      const customFrom = query.from ?? query.desde;
-      const customTo = query.to ?? query.hasta;
-      if (preset === "AYER") {
-        startDate = new Date(startDate.getTime() - 24 * 60 * 60 * 1000);
-        endDate = new Date(endDate.getTime() - 24 * 60 * 60 * 1000);
-      } else if (preset === "7D") {
-        startDate = new Date(startDate.getTime() - 7 * 24 * 60 * 60 * 1000);
-      } else if (preset === "MES") {
-        startDate = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
-      } else if (preset === "CUSTOM" && customFrom && customTo) {
-        startDate = new Date(`${customFrom}T00:00:00`);
-        endDate = new Date(`${customTo}T23:59:59.999`);
-      }
+      // Rango en días locales del restaurante ("7D" = últimos 7 días contando hoy)
+      const rango = calcularRangoReporte({
+        preset: query.preset ?? "HOY",
+        ahora: new Date(),
+        zonaHoraria: organizacionReporte?.zona_horaria ?? "America/Asuncion",
+        desde: query.from ?? query.desde ?? null,
+        hasta: query.to ?? query.hasta ?? null
+      });
+      const preset = rango.preset;
+      const startDate = rango.desde;
+      const endDate = rango.hasta;
 
       const normalizedCanal: "WHATSAPP" | "VOZ" | "MOSTRADOR" | undefined =
         query.canal && query.canal !== "ALL"
@@ -2613,6 +2702,7 @@ export async function registerOperacionRoutes(
             : query.canal
           : undefined;
 
+      // Caja guarda los pagos con QR como TRANSFERENCIA: ambos se filtran y reportan juntos.
       const normalizedMetodoPago:
         | "EFECTIVO"
         | "TRANSFERENCIA"
@@ -2625,6 +2715,7 @@ export async function registerOperacionRoutes(
               ? "TRANSFERENCIA"
               : query.metodoPago
           : undefined;
+      const agruparRankingPorNombre = targetSucursalId === "ALL";
 
       const baseWhere = {
         organizacion_id: session.organizacionId,
@@ -2659,7 +2750,9 @@ export async function registerOperacionRoutes(
             },
             items: {
               include: {
-                producto: { select: { nombre: true, categoria: true } }
+                producto: {
+                  select: { nombre: true, categoria: true, archivado: true }
+                }
               }
             }
           }
@@ -2684,8 +2777,7 @@ export async function registerOperacionRoutes(
         {
           EFECTIVO: { count: 0, totalGs: 0 },
           TRANSFERENCIA: { count: 0, totalGs: 0 },
-          POS_TARJETA: { count: 0, totalGs: 0 },
-          QR: { count: 0, totalGs: 0 }
+          POS_TARJETA: { count: 0, totalGs: 0 }
         };
 
       let conRucCount = 0;
@@ -2741,7 +2833,14 @@ export async function registerOperacionRoutes(
           const costoTotalItem = costoSnap * it.cantidad;
           costoPedidoSnapshot += costoTotalItem;
 
-          const currentRank = rankingMap.get(it.producto_id) ?? {
+          // El ranking solo muestra platos que siguen en la carta (los agotados por hoy también);
+          // la plata y el margen del pedido se siguen contando completos.
+          if (it.producto.archivado) continue;
+
+          const claveRanking = agruparRankingPorNombre
+            ? normalizarNombrePlato(it.producto.nombre)
+            : it.producto_id;
+          const currentRank = rankingMap.get(claveRanking) ?? {
             nombre: it.producto.nombre,
             unidades: 0,
             ingresosGs: 0,
@@ -2750,7 +2849,7 @@ export async function registerOperacionRoutes(
           currentRank.unidades += it.cantidad;
           currentRank.ingresosGs += it.subtotal;
           currentRank.margenGs += it.subtotal - costoTotalItem;
-          rankingMap.set(it.producto_id, currentRank);
+          rankingMap.set(claveRanking, currentRank);
         }
 
         gananciaBrutaRealGs += p.subtotal - costoPedidoSnapshot;
@@ -2817,10 +2916,16 @@ export async function registerOperacionRoutes(
         }));
 
       const reportesPayload = {
+        organizacion: {
+          nombre: organizacionReporte?.nombre ?? "",
+          logoUrl: organizacionReporte?.logo_url ?? null
+        },
         filters: {
           preset,
           from: startDate.toISOString(),
           to: endDate.toISOString(),
+          desdeDia: rango.desdeDia,
+          hastaDia: rango.hastaDia,
           sucursalId: targetSucursalId,
           canViewAllBranches: showGrossProfit,
           showGrossProfit
@@ -2868,11 +2973,13 @@ export async function registerOperacionRoutes(
           promedioAceptacionMinutos:
             countAceptacion > 0
               ? Math.round((sumMinutosAceptacion / countAceptacion) * 10) / 10
-              : 1.5,
+              : null,
           promedioCocinaMinutos:
             countCocina > 0
               ? Math.round((sumMinutosCocina / countCocina) * 10) / 10
-              : 12.0
+              : null,
+          pedidosMedidosCaja: countAceptacion,
+          pedidosMedidosCocina: countCocina
         },
         listadoVentas: pedidosPeriodo.map((p) => ({
           id: p.id,

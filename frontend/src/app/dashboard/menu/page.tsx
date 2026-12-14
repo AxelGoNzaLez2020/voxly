@@ -1,10 +1,23 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useState } from "react";
+import React, {
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState
+} from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { formatGuaranies } from "@voxly/logica";
+import {
+  CATEGORIAS_CARTA_SUGERIDAS,
+  formatGuaranies,
+  normalizarNombrePlato
+} from "@voxly/logica";
+import { ChoiceDialog } from "../../../components/ChoiceDialog";
 import { GuaraniesAmountInput } from "../../../components/GuaraniesAmountInput";
 import { TenantNavSidebar } from "../../../components/TenantNavSidebar";
+import { leerArchivoBase64, prepararImagenParaSubir } from "../../../lib/imagenes";
+import { resolverUrlArchivo } from "../../../lib/panel-session";
 import { API_BASE_URL } from "../../../lib/session";
 
 interface ModificadorDto {
@@ -27,13 +40,40 @@ interface ProductoDto {
   readonly modificadores: readonly ModificadorDto[];
 }
 
+interface CartaBotDto {
+  readonly tipo: "PDF" | "FOTOS";
+  readonly cantidad: number;
+  readonly urls: readonly string[];
+}
+
 interface BranchOption {
   readonly id: string;
   readonly nombre: string;
   readonly ciudad: string | null;
   readonly codigoAcceso: string | null;
   readonly menuPdfUrl: string | null;
+  readonly cartaBot?: CartaBotDto | null;
 }
+
+type ModoImportacion = "REEMPLAZAR" | "SUMAR_ACTUALIZAR";
+
+interface ArchivoCartaLocal {
+  readonly nombre: string;
+  readonly mimeType: string;
+  readonly base64: string;
+}
+
+type DialogoCatalogo =
+  | {
+      readonly tipo: "modo";
+      readonly siguiente: "leer" | "confirmar" | "nada";
+    }
+  | { readonly tipo: "carta-bot" }
+  | { readonly tipo: "eliminar"; readonly producto: ProductoDto }
+  | { readonly tipo: "quitar-carta-bot" };
+
+const MAX_FOTOS_CARTA = 8;
+const MAX_PDF_BYTES = 15 * 1024 * 1024;
 
 interface EditableImportDish {
   nombre: string;
@@ -145,20 +185,27 @@ function MenuCatalogContent() {
     modificadores: []
   });
 
-  // Panel de Importador IA con Tabla de Revisión Editable Obligatoria
+  // Panel de Importador IA con tabla de revisión editable
   const [showAiImporter, setShowAiImporter] = useState(false);
-  const [importFileName, setImportFileName] = useState<string>("");
-  const [importMimeType, setImportMimeType] = useState<
-    "application/pdf" | "image/png" | "image/jpeg" | "image/webp" | "text/csv"
-  >("application/pdf");
-  const [importBase64, setImportBase64] = useState<string>("");
+  const [importArchivos, setImportArchivos] = useState<ArchivoCartaLocal[]>([]);
   const [importRawText, setImportRawText] = useState<string>("");
-  const [replaceExistingOnConfirm, setReplaceExistingOnConfirm] =
-    useState(false);
+  const [preparandoArchivos, setPreparandoArchivos] = useState(false);
+  const [modoImportacion, setModoImportacion] =
+    useState<ModoImportacion | null>(null);
   const [extractingAi, setExtractingAi] = useState(false);
   const [confirmingImport, setConfirmingImport] = useState(false);
   const [previewDishes, setPreviewDishes] = useState<EditableImportDish[]>([]);
   const [previewSummary, setPreviewSummary] = useState<string | null>(null);
+  const [cartaPendiente, setCartaPendiente] = useState<{
+    tipo: "PDF" | "FOTOS";
+    cantidad: number;
+  } | null>(null);
+  const [dialogo, setDialogo] = useState<DialogoCatalogo | null>(null);
+  const [dialogoOcupado, setDialogoOcupado] = useState(false);
+  const lecturaPendiente = useRef<{
+    archivos: ArchivoCartaLocal[];
+    texto: string;
+  } | null>(null);
 
   // Modal de clonación de menú entre sucursales
   const [showCloneModal, setShowCloneModal] = useState(false);
@@ -236,9 +283,9 @@ function MenuCatalogContent() {
         return;
       }
       setStatusMessage(
-        `Stock actualizado en vivo y caché Redis invalidado: ${prod.nombre} (${
-          nextDisponible ? "DISPONIBLE" : "AGOTADO"
-        })`
+        nextDisponible
+          ? `${prod.nombre} vuelve a estar disponible. El bot ya lo puede ofrecer.`
+          : `${prod.nombre} quedó agotado. El bot no lo va a ofrecer hasta que lo actives.`
       );
     } catch {
       await loadMenuCatalog(selectedSucursalId);
@@ -318,8 +365,8 @@ function MenuCatalogContent() {
       setShowProductModal(false);
       setStatusMessage(
         editingProductId
-          ? "Plato actualizado y caché Redis reconstruido."
-          : "Nuevo plato creado y sincronizado en Redis."
+          ? "Plato actualizado. El bot ya usa los datos nuevos."
+          : "Plato agregado a la carta. El bot ya lo puede ofrecer."
       );
       await loadMenuCatalog(selectedSucursalId);
     } catch {
@@ -327,66 +374,172 @@ function MenuCatalogContent() {
     }
   }
 
-  async function handleDeleteProduct(prodId: string) {
+  async function handleDeleteProduct(prod: ProductoDto) {
+    setErrorMessage(null);
     try {
       const res = await fetch(
         `${API_BASE_URL}/operacion/menu/productos/${encodeURIComponent(
-          prodId
+          prod.id
         )}`,
         {
           method: "DELETE",
           credentials: "include"
         }
       );
-      if (res.ok) {
-        setStatusMessage("Plato eliminado del catálogo.");
-        await loadMenuCatalog(selectedSucursalId);
+      if (!res.ok) {
+        setErrorMessage("No se pudo eliminar el plato.");
+        return;
       }
+      const data = (await res.json().catch(() => ({}))) as {
+        archivado?: boolean;
+      };
+      setStatusMessage(
+        data.archivado
+          ? `${prod.nombre} salió de la carta. Como ya tiene ventas, se sigue viendo en tus reportes.`
+          : `${prod.nombre} se eliminó de la carta.`
+      );
+      await loadMenuCatalog(selectedSucursalId);
     } catch {
       setErrorMessage("No se pudo eliminar el plato.");
     }
   }
 
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setImportFileName(file.name);
+  const platosActualesPorNombre = new Map(
+    productos.map((p) => [normalizarNombrePlato(p.nombre), p] as const)
+  );
+  const cartaBot = branchInfo?.cartaBot ?? null;
 
-    const lower = file.name.toLowerCase();
-    if (lower.endsWith(".csv")) {
-      setImportMimeType("text/csv");
-      const reader = new FileReader();
-      reader.onload = () => {
-        const text = typeof reader.result === "string" ? reader.result : "";
-        setImportRawText(text);
-        setImportBase64("");
-      };
-      reader.readAsText(file, "utf-8");
+  function reiniciarImportador() {
+    setImportArchivos([]);
+    setImportRawText("");
+    setModoImportacion(null);
+    setPreviewDishes([]);
+    setPreviewSummary(null);
+    setCartaPendiente(null);
+    lecturaPendiente.current = null;
+  }
+
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const lista = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (lista.length === 0) return;
+    setErrorMessage(null);
+
+    const textos = lista.filter((f) => /\.(csv|txt)$/i.test(f.name));
+    const pdfs = lista.filter(
+      (f) => f.type === "application/pdf" || /\.pdf$/i.test(f.name)
+    );
+    const fotos = lista.filter(
+      (f) => f.type.startsWith("image/") || /\.(png|jpe?g|webp)$/i.test(f.name)
+    );
+
+    const primerTexto = textos[0];
+    if (primerTexto && pdfs.length === 0 && fotos.length === 0) {
+      const texto = await primerTexto.text();
+      setImportArchivos([]);
+      setImportRawText(texto);
+      iniciarLectura([], texto);
+      return;
+    }
+    if (pdfs.length > 1 || (pdfs.length === 1 && fotos.length > 0)) {
+      setErrorMessage(
+        "Subí un solo PDF, o varias fotos de la carta (no los dos juntos)."
+      );
       return;
     }
 
-    if (lower.endsWith(".png")) setImportMimeType("image/png");
-    else if (lower.endsWith(".webp")) setImportMimeType("image/webp");
-    else if (lower.endsWith(".jpg") || lower.endsWith(".jpeg"))
-      setImportMimeType("image/jpeg");
-    else setImportMimeType("application/pdf");
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === "string" ? reader.result : "";
-      const base64Part = result.includes(",")
-        ? (result.split(",")[1] ?? "")
-        : result;
-      setImportBase64(base64Part);
-    };
-    reader.readAsDataURL(file);
+    setPreparandoArchivos(true);
+    try {
+      const archivos: ArchivoCartaLocal[] = [];
+      const pdf = pdfs[0];
+      if (pdf) {
+        if (pdf.size > MAX_PDF_BYTES) {
+          setErrorMessage(
+            "El PDF pesa más de 15 MB. Exportalo más liviano o subí fotos de las páginas."
+          );
+          return;
+        }
+        archivos.push({
+          nombre: pdf.name,
+          mimeType: "application/pdf",
+          base64: await leerArchivoBase64(pdf)
+        });
+      } else {
+        if (fotos.length > MAX_FOTOS_CARTA) {
+          setErrorMessage(
+            `Podés subir hasta ${MAX_FOTOS_CARTA} fotos de la carta a la vez.`
+          );
+          return;
+        }
+        for (const foto of fotos) {
+          const preparada = await prepararImagenParaSubir(foto, {
+            maxLado: 2000,
+            formato: "jpeg",
+            calidad: 0.85
+          });
+          archivos.push({
+            nombre: foto.name,
+            mimeType: preparada.mimeType,
+            base64: preparada.base64
+          });
+        }
+      }
+      if (archivos.length === 0) {
+        setErrorMessage(
+          "Ese archivo no se puede leer. Usá un PDF, fotos (JPG, PNG o WebP) o un CSV."
+        );
+        return;
+      }
+      setImportArchivos(archivos);
+      iniciarLectura(archivos, importRawText);
+    } catch {
+      setErrorMessage("No se pudo abrir el archivo. Probá con otro formato.");
+    } finally {
+      setPreparandoArchivos(false);
+    }
   }
 
-  async function handleRunAiExtraction() {
+  /** Antes de leer: si ya hay platos cargados, pregunta si se reemplaza la carta o se suma. */
+  function iniciarLectura(archivos: ArchivoCartaLocal[], texto: string) {
+    if (archivos.length === 0 && !texto.trim()) {
+      setErrorMessage(
+        "Subí un PDF o fotos de la carta, o pegá el texto del menú."
+      );
+      return;
+    }
+    if (productos.length > 0 && modoImportacion === null) {
+      lecturaPendiente.current = { archivos, texto };
+      setDialogo({ tipo: "modo", siguiente: "leer" });
+      return;
+    }
+    void leerCartaConIa(archivos, texto);
+  }
+
+  function elegirModo(
+    modo: ModoImportacion,
+    siguiente: "leer" | "confirmar" | "nada"
+  ) {
+    setModoImportacion(modo);
+    setDialogo(null);
+    if (siguiente === "leer") {
+      const pendiente = lecturaPendiente.current;
+      lecturaPendiente.current = null;
+      if (pendiente) void leerCartaConIa(pendiente.archivos, pendiente.texto);
+    } else if (siguiente === "confirmar") {
+      if (cartaPendiente) {
+        setDialogo({ tipo: "carta-bot" });
+      } else {
+        void handleConfirmImport(false, modo);
+      }
+    }
+  }
+
+  async function leerCartaConIa(archivos: ArchivoCartaLocal[], texto: string) {
     if (!selectedSucursalId) return;
     setExtractingAi(true);
     setErrorMessage(null);
     setPreviewSummary(null);
+    setPreviewDishes([]);
     try {
       const res = await fetch(
         `${API_BASE_URL}/operacion/menu/import-preview`,
@@ -396,10 +549,12 @@ function MenuCatalogContent() {
           credentials: "include",
           body: JSON.stringify({
             sucursal_id: selectedSucursalId,
-            file_name: importFileName || "carta_oficial.pdf",
-            mime_type: importMimeType,
-            base64_data: importBase64 || undefined,
-            raw_text: importRawText.trim() || undefined
+            archivos: archivos.map((a) => ({
+              file_name: a.nombre,
+              mime_type: a.mimeType,
+              base64_data: a.base64
+            })),
+            raw_text: texto.trim() || undefined
           })
         }
       );
@@ -409,14 +564,17 @@ function MenuCatalogContent() {
           message?: string;
         };
         setErrorMessage(
-          err.message ?? "No se pudo procesar el archivo con el extractor IA."
+          res.status === 413
+            ? "Los archivos pesan demasiado. Probá con menos fotos o un PDF más liviano."
+            : (err.message ?? "No se pudo leer la carta.")
         );
-        setExtractingAi(false);
         return;
       }
 
       const data = (await res.json()) as {
+        cartaPendiente: { tipo: "PDF" | "FOTOS"; cantidad: number } | null;
         extraction: {
+          ok?: boolean;
           sourceMode: string;
           warnings: string[];
           platos: {
@@ -433,40 +591,70 @@ function MenuCatalogContent() {
             }[];
           }[];
         };
-        menuPdfUrl: string | null;
       };
 
-      setPreviewDishes(
-        data.extraction.platos.map((p) => ({
-          nombre: p.nombre,
-          descripcion: p.descripcion ?? "",
-          categoria: p.categoria,
-          precio_gs: p.precio_gs,
-          costo_insumo_gs: p.costo_insumo_gs,
-          confianza_baja: p.confianza_baja,
-          modificadores: p.modificadores.map((m) => ({
-            nombre: m.nombre,
-            precio_extra: m.precio_extra,
-            obligatorio: m.obligatorio
-          }))
+      setCartaPendiente(data.cartaPendiente);
+      const platos: EditableImportDish[] = data.extraction.platos.map((p) => ({
+        nombre: p.nombre,
+        descripcion: p.descripcion ?? "",
+        categoria: p.categoria,
+        precio_gs: p.precio_gs,
+        costo_insumo_gs: p.costo_insumo_gs,
+        confianza_baja: p.confianza_baja,
+        modificadores: p.modificadores.map((m) => ({
+          nombre: m.nombre,
+          precio_extra: m.precio_extra,
+          obligatorio: m.obligatorio
         }))
-      );
-      setPreviewSummary(
-        `Extractor IA completado (${data.extraction.platos.length} platos detectados). Revisa precios y costos de insumo antes de confirmar.`
-      );
-      if (data.menuPdfUrl && branchInfo) {
-        setBranchInfo({ ...branchInfo, menuPdfUrl: data.menuPdfUrl });
+      }));
+
+      if (platos.length === 0) {
+        setErrorMessage(
+          data.extraction.warnings[0] ?? "No encontramos platos en la carta."
+        );
+        return;
       }
+
+      setPreviewDishes(platos);
+      const dudosos = platos.filter((p) => p.confianza_baja).length;
+      setPreviewSummary(
+        [
+          `Encontramos ${platos.length} ${platos.length === 1 ? "producto" : "productos"}.`,
+          dudosos > 0
+            ? `${dudosos} ${dudosos === 1 ? "tiene" : "tienen"} el precio en amarillo para que lo revises.`
+            : "Revisá nombres y precios antes de guardar.",
+          ...data.extraction.warnings
+        ].join(" ")
+      );
     } catch {
-      setErrorMessage("Error de red durante la extracción con IA.");
+      setErrorMessage("Error de red al leer la carta.");
     } finally {
       setExtractingAi(false);
     }
   }
 
-  async function handleConfirmImport() {
+  /** Guardar: si falta decidir el modo, se pregunta; si se subió un PDF o fotos, se pregunta por el bot. */
+  function pedirConfirmacionImportacion() {
+    if (previewDishes.length === 0) return;
+    if (productos.length > 0 && modoImportacion === null) {
+      setDialogo({ tipo: "modo", siguiente: "confirmar" });
+      return;
+    }
+    if (cartaPendiente) {
+      setDialogo({ tipo: "carta-bot" });
+      return;
+    }
+    void handleConfirmImport(false);
+  }
+
+  async function handleConfirmImport(
+    guardarCartaParaBot: boolean,
+    modoElegido?: ModoImportacion
+  ) {
     if (!selectedSucursalId || previewDishes.length === 0) return;
+    const modo = modoElegido ?? modoImportacion ?? "SUMAR_ACTUALIZAR";
     setConfirmingImport(true);
+    setDialogoOcupado(true);
     setErrorMessage(null);
     try {
       const res = await fetch(
@@ -477,8 +665,12 @@ function MenuCatalogContent() {
           credentials: "include",
           body: JSON.stringify({
             sucursal_id: selectedSucursalId,
-            reemplazar_catalogo: replaceExistingOnConfirm,
-            platos: previewDishes
+            modo,
+            guardar_carta_para_bot: guardarCartaParaBot,
+            platos: previewDishes.map((d) => ({
+              ...d,
+              descripcion: d.descripcion.trim() || null
+            }))
           })
         }
       );
@@ -487,22 +679,80 @@ function MenuCatalogContent() {
         const err = (await res.json().catch(() => ({}))) as {
           message?: string;
         };
-        setErrorMessage(err.message ?? "No se pudo confirmar la importación.");
-        setConfirmingImport(false);
+        setErrorMessage(err.message ?? "No se pudo guardar la carta.");
         return;
       }
 
-      const data = (await res.json()) as { importedCount: number };
-      setStatusMessage(
-        `Se importaron ${data.importedCount} platos en una transacción atómica y se actualizó la caché Redis de la sucursal.`
-      );
-      setPreviewDishes([]);
+      const data = (await res.json()) as {
+        creados: number;
+        actualizados: number;
+        eliminados: number;
+        archivados: number;
+        cartaGuardada: "PDF" | "FOTOS" | null;
+      };
+      const partes: string[] = [];
+      if (data.creados > 0) {
+        partes.push(
+          `${data.creados} ${data.creados === 1 ? "producto nuevo" : "productos nuevos"}`
+        );
+      }
+      if (data.actualizados > 0) {
+        partes.push(
+          `${data.actualizados} ${data.actualizados === 1 ? "producto actualizado" : "productos actualizados"}`
+        );
+      }
+      const quitados = data.eliminados + data.archivados;
+      if (quitados > 0) {
+        partes.push(
+          `${quitados} ${quitados === 1 ? "plato anterior quitado" : "platos anteriores quitados"}`
+        );
+      }
+      let mensaje = `Carta guardada: ${partes.join(", ") || "sin cambios"}.`;
+      if (data.archivados > 0) {
+        mensaje += " Los que ya tenían ventas se siguen viendo en tus reportes.";
+      }
+      if (data.cartaGuardada) {
+        mensaje +=
+          data.cartaGuardada === "PDF"
+            ? " El bot va a enviar este PDF cuando un cliente pida el menú."
+            : " El bot va a enviar estas fotos cuando un cliente pida el menú.";
+      }
+      setStatusMessage(mensaje);
+      setDialogo(null);
+      reiniciarImportador();
       setShowAiImporter(false);
       await loadMenuCatalog(selectedSucursalId);
     } catch {
-      setErrorMessage("Error de red al guardar los platos importados.");
+      setErrorMessage("Error de red al guardar la carta.");
     } finally {
       setConfirmingImport(false);
+      setDialogoOcupado(false);
+    }
+  }
+
+  async function handleQuitarCartaBot() {
+    if (!selectedSucursalId) return;
+    setDialogoOcupado(true);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/operacion/menu/carta-bot?sucursalId=${encodeURIComponent(
+          selectedSucursalId
+        )}`,
+        { method: "DELETE", credentials: "include" }
+      );
+      if (!res.ok) {
+        setErrorMessage("No se pudo quitar la carta del bot.");
+        return;
+      }
+      setStatusMessage(
+        "Listo. Cuando pidan el menú, el bot va a contar los platos por mensaje."
+      );
+      await loadMenuCatalog(selectedSucursalId);
+    } catch {
+      setErrorMessage("Error de red al quitar la carta del bot.");
+    } finally {
+      setDialogoOcupado(false);
+      setDialogo(null);
     }
   }
 
@@ -619,6 +869,63 @@ function MenuCatalogContent() {
           </div>
         </div>
 
+        {/* Carta que envía el bot cuando un cliente pide el menú */}
+        {branchInfo && (
+          <div className="voxly-widget flex flex-col gap-3 rounded-2xl border border-voxly-border bg-voxly-surface px-4 py-3 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#14B8A6]/15 text-[#0D9488]">
+                <svg
+                  className="h-[18px] w-[18px]"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="8" width="18" height="12" rx="3" />
+                  <path d="M12 8V4" />
+                  <circle cx="12" cy="3" r="1" />
+                  <line x1="9" y1="13" x2="9" y2="15" />
+                  <line x1="15" y1="13" x2="15" y2="15" />
+                </svg>
+              </span>
+              <div>
+                <p className="text-xs font-bold text-voxly-text">
+                  Carta que envía el bot
+                </p>
+                <p className="text-[11px] text-voxly-muted">
+                  {cartaBot
+                    ? cartaBot.tipo === "PDF"
+                      ? "Un PDF. Lo manda por WhatsApp cuando un cliente pide el menú, también durante una llamada."
+                      : `${cartaBot.cantidad} ${cartaBot.cantidad === 1 ? "foto" : "fotos"}. Las manda por WhatsApp cuando un cliente pide el menú, también durante una llamada.`
+                    : "Todavía no hay una carta guardada. Cuando pidan el menú, el bot cuenta los platos por mensaje."}
+                </p>
+              </div>
+            </div>
+            {cartaBot && (
+              <div className="flex shrink-0 items-center gap-2">
+                <a
+                  href={resolverUrlArchivo(cartaBot.urls[0]) ?? "#"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-lg border border-voxly-border bg-voxly-elevated px-3 py-1.5 text-xs font-semibold text-voxly-text hover:border-[#007BFF]"
+                >
+                  Ver
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setDialogo({ tipo: "quitar-carta-bot" })}
+                  className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-voxly-muted hover:text-rose-400"
+                >
+                  Quitar
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         {statusMessage && (
           <div className="voxly-widget rounded-2xl border border-[#007BFF]/40 bg-[#007BFF]/10 px-4 py-3 text-xs font-semibold text-[#007BFF]">
             {statusMessage}
@@ -642,17 +949,20 @@ function MenuCatalogContent() {
             <div className="flex flex-col justify-between gap-2 border-b border-voxly-border pb-4 sm:flex-row sm:items-center">
               <div>
                 <h2 className="text-base font-bold text-voxly-text">
-                  Importador Automático de Carta con IA
+                  Importar carta con IA
                 </h2>
                 <p className="text-xs text-voxly-muted">
-                  Sube tu menú en PDF (se guarda como Carta Oficial para que el
-                  bot la envíe por WhatsApp), Foto o CSV. Luego revisa la tabla
-                  editable antes de guardar.
+                  Subí el PDF de tu carta o fotos de cada página. La IA lee
+                  comidas, bebidas, jugos, postres, aderezos y extras con sus
+                  precios. Antes de guardar revisás todo en una tabla.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setShowAiImporter(false)}
+                onClick={() => {
+                  setShowAiImporter(false);
+                  reiniciarImportador();
+                }}
                 className="self-start rounded-lg px-3 py-1 text-xs font-semibold text-voxly-muted hover:text-voxly-text"
               >
                 Cerrar
@@ -661,81 +971,142 @@ function MenuCatalogContent() {
 
             <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
               <div className="rounded-2xl border border-dashed border-[#007BFF]/45 bg-voxly-elevated p-4">
-                <label className="block text-xs font-bold text-voxly-text">
-                  1. Subir Archivo de Carta (.PDF, .PNG, .JPG, .WEBP, .CSV)
+                <label
+                  htmlFor="archivo-carta"
+                  className="block text-xs font-bold text-voxly-text"
+                >
+                  1. Subí tu carta
                 </label>
                 <p className="mt-1 text-[11px] text-voxly-muted">
-                  Si subes un PDF, quedará registrado como{" "}
-                  <code>carta_oficial.pdf</code> de esta sucursal.
+                  Un PDF (hasta 15 MB) o hasta {MAX_FOTOS_CARTA} fotos (JPG, PNG
+                  o WebP). También sirve un CSV.
                 </p>
-                <input
-                  type="file"
-                  accept=".pdf,.png,.jpg,.jpeg,.webp,.csv"
-                  onChange={handleFileChange}
-                  className="mt-3 block w-full text-xs text-voxly-muted file:mr-3 file:rounded-xl file:border-0 file:bg-[#007BFF] file:px-4 file:py-2 file:text-xs file:font-bold file:text-white hover:file:bg-[#0069D9]"
-                />
-                {importFileName && (
-                  <p className="mt-2 text-xs font-semibold text-[#007BFF]">
-                    Archivo cargado: {importFileName} ({importMimeType})
-                  </p>
-                )}
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <label
+                    className={`inline-flex min-h-[38px] cursor-pointer items-center rounded-xl bg-[#007BFF] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#0069D9] focus-within:ring-2 focus-within:ring-[#007BFF]/50 ${
+                      extractingAi || preparandoArchivos
+                        ? "pointer-events-none opacity-60"
+                        : ""
+                    }`}
+                  >
+                    {preparandoArchivos
+                      ? "Preparando..."
+                      : importArchivos.length > 0
+                        ? "Cambiar archivos"
+                        : "Elegir archivos"}
+                    <input
+                      id="archivo-carta"
+                      type="file"
+                      multiple
+                      accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.txt,application/pdf,image/png,image/jpeg,image/webp"
+                      disabled={extractingAi || preparandoArchivos}
+                      onChange={(e) => void handleFileChange(e)}
+                      className="sr-only"
+                    />
+                  </label>
+                  <span
+                    className={`text-xs ${
+                      importArchivos.length > 0
+                        ? "font-semibold text-[#007BFF]"
+                        : "text-voxly-muted"
+                    }`}
+                  >
+                    {importArchivos.length === 0
+                      ? "Todavía no elegiste archivos"
+                      : importArchivos[0]?.mimeType === "application/pdf"
+                        ? `PDF listo: ${importArchivos[0]?.nombre ?? ""}`
+                        : `${importArchivos.length} ${importArchivos.length === 1 ? "foto lista" : "fotos listas"}`}
+                  </span>
+                </div>
               </div>
 
               <div className="rounded-2xl border border-voxly-border bg-voxly-elevated p-4">
-                <label className="block text-xs font-bold text-voxly-text">
-                  2. O pega líneas de tu carta / CSV (opcional)
+                <label
+                  htmlFor="texto-carta"
+                  className="block text-xs font-bold text-voxly-text"
+                >
+                  2. O pegá el texto de tu carta (opcional)
                 </label>
                 <textarea
+                  id="texto-carta"
                   rows={3}
                   value={importRawText}
                   onChange={(e) => setImportRawText(e.target.value)}
-                  placeholder="Ej: Bife de Chorizo 400g - Gs. 95.000&#10;Hamburguesa Doble Smash - Gs. 48.000&#10;Coca-Cola 500ml - Gs. 12.000"
+                  placeholder="Ej: Bife de Chorizo 400g - Gs. 95.000&#10;Jugo de naranja - Gs. 15.000&#10;Salsa criolla - Gs. 3.000"
                   className="mt-2 w-full rounded-xl border border-voxly-border bg-voxly-surface p-2.5 text-xs text-voxly-text focus:border-[#007BFF] focus:outline-none"
                 />
               </div>
             </div>
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-              <label className="inline-flex items-center gap-2 text-xs text-voxly-muted">
-                <input
-                  type="checkbox"
-                  checked={replaceExistingOnConfirm}
-                  onChange={(e) =>
-                    setReplaceExistingOnConfirm(e.target.checked)
-                  }
-                  className="h-4 w-4 rounded border-voxly-border accent-[#007BFF]"
-                />
-                <span>
-                  Reemplazar catálogo anterior de esta sucursal al confirmar
-                </span>
-              </label>
+              <p className="text-[11px] text-voxly-muted">
+                {modoImportacion === "REEMPLAZAR"
+                  ? "Al guardar, este menú reemplaza a tu carta actual."
+                  : modoImportacion === "SUMAR_ACTUALIZAR"
+                    ? "Al guardar, se suman los productos nuevos y se actualizan los precios de los que ya tenés."
+                    : productos.length > 0
+                      ? `Tenés ${productos.length} ${productos.length === 1 ? "plato cargado" : "platos cargados"}: antes de leer te preguntamos qué hacer con ellos.`
+                      : "Tu carta está vacía: se cargan todos los productos del menú."}
+              </p>
 
               <button
                 type="button"
-                disabled={extractingAi}
-                onClick={() => void handleRunAiExtraction()}
+                disabled={extractingAi || preparandoArchivos}
+                onClick={() => iniciarLectura(importArchivos, importRawText)}
                 className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#007BFF] px-5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#0069D9] disabled:opacity-50"
               >
                 <SparkleSvgIcon />
                 <span>
-                  {extractingAi
-                    ? "Analizando carta con IA..."
-                    : "Extraer Platos para Revisión"}
+                  {preparandoArchivos
+                    ? "Preparando archivos..."
+                    : extractingAi
+                      ? "Leyendo la carta..."
+                      : "Leer carta con IA"}
                 </span>
               </button>
             </div>
 
-            {/* TABLA DE REVISIÓN EDITABLE OBLIGATORIA */}
+            {extractingAi && (
+              <div className="mt-4 flex items-center gap-3 rounded-2xl border border-[#007BFF]/30 bg-[#007BFF]/5 p-4 text-xs text-voxly-text">
+                <span className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-[#007BFF]/25 border-t-[#007BFF]" />
+                <span>
+                  Leyendo la carta con IA. Con un PDF largo o varias fotos
+                  puede tardar hasta un minuto.
+                </span>
+              </div>
+            )}
+
+            {/* TABLA DE REVISIÓN EDITABLE */}
             {previewDishes.length > 0 && (
               <div className="mt-6 space-y-4 border-t border-voxly-border pt-5">
-                <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                   <div>
                     <h3 className="text-sm font-bold text-voxly-text">
-                      Tabla de Revisión Editable Obligatoria (
-                      {previewDishes.length} platos)
+                      Revisá antes de guardar ({previewDishes.length}{" "}
+                      {previewDishes.length === 1 ? "producto" : "productos"})
                     </h3>
                     {previewSummary && (
-                      <p className="text-xs text-[#007BFF]">{previewSummary}</p>
+                      <p className="mt-0.5 text-xs text-voxly-muted">
+                        {previewSummary}
+                      </p>
+                    )}
+                    {productos.length > 0 && modoImportacion && (
+                      <p className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-1.5 text-[11px] text-voxly-text">
+                        <strong>
+                          {modoImportacion === "REEMPLAZAR"
+                            ? "Carga limpia: reemplaza tu carta actual"
+                            : "Sumar y actualizar precios"}
+                        </strong>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDialogo({ tipo: "modo", siguiente: "nada" })
+                          }
+                          className="font-bold text-[#007BFF] hover:underline"
+                        >
+                          Cambiar
+                        </button>
+                      </p>
                     )}
                   </div>
 
@@ -745,12 +1116,12 @@ function MenuCatalogContent() {
                       setPreviewDishes((prev) => [
                         ...prev,
                         {
-                          nombre: "Nuevo Plato",
+                          nombre: "",
                           descripcion: "",
-                          categoria: "General",
-                          precio_gs: 35000,
-                          costo_insumo_gs: 14000,
-                          confianza_baja: false,
+                          categoria: "Platos principales",
+                          precio_gs: 0,
+                          costo_insumo_gs: 0,
+                          confianza_baja: true,
                           modificadores: []
                         }
                       ])
@@ -762,140 +1133,213 @@ function MenuCatalogContent() {
                 </div>
 
                 <div className="overflow-x-auto rounded-2xl border border-voxly-border">
-                  <table className="w-full min-w-[820px] border-collapse text-left text-xs">
+                  <table className="w-full min-w-[860px] border-collapse text-left text-xs">
                     <thead>
                       <tr className="border-b border-voxly-border bg-voxly-elevated text-[11px] font-bold uppercase tracking-wider text-voxly-muted">
-                        <th className="p-3">Plato / Producto</th>
+                        <th className="p-3">Producto</th>
                         <th className="p-3">Categoría</th>
-                        <th className="p-3">Precio Venta (Gs.)</th>
-                        <th className="p-3">Costo Insumo (Gs.)</th>
-                        <th className="p-3">Estado IA</th>
+                        <th className="p-3">Precio de venta</th>
+                        <th className="p-3">Costo de insumo</th>
+                        <th className="p-3">Estado</th>
                         <th className="p-3 text-right">Acción</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-voxly-border">
-                      {previewDishes.map((dish, idx) => (
-                        <tr
-                          key={idx}
-                          className={
-                            dish.confianza_baja
-                              ? "bg-amber-500/10"
-                              : "bg-voxly-surface"
-                          }
-                        >
-                          <td className="p-2.5">
-                            <input
-                              type="text"
-                              value={dish.nombre}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setPreviewDishes((prev) =>
-                                  prev.map((item, i) =>
-                                    i === idx ? { ...item, nombre: val } : item
-                                  )
-                                );
-                              }}
-                              className="w-full rounded-lg border border-voxly-border bg-voxly-elevated px-2.5 py-1.5 text-xs font-semibold text-voxly-text"
-                            />
-                            <input
-                              type="text"
-                              value={dish.descripcion}
-                              placeholder="Descripción o ingredientes..."
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setPreviewDishes((prev) =>
-                                  prev.map((item, i) =>
-                                    i === idx
-                                      ? { ...item, descripcion: val }
-                                      : item
-                                  )
-                                );
-                              }}
-                              className="mt-1 w-full rounded-lg border border-voxly-border bg-voxly-elevated px-2.5 py-1 text-[11px] text-voxly-muted"
-                            />
-                          </td>
-
-                          <td className="p-2.5 align-top">
-                            <input
-                              type="text"
-                              value={dish.categoria}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setPreviewDishes((prev) =>
-                                  prev.map((item, i) =>
-                                    i === idx
-                                      ? { ...item, categoria: val }
-                                      : item
-                                  )
-                                );
-                              }}
-                              className="w-36 rounded-lg border border-voxly-border bg-voxly-elevated px-2.5 py-1.5 text-xs text-voxly-text"
-                            />
-                          </td>
-
-                          <td className="p-2.5 align-top">
-                            <GuaraniesAmountInput
-                              value={dish.precio_gs}
-                              onChange={(val) => {
-                                setPreviewDishes((prev) =>
-                                  prev.map((item, i) =>
-                                    i === idx
-                                      ? {
-                                          ...item,
-                                          precio_gs: val,
-                                          confianza_baja: val === 0
+                      {previewDishes.map((dish, idx) => {
+                        const existente =
+                          modoImportacion !== "REEMPLAZAR"
+                            ? platosActualesPorNombre.get(
+                                normalizarNombrePlato(dish.nombre)
+                              )
+                            : undefined;
+                        return (
+                          <tr
+                            key={idx}
+                            className={
+                              dish.confianza_baja
+                                ? "bg-amber-500/10"
+                                : "bg-voxly-surface"
+                            }
+                          >
+                            <td className="p-2.5 align-top">
+                              <input
+                                type="text"
+                                value={dish.nombre}
+                                placeholder="Nombre del producto"
+                                aria-label="Nombre del producto"
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setPreviewDishes((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx ? { ...item, nombre: val } : item
+                                    )
+                                  );
+                                }}
+                                className="w-full rounded-lg border border-voxly-border bg-voxly-elevated px-2.5 py-1.5 text-xs font-semibold text-voxly-text"
+                              />
+                              <input
+                                type="text"
+                                value={dish.descripcion}
+                                placeholder="Descripción o ingredientes"
+                                aria-label="Descripción"
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setPreviewDishes((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx
+                                        ? { ...item, descripcion: val }
+                                        : item
+                                    )
+                                  );
+                                }}
+                                className="mt-1 w-full rounded-lg border border-voxly-border bg-voxly-elevated px-2.5 py-1 text-[11px] text-voxly-muted"
+                              />
+                              {dish.modificadores.length > 0 && (
+                                <div className="mt-1.5 flex flex-wrap gap-1">
+                                  {dish.modificadores.map((m, mIdx) => (
+                                    <span
+                                      key={`${m.nombre}-${mIdx}`}
+                                      className="inline-flex items-center gap-1 rounded-md border border-voxly-border bg-voxly-elevated px-1.5 py-0.5 text-[10px] text-voxly-text"
+                                    >
+                                      {m.nombre}
+                                      {m.precio_extra > 0
+                                        ? ` +${formatGuaranies(m.precio_extra)}`
+                                        : ""}
+                                      <button
+                                        type="button"
+                                        aria-label={`Quitar ${m.nombre}`}
+                                        onClick={() =>
+                                          setPreviewDishes((prev) =>
+                                            prev.map((item, i) =>
+                                              i === idx
+                                                ? {
+                                                    ...item,
+                                                    modificadores:
+                                                      item.modificadores.filter(
+                                                        (_, j) => j !== mIdx
+                                                      )
+                                                  }
+                                                : item
+                                            )
+                                          )
                                         }
-                                      : item
+                                        className="text-voxly-muted hover:text-rose-400"
+                                      >
+                                      <svg
+                                        className="h-3 w-3"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="2.5"
+                                        strokeLinecap="round"
+                                        aria-hidden="true"
+                                      >
+                                        <line x1="18" y1="6" x2="6" y2="18" />
+                                        <line x1="6" y1="6" x2="18" y2="18" />
+                                      </svg>
+                                      </button>
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </td>
+
+                            <td className="p-2.5 align-top">
+                              <input
+                                type="text"
+                                list="categorias-carta"
+                                value={dish.categoria}
+                                aria-label="Categoría"
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setPreviewDishes((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx
+                                        ? { ...item, categoria: val }
+                                        : item
+                                    )
+                                  );
+                                }}
+                                className="w-40 rounded-lg border border-voxly-border bg-voxly-elevated px-2.5 py-1.5 text-xs text-voxly-text"
+                              />
+                            </td>
+
+                            <td className="p-2.5 align-top">
+                              <GuaraniesAmountInput
+                                value={dish.precio_gs}
+                                onChange={(val) => {
+                                  setPreviewDishes((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx
+                                        ? {
+                                            ...item,
+                                            precio_gs: val,
+                                            confianza_baja: val === 0
+                                          }
+                                        : item
+                                    )
+                                  );
+                                }}
+                                className="w-36"
+                              />
+                            </td>
+
+                            <td className="p-2.5 align-top">
+                              <GuaraniesAmountInput
+                                value={dish.costo_insumo_gs}
+                                onChange={(val) => {
+                                  setPreviewDishes((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx
+                                        ? { ...item, costo_insumo_gs: val }
+                                        : item
+                                    )
+                                  );
+                                }}
+                                className="w-36"
+                              />
+                            </td>
+
+                            <td className="p-2.5 align-top">
+                              <div className="flex flex-col items-start gap-1">
+                                {existente ? (
+                                  <span className="inline-block rounded-full bg-[#14B8A6]/15 px-2.5 py-1 text-[10px] font-bold text-[#0D9488]">
+                                    Actualiza precio
+                                  </span>
+                                ) : (
+                                  <span className="inline-block rounded-full bg-[#007BFF]/15 px-2.5 py-1 text-[10px] font-bold text-[#007BFF]">
+                                    Nuevo
+                                  </span>
+                                )}
+                                {existente && (
+                                  <span className="text-[10px] text-voxly-muted">
+                                    Antes: {formatGuaranies(existente.precioGs)}
+                                  </span>
+                                )}
+                                {dish.confianza_baja && (
+                                  <span className="inline-block rounded-full bg-amber-500/20 px-2.5 py-1 text-[10px] font-bold text-amber-500">
+                                    Revisar precio
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+
+                            <td className="p-2.5 text-right align-top">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPreviewDishes((prev) =>
+                                    prev.filter((_, i) => i !== idx)
                                   )
-                                );
-                              }}
-                              className="w-36"
-                            />
-                          </td>
-
-                          <td className="p-2.5 align-top">
-                            <GuaraniesAmountInput
-                              value={dish.costo_insumo_gs}
-                              onChange={(val) => {
-                                setPreviewDishes((prev) =>
-                                  prev.map((item, i) =>
-                                    i === idx
-                                      ? { ...item, costo_insumo_gs: val }
-                                      : item
-                                  )
-                                );
-                              }}
-                              className="w-36"
-                            />
-                          </td>
-
-                          <td className="p-2.5 align-top">
-                            {dish.confianza_baja ? (
-                              <span className="inline-block rounded-full bg-amber-500/20 px-2.5 py-1 text-[10px] font-bold text-amber-400">
-                                Revisar Precio
-                              </span>
-                            ) : (
-                              <span className="inline-block rounded-full bg-[#007BFF]/15 px-2.5 py-1 text-[10px] font-bold text-[#007BFF]">
-                                Verificado
-                              </span>
-                            )}
-                          </td>
-
-                          <td className="p-2.5 text-right align-top">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPreviewDishes((prev) =>
-                                  prev.filter((_, i) => i !== idx)
-                                )
-                              }
-                              className="rounded-lg px-2.5 py-1 text-xs font-semibold text-rose-400 hover:bg-rose-500/10"
-                            >
-                              Quitar
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
+                                }
+                                className="rounded-lg px-2.5 py-1 text-xs font-semibold text-rose-400 hover:bg-rose-500/10"
+                              >
+                                Quitar
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -903,14 +1347,17 @@ function MenuCatalogContent() {
                 <div className="flex justify-end">
                   <button
                     type="button"
-                    disabled={confirmingImport}
-                    onClick={() => void handleConfirmImport()}
+                    disabled={
+                      confirmingImport ||
+                      previewDishes.some((d) => !d.nombre.trim())
+                    }
+                    onClick={pedirConfirmacionImportacion}
                     className="inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-[#007BFF] px-6 py-2.5 text-xs font-bold text-white shadow-md transition hover:bg-[#0069D9] disabled:opacity-50"
                   >
                     <span>
                       {confirmingImport
-                        ? "Importando catálogo..."
-                        : `Confirmar e Importar ${previewDishes.length} platos`}
+                        ? "Guardando la carta..."
+                        : `Guardar ${previewDishes.length} ${previewDishes.length === 1 ? "producto" : "productos"} en la carta`}
                     </span>
                   </button>
                 </div>
@@ -1053,7 +1500,9 @@ function MenuCatalogContent() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => void handleDeleteProduct(prod.id)}
+                        onClick={() =>
+                          setDialogo({ tipo: "eliminar", producto: prod })
+                        }
                         className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-voxly-muted hover:text-rose-400"
                       >
                         Eliminar
@@ -1113,6 +1562,7 @@ function MenuCatalogContent() {
                   <input
                     type="text"
                     required
+                    list="categorias-carta"
                     value={productForm.categoria}
                     onChange={(e) =>
                       setProductForm((prev) => ({
@@ -1163,6 +1613,7 @@ function MenuCatalogContent() {
                 </label>
                 <textarea
                   rows={2}
+                  maxLength={600}
                   value={productForm.descripcion}
                   onChange={(e) =>
                     setProductForm((prev) => ({
@@ -1341,6 +1792,117 @@ function MenuCatalogContent() {
           </form>
         </div>
       )}
+
+      <datalist id="categorias-carta">
+        {CATEGORIAS_CARTA_SUGERIDAS.map((c) => (
+          <option key={c} value={c} />
+        ))}
+      </datalist>
+
+      <ChoiceDialog
+        open={dialogo?.tipo === "modo"}
+        icon="menu"
+        title={`Ya tenés ${productos.length} ${productos.length === 1 ? "plato" : "platos"} en tu carta`}
+        message="¿Querés eliminarlos y cargar este menú con los precios de forma limpia?"
+        options={[
+          {
+            id: "REEMPLAZAR",
+            label: "Sí, cargar el menú limpio",
+            description:
+              "Se quitan los platos actuales y queda solo este menú. Los que ya tienen ventas se guardan para tus reportes.",
+            tone: "primary"
+          },
+          {
+            id: "SUMAR_ACTUALIZAR",
+            label: "No, sumar y actualizar precios",
+            description:
+              "Los platos con el mismo nombre toman el precio nuevo y los que faltan se agregan. No se borra nada.",
+            tone: "neutral"
+          }
+        ]}
+        onSelect={(id) =>
+          elegirModo(
+            id as ModoImportacion,
+            dialogo?.tipo === "modo" ? dialogo.siguiente : "nada"
+          )
+        }
+        onClose={() => {
+          lecturaPendiente.current = null;
+          setDialogo(null);
+        }}
+      />
+
+      <ChoiceDialog
+        open={dialogo?.tipo === "carta-bot"}
+        icon="bot"
+        title={
+          cartaPendiente?.tipo === "FOTOS"
+            ? "¿Guardar estas fotos para el bot?"
+            : "¿Guardar este menú para el bot?"
+        }
+        message={
+          <>
+            Si un cliente pide el menú por WhatsApp, el bot le envía{" "}
+            {cartaPendiente?.tipo === "FOTOS" ? "estas fotos" : "este PDF"}.
+            Si lo pide durante una llamada, se lo manda por WhatsApp.
+            {cartaBot
+              ? " Reemplaza a la carta que el bot envía ahora."
+              : ""}
+          </>
+        }
+        options={[
+          {
+            id: "si",
+            label: "Sí, usarlo en mensajes y llamadas",
+            tone: "primary"
+          },
+          {
+            id: "no",
+            label: cartaBot
+              ? "No, que siga con la carta actual"
+              : "No, solo cargar los platos",
+            description: cartaBot
+              ? "Los platos se cargan igual. El bot sigue enviando la carta que ya tenía."
+              : "Los platos se cargan igual. Cuando pidan el menú, el bot cuenta los platos por mensaje.",
+            tone: "neutral"
+          }
+        ]}
+        busy={dialogoOcupado}
+        onSelect={(id) => void handleConfirmImport(id === "si")}
+        onClose={() => setDialogo(null)}
+      />
+
+      <ChoiceDialog
+        open={dialogo?.tipo === "eliminar"}
+        icon="trash"
+        title={`¿Eliminar ${dialogo?.tipo === "eliminar" ? dialogo.producto.nombre : "este plato"}?`}
+        message="Sale de la carta y el bot deja de ofrecerlo. Si ya tiene ventas, se sigue viendo en tus reportes."
+        options={[{ id: "eliminar", label: "Sí, eliminar", tone: "danger" }]}
+        busy={dialogoOcupado}
+        onSelect={() => {
+          if (dialogo?.tipo !== "eliminar") return;
+          const prod = dialogo.producto;
+          setDialogoOcupado(true);
+          void handleDeleteProduct(prod).finally(() => {
+            setDialogoOcupado(false);
+            setDialogo(null);
+          });
+        }}
+        onClose={() => setDialogo(null)}
+      />
+
+      <ChoiceDialog
+        open={dialogo?.tipo === "quitar-carta-bot"}
+        icon="warning"
+        title="¿Quitar la carta del bot?"
+        message="El bot deja de enviar el PDF o las fotos. Cuando pidan el menú, va a contar los platos por mensaje. Tus platos no se tocan."
+        options={[
+          { id: "quitar", label: "Sí, quitar la carta", tone: "danger" }
+        ]}
+        busy={dialogoOcupado}
+        onSelect={() => void handleQuitarCartaBot()}
+        onClose={() => setDialogo(null)}
+      />
     </TenantNavSidebar>
   );
 }

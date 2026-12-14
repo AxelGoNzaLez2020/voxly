@@ -13,6 +13,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { calcularResumenPedido, formatGuaranies } from "@voxly/logica";
 import { VoxlyLogo } from "../../components/VoxlyLogo";
 import { NavSvgIcon } from "../../components/TenantNavSidebar";
+import { resolverUrlArchivo } from "../../lib/panel-session";
 import { API_BASE_URL } from "../../lib/session";
 import {
   formatChannelLabel,
@@ -867,12 +868,14 @@ function CajaKanbanContent() {
             variant={isLightMode ? "light-bg" : "dark-bg"}
             className="h-8 w-auto"
           />
-          {sucursal?.logoUrl ? (
-            <img
-              src={sucursal.logoUrl}
-              alt={sucursal.restauranteNombre ?? sucursal.nombre}
-              className="h-8 w-8 rounded-lg border border-voxly-border object-cover"
-            />
+          {resolverUrlArchivo(sucursal?.logoUrl) ? (
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-voxly-border bg-white p-1">
+              <img
+                src={resolverUrlArchivo(sucursal?.logoUrl) ?? ""}
+                alt={sucursal?.restauranteNombre ?? sucursal?.nombre ?? "Logo"}
+                className="h-full w-full object-contain"
+              />
+            </span>
           ) : null}
           <div>
             <div className="flex items-center gap-2">
@@ -1215,10 +1218,10 @@ function CajaKanbanContent() {
 
               <div className="mt-4 rounded-2xl border border-slate-300 bg-white p-4 font-mono text-xs text-slate-900 shadow-inner">
                 <div className="border-b border-dashed border-slate-400 pb-2 text-center">
-                  {sucursal?.logoUrl ? (
+                  {resolverUrlArchivo(sucursal?.logoUrl) ? (
                     <img
-                      src={sucursal.logoUrl}
-                      alt={sucursal.restauranteNombre ?? sucursal.nombre}
+                      src={resolverUrlArchivo(sucursal?.logoUrl) ?? ""}
+                      alt={sucursal?.restauranteNombre ?? sucursal?.nombre ?? "Logo"}
                       className="mx-auto mb-1.5 h-10 w-auto object-contain"
                     />
                   ) : null}

@@ -139,6 +139,24 @@ export function createAuthMiddleware(env: AppEnv) {
         return null;
       }
 
+      // Si la sesión pertenece a un empleado con PIN propio, se revalida en cada
+      // request: al darlo de baja pierde el acceso al instante, no a las 14 h.
+      if (payload.sub.startsWith("emp_pin:")) {
+        const empleadoId = payload.sub.slice("emp_pin:".length);
+        const empleado = await prisma.empleadoPin.findFirst({
+          where: { id: empleadoId, sucursal_id: sucursal.id, activo: true },
+          select: { id: true }
+        });
+        if (!empleado) {
+          await reply.code(401).send({
+            status: "error",
+            code: "PIN_REVOKED",
+            message: "Tu acceso fue dado de baja. Pedí un PIN nuevo al encargado."
+          });
+          return null;
+        }
+      }
+
       if (
         detectCrossTenantAttempt(payload.organizacionId, request.body) ||
         detectCrossTenantAttempt(payload.organizacionId, request.query) ||

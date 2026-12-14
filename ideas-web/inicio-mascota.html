@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voxly · la mascota en el inicio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Poppins:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #0D1117; --muted: #5B6472; --line: #E4E8EE; --surface: #F4F6F9;
+    --b1: #2D7BFF; --b2: #2EE6D6; --b3: #3DF0A0;
+    --grad: linear-gradient(90deg, #2d7bff 0%, #2eb7e6 45%, #2ee6d6 70%, #3df0a0 100%);
+    --display: "Poppins", system-ui, sans-serif; --body: "Inter", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font: 400 16px/1.55 var(--body); color: var(--ink); background: #fff; -webkit-font-smoothing: antialiased; }
+  p { margin: 0; }
+  .hero { position: relative; height: 900px; overflow: hidden; background: #fff; isolation: isolate; }
+  .hero + .hero { border-top: 1px dashed #d5dae2; }
+  .hero > canvas { position: absolute; inset: 72px 0 0; width: 100%; height: calc(100% - 72px); z-index: 0; pointer-events: none; }
+
+  /* barra */
+  .nav { position: absolute; z-index: 5; top: 0; left: 0; right: 0; height: 72px; display: flex; align-items: center; justify-content: space-between; padding: 0 80px; }
+  .nav__logo img { display: block; height: 28px; }
+  .nav__links { display: flex; gap: 32px; font: 500 15px/1 var(--body); }
+  .nav__links span { display: inline-flex; align-items: center; gap: 6px; }
+  .nav__cta { display: inline-flex; align-items: center; gap: 8px; font: 600 15px/1 var(--body); }
+  .nav__cta svg, .nav__links svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .nav__menu { display: none; }
+
+  /* texto */
+  .c { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: 128px; isolation: isolate; }
+  .c::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 96px; width: 1060px; height: 470px; margin-left: -530px; background: radial-gradient(closest-side, rgb(255 255 255 / .74) 45%, rgb(255 255 255 / .4) 75%, transparent); pointer-events: none; }
+  .pill { display: inline-flex; align-items: center; gap: 9px; padding: 7px 14px; border-radius: 99px; background: #fff; border: 1px solid var(--line); font: 500 13.5px/1 var(--body); box-shadow: 0 2px 10px -4px rgb(13 17 23 / .12); }
+  .pill--sola { background: var(--surface); box-shadow: none; }
+  .vivo { position: relative; width: 8px; height: 8px; border-radius: 50%; background: #18b26b; }
+  .vivo::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid #18b26b; opacity: 0; animation: latido 1.8s ease-out infinite; }
+  @keyframes latido { 0% { transform: scale(.4); opacity: .7; } 100% { transform: scale(1.3); opacity: 0; } }
+  .pill .sep { color: #9aa3b0; }
+  h1 { margin: 22px 0 0; font: 600 76px/1.04 var(--display); letter-spacing: -0.045em; }
+  .gr { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { margin-top: 22px; max-width: 46ch; font-size: 20px; line-height: 1.5; color: #3b4350; }
+  .btns { display: flex; gap: 12px; margin-top: 30px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; height: 48px; padding: 0 26px; border-radius: 10px; font: 600 16px/1 var(--body); }
+  .btn--p { background: var(--ink); color: #fff; }
+  .btn--s { background: #fff; border: 1px solid #cfd5dd; color: var(--ink); }
+  .sub { margin-top: 18px; font-size: 14px; color: var(--muted); }
+  .sub b { font-weight: 500; color: var(--ink); }
+
+  /* avisos sobre la cinta */
+  .avisos { position: absolute; z-index: 3; inset: 0; pointer-events: none; }
+  .av {
+    position: absolute; display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 12px; align-items: center; width: 300px; padding: 12px 14px; border-radius: 16px;
+    background: rgb(255 255 255 / .92); border: 1px solid rgb(13 17 23 / .06); box-shadow: 0 18px 40px -18px rgb(13 17 23 / .32), 0 2px 6px -2px rgb(13 17 23 / .08);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    transition: opacity .6s ease, transform .7s cubic-bezier(.2, .9, .25, 1);
+  }
+  .av.fuera { opacity: 0; transform: translateY(14px) scale(.96); }
+  .av.sale { opacity: 0; transform: translateY(-12px) scale(.97); }
+  .av__ic { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--surface); }
+  .av__ic img { width: 20px; height: 20px; }
+  .av__ic--tel { background: #eaf2ff; color: #1d55c0; }
+  .av__ic--tel svg { width: 18px; height: 18px; }
+  .av__t { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font: 600 14px/1.25 var(--body); }
+  .av__t time { flex: none; font: 500 11.5px/1 var(--body); color: var(--muted); }
+  .av__d { margin-top: 3px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; line-height: 1.35; color: #4a525e; }
+  .chip { flex: none; padding: 3px 8px; border-radius: 99px; font: 600 11px/1.2 var(--body); background: #e8f8f0; color: #0b6b41; }
+  .chip--az { background: #eaf2ff; color: #1d55c0; }
+  .chip--am { background: #fff4e0; color: #8a5300; }
+
+  /* palabra que cambia */
+  .rueda { position: relative; display: inline-block; height: 1.04em; vertical-align: bottom; overflow: hidden; }
+  .rueda > span { display: block; }
+  .rueda__fan { position: absolute; left: 0; right: 0; text-align: left; opacity: .16; filter: blur(.6px); }
+  .rueda__fan--arr { top: -0.82em; }
+  .rueda__fan--ab { top: 0.86em; }
+  .puntos { display: flex; gap: 6px; justify-content: center; margin-top: 18px; }
+  .puntos i { width: 22px; height: 4px; border-radius: 4px; background: #dde2e9; }
+  .puntos i.on { background: var(--grad); }
+  .rueda-w { display: inline-block; min-width: 4.6em; text-align: left; }
+
+  /* oscuro */
+  .hero--osc { background: radial-gradient(60% 50% at 50% 38%, #101a2e 0%, #0B0F17 70%); color: #fff; }
+  .hero--osc .c::before { background: radial-gradient(closest-side, rgb(11 15 23 / .6) 40%, rgb(11 15 23 / .25) 75%, transparent); }
+  .hero--osc .pill { background: rgb(255 255 255 / .06); border-color: rgb(255 255 255 / .14); color: #e6edf5; box-shadow: none; }
+  .hero--osc .lead { color: #b7c1ce; }
+  .hero--osc .sub { color: #8f9aa9; } .hero--osc .sub b { color: #e6edf5; }
+  .hero--osc .btn--p { background: #fff; color: var(--ink); }
+  .hero--osc .btn--s { background: transparent; border-color: rgb(255 255 255 / .28); color: #fff; }
+  .hero--osc .nav { color: #fff; }
+  .hero--osc .av { background: rgb(20 27 40 / .72); border-color: rgb(255 255 255 / .1); box-shadow: 0 18px 40px -18px rgb(0 0 0 / .7); color: #fff; }
+  .hero--osc .av__ic { background: rgb(255 255 255 / .08); }
+  .hero--osc .av__ic--tel { color: #8fb8ff; }
+  .hero--osc .av__d { color: #aab4c2; } .hero--osc .av__t time { color: #8f9aa9; }
+  .hero--osc .chip { background: rgb(61 240 160 / .14); color: #6ff3b8; }
+  .hero--osc .chip--az { background: rgb(45 123 255 / .18); color: #9cc2ff; }
+  .hero--osc .chip--am { background: rgb(255 180 60 / .16); color: #ffc978; }
+
+  /* fotos: una sola sección */
+  body.solo .hero { display: none; }
+  body.solo .hero.visible { display: block; border: 0; }
+
+  /* celular */
+  @media (max-width: 640px) {
+    .hero { height: 844px; }
+    .hero > canvas { inset: 60px 0 0; height: calc(100% - 60px); }
+    .nav { height: 60px; padding: 0 16px 0 20px; }
+    .nav__logo img { height: 24px; }
+    .nav__links { display: none; }
+    .nav__cta { font-size: 14px; margin-left: auto; margin-right: 12px; }
+    .nav__menu { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; border: 1px solid #cfd5dd; }
+    .nav__menu i { display: block; width: 16px; height: 2px; border-radius: 2px; background: currentColor; box-shadow: 0 5px 0 currentColor; transform: translateY(-2.5px); }
+    .c { align-items: flex-start; text-align: left; padding: 92px 24px 0; }
+    .c::before { display: none; }
+    .pill { font-size: 12.5px; padding: 6px 12px; }
+    h1 { margin-top: 18px; font-size: 40px; line-height: 1.06; letter-spacing: -0.04em; }
+    .lead { margin-top: 16px; font-size: 17px; }
+    .btns { flex-direction: column; align-self: stretch; margin-top: 22px; }
+    .btn { width: 100%; }
+    .sub { margin-top: 14px; font-size: 13px; }
+    .av { width: auto; left: 24px !important; right: 24px !important; top: auto !important; margin-left: 0 !important; }
+    .av:nth-child(1) { bottom: 112px; }
+    .av:nth-child(2) { bottom: 36px; }
+    .av:nth-child(3) { display: none; }
+  }
+
+  .c { padding-top: 116px; }
+  .c h1 { margin-top: 0; }
+  .rotulo { position: absolute; z-index: 6; left: 24px; bottom: 20px; font: 600 12.5px/1 var(--body); padding: 8px 12px; border-radius: 99px; background: var(--ink); color: #fff; }
+  .hero--osc .rotulo { background: #fff; color: var(--ink); }
+  .masc { position: absolute; z-index: 3; overflow: visible; }
+  .masc svg { width: 100%; height: 100%; overflow: visible; display: block; }
+  /* animación de la mascota */
+  .flota { animation: flota 3.2s ease-in-out infinite; }
+  @keyframes flota { 50% { transform: translateY(-10px); } }
+  .ojos { transform-box: fill-box; transform-origin: center; animation: parpadeo 4.2s infinite; }
+  @keyframes parpadeo { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+  .boca { transform-box: fill-box; transform-origin: 50% 20%; animation: habla .5s ease-in-out infinite alternate; }
+  @keyframes habla { from { transform: scaleY(.55); } to { transform: scaleY(1.05); } }
+  .mano { transform-box: fill-box; transform-origin: 20% 90%; animation: saluda 1.4s ease-in-out infinite; }
+  @keyframes saluda { 50% { transform: rotate(-22deg); } }
+  .luz { animation: luz 1.6s ease-in-out infinite; }
+  @keyframes luz { 50% { opacity: .35; } }
+  .onda path { animation: onda 1.6s ease-out infinite; opacity: 0; }
+  .onda path:nth-child(2) { animation-delay: .4s; }
+  .onda path:nth-child(3) { animation-delay: .8s; }
+  @keyframes onda { 0% { opacity: 0; } 30% { opacity: 1; } 100% { opacity: 0; } }
+  body.foto .flota, body.foto .ojos, body.foto .boca, body.foto .mano, body.foto .luz, body.foto .onda path { animation: none !important; }
+  body.foto .onda path { opacity: 1; }
+
+  /* burbujas de diálogo (B) */
+  .burb { position: absolute; z-index: 4; max-width: 300px; padding: 14px 16px; border-radius: 20px; font-size: 15px; line-height: 1.4; box-shadow: 0 18px 40px -18px rgb(13 17 23 / .32), 0 2px 6px -2px rgb(13 17 23 / .08); }
+  .burb small { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font: 600 12px/1 var(--body); color: var(--muted); }
+  .burb small img { width: 16px; height: 16px; }
+  .burb--cli { background: #fff; border: 1px solid var(--line); border-bottom-right-radius: 6px; }
+  .burb--vx { background: var(--ink); color: #fff; border-bottom-left-radius: 6px; }
+  .burb--vx small { color: #9fb0c4; }
+  .burb .ok { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 9px; border-radius: 99px; background: rgb(61 240 160 / .16); color: #6ff3b8; font: 600 12px/1 var(--body); }
+  .burb .ok svg { width: 12px; height: 12px; }
+  .burb--llam { display: flex; align-items: center; gap: 12px; background: #fff; border: 1px solid var(--line); }
+  .burb--llam .ic { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: #eaf2ff; color: #1d55c0; }
+  .burb--llam .ic svg { width: 18px; height: 18px; }
+  .burb--llam b { display: block; font: 600 14px/1.2 var(--body); }
+  .burb--llam span.m { font-size: 13px; color: var(--muted); }
+  .barras { display: flex; align-items: center; gap: 3px; height: 22px; margin-left: 6px; }
+  .barras i { width: 3px; border-radius: 3px; background: var(--grad); background: linear-gradient(#2D7BFF, #2EE6D6); }
+
+  /* D: texto a la izquierda */
+  .c--izq { align-items: flex-start; text-align: left; padding-left: 80px; padding-top: 200px; width: 760px; }
+  .c--izq::before { display: none; }
+  .c--izq .lead { max-width: 40ch; }
+
+  /* celular */
+  @media (max-width: 640px) {
+    .c { padding-top: 92px; }
+    .burb { max-width: 210px; font-size: 13.5px; padding: 11px 13px; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+    <radialGradient id="esf" cx=".36" cy=".3" r=".78">
+      <stop offset="0" stop-color="#b8fff6"/><stop offset=".28" stop-color="#3EEBDD"/><stop offset=".62" stop-color="#2CA9F0"/><stop offset="1" stop-color="#1d4fc9"/>
+    </radialGradient>
+    <radialGradient id="rim" cx=".5" cy="1.05" r=".55"><stop offset="0" stop-color="#3DF0A0" stop-opacity=".95"/><stop offset="1" stop-color="#3DF0A0" stop-opacity="0"/></radialGradient>
+    <radialGradient id="esp" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="ojo" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#2b3a55"/><stop offset="1" stop-color="#080c14"/></radialGradient>
+    <linearGradient id="vincha" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a5568"/><stop offset=".5" stop-color="#1c2330"/><stop offset="1" stop-color="#0D1117"/></linearGradient>
+    <radialGradient id="copa" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#525d70"/><stop offset=".6" stop-color="#1a2130"/><stop offset="1" stop-color="#05070b"/></radialGradient>
+    <linearGradient id="almo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2D7BFF"/><stop offset=".5" stop-color="#2EE6D6"/><stop offset="1" stop-color="#3DF0A0"/></linearGradient>
+    <radialGradient id="manoG" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#b8fff6"/><stop offset=".5" stop-color="#36d4e0"/><stop offset="1" stop-color="#1f62d8"/></radialGradient>
+    <radialGradient id="micG" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#eafffb"/><stop offset=".45" stop-color="#3DF0A0"/><stop offset="1" stop-color="#3DF0A0" stop-opacity="0"/></radialGradient>
+    <filter id="sb" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="6"/></filter>
+    <filter id="sb2" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2.2"/></filter>
+
+    <!-- Voxi completo, viewBox 0 0 300 300, centro 150,150 -->
+    <g id="voxi-esfera">
+      <circle cx="150" cy="150" r="92" fill="url(#esf)"/>
+      <circle cx="150" cy="150" r="92" fill="url(#rim)"/>
+      <ellipse cx="114" cy="98" rx="34" ry="20" fill="url(#esp)" transform="rotate(-28 114 98)" opacity=".9"/>
+      <circle cx="96" cy="122" r="5" fill="#fff" opacity=".8"/>
+    </g>
+    <g id="voxi-vincha">
+      <path d="M62 132 C62 52 238 52 238 132" fill="none" style="stroke: var(--vin, url(#vincha))" stroke-width="15" stroke-linecap="round"/>
+      <path d="M70 116 C80 66 220 66 230 116" fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="3" stroke-linecap="round"/>
+    </g>
+    <g id="voxi-copas">
+      <rect x="40" y="114" width="38" height="62" rx="19" fill="url(#copa)"/>
+      <rect x="66" y="120" width="12" height="50" rx="6" fill="url(#almo)"/>
+      <rect x="47" y="122" width="8" height="22" rx="4" fill="#fff" opacity=".22"/>
+      <rect x="222" y="114" width="38" height="62" rx="19" fill="url(#copa)"/>
+      <rect x="222" y="120" width="12" height="50" rx="6" fill="url(#almo)"/>
+      <rect x="245" y="122" width="8" height="22" rx="4" fill="#fff" opacity=".22"/>
+    </g>
+    <g id="voxi-mic">
+      <path d="M244 168 C254 210 226 236 192 232" fill="none" style="stroke: var(--cable, #151b26)" stroke-width="7" stroke-linecap="round"/>
+      <circle cx="186" cy="232" r="22" fill="url(#micG)" class="luz"/>
+      <rect x="174" y="222" width="22" height="20" rx="10" fill="#151b26"/>
+      <rect x="178" y="226" width="7" height="5" rx="2.5" fill="#fff" opacity=".3"/>
+    </g>
+    <g id="voxi-ojos">
+      <g class="ojos">
+        <ellipse cx="120" cy="142" rx="15" ry="21" fill="url(#ojo)"/><ellipse cx="180" cy="142" rx="15" ry="21" fill="url(#ojo)"/>
+        <circle cx="125" cy="133" r="6" fill="#fff"/><circle cx="185" cy="133" r="6" fill="#fff"/>
+        <circle cx="116" cy="152" r="2.6" fill="#fff" opacity=".8"/><circle cx="176" cy="152" r="2.6" fill="#fff" opacity=".8"/>
+      </g>
+    </g>
+    <g id="voxi-mejillas">
+      <ellipse cx="98" cy="172" rx="13" ry="8" fill="#ff7a9a" opacity=".45" filter="url(#sb2)"/>
+      <ellipse cx="202" cy="172" rx="13" ry="8" fill="#ff7a9a" opacity=".45" filter="url(#sb2)"/>
+    </g>
+    <g id="voxi-boca">
+      <g class="boca">
+        <path d="M134 176 Q150 202 166 176 Q150 182 134 176 Z" fill="#0b1220"/>
+        <path d="M140 186 Q150 196 160 186 Q150 183 140 186 Z" fill="#ff7a9a"/>
+      </g>
+    </g>
+    <g id="voxi-sombra"><ellipse cx="150" cy="278" rx="70" ry="10" fill="#000" opacity=".28" filter="url(#sb)"/></g>
+  </defs></svg>
+
+<!-- A: al centro, sobre la cinta -->
+<section class="hero" id="centro" data-cinta='{"habla": true, "chispas": true, "cy": 650}'>
+  <canvas></canvas>
+  <header class="nav">
+    <span class="nav__logo"><img src="../pagina-web-voxly/img/logo-voxly.svg" alt="Voxly"></span>
+    <nav class="nav__links"><span>Producto <svg viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3"/></svg></span><span>Voces</span><span>Plataforma</span><span>Precios</span><span>Preguntas</span></nav>
+    <span class="nav__cta">Pedir una demo <svg viewBox="0 0 12 12"><path d="M1 6h8M4.5 2.5 8 6l-3.5 3.5"/></svg></span>
+    <span class="nav__menu"><i></i></span>
+  </header>
+  <div class="c">
+    <h1>Atendé WhatsApp<br>y llamadas <span class="gr">con IA</span></h1>
+    <p class="lead">Voxly contesta los mensajes y el teléfono de tu negocio las 24 horas, toma pedidos y reservas, y los deja anotados en tu panel.</p>
+    <div class="btns"><span class="btn btn--p">Pedir una demo</span><span class="btn btn--s">Ver precios</span></div>
+    <p class="sub">Planes desde US$ 59 por mes, sin contrato anual.</p>
+  </div>
+  <div class="masc" style="left: 50%; margin-left: -170px; top: 520px; width: 340px; height: 340px;"><svg viewBox="0 0 300 300"><g class="flota">
+  <g class="mano"><circle cx="262" cy="92" r="17" fill="url(#manoG)"/><ellipse cx="256" cy="85" rx="6" ry="4" fill="#fff" opacity=".6"/></g>
+  <use href="#voxi-vincha"/><use href="#voxi-esfera"/><use href="#voxi-copas"/>
+  <use href="#voxi-ojos"/><use href="#voxi-mejillas"/><use href="#voxi-boca"/><use href="#voxi-mic"/>
+  <circle cx="58" cy="214" r="17" fill="url(#manoG)"/><ellipse cx="150" cy="278" rx="70" ry="10" fill="#0D1117" opacity=".14" filter="url(#sb)"/><g class="onda" fill="none" stroke="#2EE6D6" stroke-width="5" stroke-linecap="round"><path d="M282 150 q10 14 0 28"/><path d="M296 140 q16 24 0 48"/><path d="M310 130 q22 34 0 68"/></g><g class="onda" fill="none" stroke="#2D7BFF" stroke-width="5" stroke-linecap="round"><path d="M18 150 q-10 14 0 28"/><path d="M4 140 q-16 24 0 48"/><path d="M-10 130 q-22 34 0 68"/></g>
+</g></svg></div>
+  <span class="rotulo">A · Al centro, sobre la cinta</span>
+</section>
+
+<!-- B: con burbujas de diálogo -->
+<section class="hero" id="dialogo" data-cinta='{"habla": true, "chispas": true, "cy": 650}'>
+  <canvas></canvas>
+  <header class="nav">
+    <span class="nav__logo"><img src="../pagina-web-voxly/img/logo-voxly.svg" alt="Voxly"></span>
+    <nav class="nav__links"><span>Producto <svg viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3"/></svg></span><span>Voces</span><span>Plataforma</span><span>Precios</span><span>Preguntas</span></nav>
+    <span class="nav__cta">Pedir una demo <svg viewBox="0 0 12 12"><path d="M1 6h8M4.5 2.5 8 6l-3.5 3.5"/></svg></span>
+    <span class="nav__menu"><i></i></span>
+  </header>
+  <div class="c">
+    <h1>Atendé WhatsApp<br>y llamadas <span class="gr">con IA</span></h1>
+    <p class="lead">Voxly contesta los mensajes y el teléfono de tu negocio las 24 horas, toma pedidos y reservas, y los deja anotados en tu panel.</p>
+    <div class="btns"><span class="btn btn--p">Pedir una demo</span><span class="btn btn--s">Ver precios</span></div>
+    <p class="sub">Planes desde US$ 59 por mes, sin contrato anual.</p>
+  </div>
+  <div class="masc" style="left: 50%; margin-left: -140px; top: 560px; width: 280px; height: 280px;"><svg viewBox="0 0 300 300"><g class="flota">
+  <circle cx="244" cy="214" r="17" fill="url(#manoG)"/>
+  <use href="#voxi-vincha"/><use href="#voxi-esfera"/><use href="#voxi-copas"/>
+  <use href="#voxi-ojos"/><use href="#voxi-mejillas"/><use href="#voxi-boca"/><use href="#voxi-mic"/>
+  <circle cx="58" cy="214" r="17" fill="url(#manoG)"/><ellipse cx="150" cy="278" rx="70" ry="10" fill="#0D1117" opacity=".14" filter="url(#sb)"/>
+</g></svg></div>
+  <div class="burb burb--cli" style="right: calc(50% + 170px); top: 560px;"><small><img src="../pagina-web-voxly/assets/icons/whatsapp.svg" alt="">Cliente · WhatsApp</small>Hola, ¿tienen mesa para 4 el sábado a la noche?</div>
+  <div class="burb burb--vx" style="left: calc(50% + 170px); top: 600px;"><small>Voxly · ahora</small>Sí, te reservé para el sábado a las 21:00 a nombre de Carla.<br><span class="ok"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg>Reserva anotada</span></div>
+  <div class="burb burb--llam" style="right: calc(50% + 190px); top: 720px;"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384"/></svg></span><span><b>Llamada en curso</b><span class="m">Pedido para retirar · 0:42</span></span><span class="barras"><i style="height:6px"></i><i style="height:12px"></i><i style="height:18px"></i><i style="height:10px"></i><i style="height:20px"></i><i style="height:14px"></i><i style="height:8px"></i><i style="height:16px"></i><i style="height:6px"></i></span></div>
+  <span class="rotulo">B · Con burbujas de diálogo</span>
+</section>
+
+<!-- C: asomándose desde abajo -->
+<section class="hero" id="asoma" data-cinta='{"habla": true, "chispas": true, "cy": 560}'>
+  <canvas></canvas>
+  <header class="nav">
+    <span class="nav__logo"><img src="../pagina-web-voxly/img/logo-voxly.svg" alt="Voxly"></span>
+    <nav class="nav__links"><span>Producto <svg viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3"/></svg></span><span>Voces</span><span>Plataforma</span><span>Precios</span><span>Preguntas</span></nav>
+    <span class="nav__cta">Pedir una demo <svg viewBox="0 0 12 12"><path d="M1 6h8M4.5 2.5 8 6l-3.5 3.5"/></svg></span>
+    <span class="nav__menu"><i></i></span>
+  </header>
+  <div class="c">
+    <h1>Atendé WhatsApp<br>y llamadas <span class="gr">con IA</span></h1>
+    <p class="lead">Voxly contesta los mensajes y el teléfono de tu negocio las 24 horas, toma pedidos y reservas, y los deja anotados en tu panel.</p>
+    <div class="btns"><span class="btn btn--p">Pedir una demo</span><span class="btn btn--s">Ver precios</span></div>
+    <p class="sub">Planes desde US$ 59 por mes, sin contrato anual.</p>
+  </div>
+  <div class="masc" style="left: 50%; margin-left: -260px; top: 600px; width: 520px; height: 520px;"><svg viewBox="0 0 300 300"><g class="flota">
+  <g class="mano"><circle cx="262" cy="92" r="17" fill="url(#manoG)"/><ellipse cx="256" cy="85" rx="6" ry="4" fill="#fff" opacity=".6"/></g>
+  <use href="#voxi-vincha"/><use href="#voxi-esfera"/><use href="#voxi-copas"/>
+  <use href="#voxi-ojos"/><use href="#voxi-mejillas"/><use href="#voxi-boca"/><use href="#voxi-mic"/>
+  <circle cx="58" cy="214" r="17" fill="url(#manoG)"/><g class="onda" fill="none" stroke="#2EE6D6" stroke-width="5" stroke-linecap="round"><path d="M282 150 q10 14 0 28"/><path d="M296 140 q16 24 0 48"/><path d="M310 130 q22 34 0 68"/></g><g class="onda" fill="none" stroke="#2D7BFF" stroke-width="5" stroke-linecap="round"><path d="M18 150 q-10 14 0 28"/><path d="M4 140 q-16 24 0 48"/><path d="M-10 130 q-22 34 0 68"/></g>
+</g></svg></div>
+  <span class="rotulo">C · Asomándose desde abajo</span>
+</section>
+
+<!-- D: texto a la izquierda, mascota grande a la derecha -->
+<section class="hero" id="derecha" data-cinta='{"habla": true, "chispas": true, "cy": 660}'>
+  <canvas></canvas>
+  <header class="nav">
+    <span class="nav__logo"><img src="../pagina-web-voxly/img/logo-voxly.svg" alt="Voxly"></span>
+    <nav class="nav__links"><span>Producto <svg viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3"/></svg></span><span>Voces</span><span>Plataforma</span><span>Precios</span><span>Preguntas</span></nav>
+    <span class="nav__cta">Pedir una demo <svg viewBox="0 0 12 12"><path d="M1 6h8M4.5 2.5 8 6l-3.5 3.5"/></svg></span>
+    <span class="nav__menu"><i></i></span>
+  </header>
+  <div class="c c--izq">
+    <h1>Atendé WhatsApp<br>y llamadas <span class="gr">con IA</span></h1>
+    <p class="lead">Voxly contesta los mensajes y el teléfono de tu negocio las 24 horas, toma pedidos y reservas, y los deja anotados en tu panel.</p>
+    <div class="btns"><span class="btn btn--p">Pedir una demo</span><span class="btn btn--s">Ver precios</span></div>
+    <p class="sub">Planes desde US$ 59 por mes, sin contrato anual.</p>
+  </div>
+  <div class="masc" style="right: 110px; top: 210px; width: 500px; height: 500px;"><svg viewBox="0 0 300 300"><g class="flota">
+  <g class="mano"><circle cx="262" cy="92" r="17" fill="url(#manoG)"/><ellipse cx="256" cy="85" rx="6" ry="4" fill="#fff" opacity=".6"/></g>
+  <use href="#voxi-vincha"/><use href="#voxi-esfera"/><use href="#voxi-copas"/>
+  <use href="#voxi-ojos"/><use href="#voxi-mejillas"/><use href="#voxi-boca"/><use href="#voxi-mic"/>
+  <circle cx="58" cy="214" r="17" fill="url(#manoG)"/><ellipse cx="150" cy="278" rx="70" ry="10" fill="#0D1117" opacity=".14" filter="url(#sb)"/><g class="onda" fill="none" stroke="#2EE6D6" stroke-width="5" stroke-linecap="round"><path d="M282 150 q10 14 0 28"/><path d="M296 140 q16 24 0 48"/><path d="M310 130 q22 34 0 68"/></g><g class="onda" fill="none" stroke="#2D7BFF" stroke-width="5" stroke-linecap="round"><path d="M18 150 q-10 14 0 28"/><path d="M4 140 q-16 24 0 48"/><path d="M-10 130 q-22 34 0 68"/></g>
+</g></svg></div>
+  <span class="rotulo">D · Texto a la izquierda, mascota a la derecha</span>
+</section>
+
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const solo = params.get('s');
+  const foto = !!solo; // en las fotos todo queda en un cuadro fijo y lindo
+  if (solo) { document.body.classList.add('solo', 'foto'); document.getElementById(solo).classList.add('visible'); }
+
+  // ---------- la cinta (la misma forma que la del sitio: 24 líneas que giran), con dos agregados:
+  // "habla": unos bultos que viajan por la cinta, como una voz; "chispas": puntos de luz que corren por las líneas
+  const P = 1440, STEP = 16, N = 24, W = 70, BOX = 540, SPEED = P / 34000;
+  const w = (x) => (2 * Math.PI * x) / P;
+  const C = (x) => 270 + 92 * Math.sin(w(x) + 0.6) + 22 * Math.sin(w(x) * 2 - 0.4);
+  const giro = (x) => Math.cos(w(x) + 1.1);
+  const tw = (x) => 9 * Math.sin(w(x) * 2);
+  const STOPS = [[0, '#2d7bff'], [0.3, '#5fa8ff'], [0.55, '#2ee6d6'], [0.78, '#3df0a0'], [1, '#2d7bff']];
+  // la voz: ráfagas que viajan de izquierda a derecha
+  const voz = (X, t) => {
+    const u = t * 0.0016 - X / 520;
+    const rafaga = Math.max(0, Math.sin(u * 0.9)) ** 2;
+    return rafaga * (0.55 + 0.45 * Math.sin(u * 5.3)) * (0.7 + 0.3 * Math.sin(u * 11.7));
+  };
+  const chispas = Array.from({ length: 14 }, (_, i) => ({ f: -1 + ((i * 7) % 24) * (2 / 23), v: 0.11 + ((i * 37) % 11) / 90, o: (i * 613) % P }));
+
+  document.querySelectorAll('[data-cinta]').forEach((hero) => {
+    const opt = JSON.parse(hero.dataset.cinta);
+    const cv = hero.querySelector('canvas'), ctx = cv.getContext('2d');
+    let vw = 0, vh = 0, dpr = 1;
+    const size = () => { const r = cv.getBoundingClientRect(); dpr = Math.min(devicePixelRatio || 1, 2); vw = r.width; vh = r.height; cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr); };
+    const movil = () => innerWidth <= 640;
+    const draw = (o, t) => {
+      const s = movil() ? 0.62 : Math.max(vw / P, 1);
+      const cy = (movil() ? 520 : opt.cy) - 72;
+      const top = cy - (BOX * s) / 2, ox = (vw - P * s) / 2;
+      const X0 = Math.floor((o + (-ox) / s) / STEP) * STEP - STEP, X1 = o + (vw - ox) / s + STEP;
+      const sx = (X) => ox + s * (X - o), sy = (y) => top + s * y;
+      const amp = (X) => (opt.habla ? 1 + (opt.fuerte ? 0.75 : 0.5) * voz(X, t) : 1);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, vw, vh);
+      const g0 = Math.floor(o / P) * P - P;
+      const grad = ctx.createLinearGradient(sx(g0), 0, sx(g0 + 4 * P), 0);
+      for (let k = 0; k < 4; k++) for (const [tt, c] of STOPS) grad.addColorStop(Math.min(1, (k + tt) / 4), c);
+      ctx.strokeStyle = grad; ctx.fillStyle = grad;
+      ctx.globalCompositeOperation = opt.oscuro ? 'lighter' : 'source-over';
+      ctx.globalAlpha = opt.oscuro ? 0.16 : 0.14;
+      ctx.beginPath();
+      for (let X = X0; X <= X1; X += STEP) { const y = C(X) - W * amp(X) * giro(X) - tw(X); X === X0 ? ctx.moveTo(sx(X), sy(y)) : ctx.lineTo(sx(X), sy(y)); }
+      for (let X = Math.ceil(X1 / STEP) * STEP; X >= X0; X -= STEP) ctx.lineTo(sx(X), sy(C(X) + W * amp(X) * giro(X) + tw(X)));
+      ctx.closePath(); ctx.fill();
+      for (let k = 0; k < N; k++) {
+        const f = -1 + (2 * k) / (N - 1), edge = Math.abs(f) > 0.9;
+        ctx.globalAlpha = opt.oscuro ? (edge ? 1 : 0.4 + 0.35 * (1 - Math.abs(f))) : (edge ? 0.9 : 0.28 + 0.3 * (1 - Math.abs(f)));
+        ctx.lineWidth = (edge ? 1.6 : 0.9) * s;
+        ctx.beginPath();
+        for (let X = X0; X <= X1; X += STEP) { const y = C(X) + f * (W * amp(X) * giro(X) + tw(X)); X === X0 ? ctx.moveTo(sx(X), sy(y)) : ctx.lineTo(sx(X), sy(y)); }
+        ctx.stroke();
+      }
+      // las chispas: luz que corre por las líneas
+      if (opt.chispas) {
+        ctx.globalCompositeOperation = opt.oscuro ? 'lighter' : 'source-over';
+        for (const c of chispas) {
+          const span = X1 - X0, X = X0 + ((c.o + t * c.v) % span);
+          const y = C(X) + c.f * (W * amp(X) * giro(X) + tw(X));
+          const px = sx(X), py = sy(y), r = 14 * s;
+          const halo = ctx.createRadialGradient(px, py, 0, px, py, r);
+          halo.addColorStop(0, opt.oscuro ? 'rgba(160,255,230,.95)' : 'rgba(46,230,214,.75)');
+          halo.addColorStop(0.35, opt.oscuro ? 'rgba(46,230,214,.35)' : 'rgba(45,123,255,.25)');
+          halo.addColorStop(1, 'rgba(45,123,255,0)');
+          ctx.globalAlpha = 1; ctx.fillStyle = halo;
+          ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px, py, 1.8 * s, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    };
+    // en las fotos el cuadro queda fijo: se vuelve a dibujar si cambia el tamaño o llegan las letras
+    const fijo = () => { size(); if (foto) draw(520, 5200); };
+    fijo(); addEventListener('resize', fijo);
+    if (foto) { if (document.fonts) document.fonts.ready.then(fijo); return; }
+    const t0 = performance.now();
+    const tick = (now) => { const t = now - t0; draw(((t * SPEED) % P), t); requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  });
+
+  // ---------- los avisos: tres lugares, uno cambia cada 2,6 s
+  const TEL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384"/></svg>';
+  const WA = '<img src="../pagina-web-voxly/assets/icons/whatsapp.svg" alt="">';
+  const VX = '<img src="../pagina-web-voxly/img/isotipo.svg" alt="">';
+  const CAL = '<img src="../pagina-web-voxly/assets/icons/google-calendar.svg" alt="">';
+  const AVISOS = [
+    { ic: WA, t: 'Pedido nuevo #128', h: 'ahora', d: '2 pizzas grandes, para retirar', c: 'En caja', k: '' },
+    { ic: TEL, tel: true, t: 'Llamada atendida', h: '1:42', d: 'Reserva para 4, sábado 21:00', c: 'Anotada', k: 'chip--az' },
+    { ic: VX, t: 'Carla pide hablar con vos', h: 'ahora', d: 'Te pasamos el chat de WhatsApp', c: 'Te necesita', k: 'chip--am' },
+    { ic: WA, t: 'Consulta respondida', h: 'ahora', d: '¿Hacen delivery a Km 7? Sí, hasta 23:30', c: 'Listo', k: '' },
+    { ic: CAL, t: 'Reserva confirmada', h: '2 min', d: 'Mesa para 2, hoy 20:30', c: 'En agenda', k: 'chip--az' },
+    { ic: TEL, tel: true, t: 'Pedido por teléfono #129', h: '0:58', d: 'Una milanesa con puré, delivery', c: 'En cocina', k: '' },
+  ];
+  const pinta = (el, a) => {
+    el.innerHTML = `<span class="av__ic${a.tel ? ' av__ic--tel' : ''}">${a.ic}</span><span><span class="av__t">${a.t}<time>${a.h}</time></span><span class="av__d">${a.d}<span class="chip ${a.k}">${a.c}</span></span></span>`;
+  };
+  document.querySelectorAll('[data-avisos]').forEach((box) => {
+    const slots = [...box.children];
+    let next = 0;
+    slots.forEach((el, i) => { pinta(el, AVISOS[i]); next = i + 1; });
+    if (foto) return;
+    let k = 0;
+    setInterval(() => {
+      const el = slots[k % slots.length]; k++;
+      el.classList.add('sale');
+      setTimeout(() => {
+        pinta(el, AVISOS[next % AVISOS.length]); next++;
+        el.classList.remove('sale'); el.classList.add('fuera');
+        requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('fuera')));
+      }, 650);
+    }, 2600);
+  });
+
+  // ---------- la palabra que cambia: pedidos, reservas, llamadas, WhatsApp
+  const PAL = ['WhatsApp', 'pedidos', 'reservas', 'consultas'];
+  const rueda = document.querySelector('[data-rueda]'), puntos = document.querySelectorAll('[data-puntos] i');
+  if (rueda) {
+    let i = 1;
+    const muestra = () => {
+      rueda.innerHTML = `<span class="gr">${PAL[i]}</span>`;
+      puntos.forEach((p, j) => p.classList.toggle('on', j === i));
+    };
+    muestra();
+    if (foto) return;
+    rueda.style.transition = 'opacity .35s, transform .35s';
+    setInterval(() => {
+      rueda.style.opacity = 0; rueda.style.transform = 'translateY(-0.3em)';
+      setTimeout(() => { i = (i + 1) % PAL.length; muestra(); rueda.style.transform = 'translateY(0.3em)'; requestAnimationFrame(() => { rueda.style.opacity = 1; rueda.style.transform = 'none'; }); }, 360);
+    }, 2600);
+  }
+})();
+</script>
+</body>
+</html>

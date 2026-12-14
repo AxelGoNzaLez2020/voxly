@@ -4,11 +4,18 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   DEFAULT_PLANES_CONFIG_VOZ,
-  formatGuaranies,
+  formatUsdCents,
+  montoCuotaInstalacionCents,
+  revisarCorreoGoogle,
   type PlanCapacidadVozConfig,
   type ProveedorTelefonia
 } from "@voxly/logica";
-import { GuaraniesAmountInput } from "./GuaraniesAmountInput";
+import { PlanComercialEditor } from "./PlanComercialEditor";
+import { TelefonoParaguayInput } from "./TelefonoParaguayInput";
+import { UsdAmountInput } from "./UsdAmountInput";
+import { UsoConsumoPanel } from "./UsoConsumoPanel";
+import { ValorSegunPlan } from "./ValorSegunPlan";
+import { PagosPanel } from "./PagosPanel";
 import { VoxlyLogo } from "./VoxlyLogo";
 import { ChatBotSimulator } from "./ChatBotSimulator";
 import { API_BASE_URL } from "../lib/session";
@@ -16,11 +23,11 @@ import {
   formatCallStatusLabel,
   formatChannelModeLabel,
   formatDateTimePy,
-  formatPaymentConceptLabel,
-  formatPaymentStateLabel,
   formatPlanLabel,
   formatRoleLabel
 } from "../lib/formatters";
+import { AdminVoiceCatalogPanel } from "./AdminVoiceCatalogPanel";
+import { OrgLogoUploader } from "./OrgLogoUploader";
 
 export type AdminModuleKey =
   | "resumen"
@@ -39,7 +46,9 @@ type ConceptoPago =
   | "MENSUALIDAD"
   | "SUCURSAL_EXTRA"
   | "EXCEDENTE_MINUTOS"
-  | "VOZ_PERSONALIZADA";
+  | "VOZ_PERSONALIZADA"
+  | "EXCEDENTE_CHAT"
+  | "LINEA_EXTRA";
 type EstadoPago = "PENDIENTE" | "PAGADO" | "VENCIDO" | "ANULADO";
 type MetodoPago = "TRANSFERENCIA" | "EFECTIVO" | "TARJETA" | "OTRO";
 
@@ -54,6 +63,8 @@ interface SucursalAdminItem {
   readonly evolutionInstance: string | null;
   readonly maskedToken: string | null;
   readonly whatsappConectado: boolean;
+  readonly whatsappEstado?: WhatsAppUiStatus;
+  readonly whatsappError?: string | null;
   readonly whatsappNumero?: string | null;
   readonly vapiAssistantId: string | null;
   readonly vapiPhoneNumberId?: string | null;
@@ -103,9 +114,14 @@ interface OrganizacionAdminItem {
   readonly zonaHoraria: string;
   readonly modoCanales: "POR_SUCURSAL" | "CENTRALIZADO";
   readonly plan: PlanOption;
+  /** Lo que rige hoy: el del plan o el personalizado. */
   readonly precioMensual: number;
+  readonly precioPersonalizado?: boolean;
   readonly diaVencimiento: number;
   readonly limiteMinutosVoz: number;
+  readonly minutosPersonalizados?: boolean;
+  readonly limiteConversaciones?: number;
+  readonly conversacionesPersonalizadas?: boolean;
   readonly minutosVozUsadosMes: number;
   readonly quotaPorcentaje: number;
   readonly quotaNivel: "NORMAL" | "ALERTA_80" | "LIMITE_100";
@@ -143,6 +159,15 @@ interface OrganizacionAdminItem {
   readonly createdAt: string;
 }
 
+const ESTADO_PAGO_UI: Record<
+  OrganizacionAdminItem["estadoPago"],
+  { readonly texto: string; readonly clase: string }
+> = {
+  AL_DIA: { texto: "Pagos al día", clase: "bg-[#2CEAA3]/15 text-[#2CEAA3]" },
+  PENDIENTE: { texto: "Pago pendiente", clase: "bg-amber-400/15 text-amber-500" },
+  VENCIDO: { texto: "Pago vencido", clase: "bg-red-500/15 text-red-500" }
+};
+
 interface ResumenSaaSData {
   readonly periodoActual: string;
   readonly kpis: {
@@ -151,10 +176,10 @@ interface ResumenSaaSData {
     readonly totalEmpresas: number;
     readonly totalSucursales: number;
     readonly sucursalesActivas: number;
-    readonly mrrEstimadoGs: number;
-    readonly recaudadoMesGs: number;
-    readonly pendienteMesGs: number;
-    readonly vencidoMesGs: number;
+    readonly mrrEstimadoCents: number;
+    readonly recaudadoMesCents: number;
+    readonly pendienteMesCents: number;
+    readonly vencidoMesCents: number;
     readonly whatsappsConectados: number;
     readonly alertasConsumoCount: number;
   };
@@ -220,10 +245,13 @@ interface QrModalState {
   readonly sucursalNombre: string;
   readonly organizacionNombre: string;
   readonly instanceName: string | null;
-  readonly connectionStatus: "CONECTADO" | "PENDIENTE_QR" | "DESCONECTADO";
+  readonly connectionStatus: WhatsAppUiStatus;
   readonly qrBase64: string | null;
   readonly maskedToken: string | null;
+  readonly errorMessage: string | null;
 }
+
+type WhatsAppUiStatus = "CONECTADO" | "PENDIENTE_QR" | "DESCONECTADO" | "ERROR";
 
 interface ConfigGlobalVozAdmin {
   readonly id: string;
@@ -249,6 +277,8 @@ interface BotDiagnosticoData {
   readonly vozOficialConfigurada: boolean;
   readonly vapiConfigurado: boolean;
   readonly whatsappConectado: boolean;
+  readonly whatsappEstado?: WhatsAppUiStatus;
+  readonly whatsappError?: string | null;
   readonly webhookSincronizado: boolean;
   readonly menuEnRedis: {
     readonly activo: boolean;
@@ -464,7 +494,7 @@ const NAV_MODULES: ReadonlyArray<{
   },
   {
     key: "pagos",
-    label: "Pagos y Suscripciones",
+    label: "Cobros y Pagos",
     shortLabel: "Pagos"
   },
   {
@@ -479,7 +509,7 @@ const NAV_MODULES: ReadonlyArray<{
   },
   {
     key: "consumo",
-    label: "Consumo y Cuotas",
+    label: "Consumo y Ganancias",
     shortLabel: "Consumo"
   },
   {
@@ -527,7 +557,6 @@ export function DeveloperHqApp({
 
   const [searchRestaurante, setSearchRestaurante] = useState("");
   const [filterPlan, setFilterPlan] = useState<string>("ALL");
-  const [filterPagoEstado, setFilterPagoEstado] = useState<string>("ALL");
 
   // Fase 3 & Fase 4: Setup de Identidad, Voz Oficial/Personalizada, Concurrencia y Planes en /admin
   const [botSetupStatus, setBotSetupStatus] = useState<string | null>(null);
@@ -735,7 +764,7 @@ export function DeveloperHqApp({
       }
       setGlobalVoiceFeedback({
         kind: "ok",
-        text: "Voz predeterminada global y matriz de planes con concurrencia guardadas en PostgreSQL."
+        text: "Voz y planes guardados. Los restaurantes que siguen el plan ya usan los nuevos precios y límites (también en Consumo y en el próximo cierre de mes)."
       });
       await loadAllHqData();
     } catch {
@@ -767,7 +796,7 @@ export function DeveloperHqApp({
       );
       if (res.ok) {
         setBotSetupStatus(
-          "Plan, límite de llamadas simultáneas y políticas de desborde actualizados al instante."
+          "Plan, precio, límites y políticas del restaurante actualizados."
         );
         await loadAllHqData();
       } else {
@@ -947,18 +976,19 @@ export function DeveloperHqApp({
   const [orgForm, setOrgForm] = useState({
     nombre: "",
     rubro: "GASTRONOMIA" as const,
-    telefono_contacto: "+595981",
+    telefono_contacto: "",
     plan: "PRO" as PlanOption,
-    precio_mensual: 350000,
+    precio_mensual: DEFAULT_PLANES_CONFIG_VOZ.PRO.precioMensualCents,
+    instalacion_total: DEFAULT_PLANES_CONFIG_VOZ.PRO.instalacionCents,
+    instalacion_cuotas: DEFAULT_PLANES_CONFIG_VOZ.PRO.cuotasInstalacion,
+    // Si ya pagó la primera cuota de la instalación al darlo de alta
+    estado_setup: "PENDIENTE" as "PENDIENTE" | "PAGADO",
     dia_vencimiento: 5,
-    limite_minutos_voz: 300,
-    sucursal_nombre: "Casa Matriz",
+    limite_minutos_voz: DEFAULT_PLANES_CONFIG_VOZ.PRO.minutosIncluidos,
+    sucursal_nombre: "",
     sucursal_ciudad: "Asunción",
-    telefono_emergencia: "+595981",
     nombre_dueno: "",
     email_dueno: "",
-    crear_pago_setup: true,
-    monto_setup: 500000
   });
   const [orgFormError, setOrgFormError] = useState<string | null>(null);
 
@@ -974,6 +1004,63 @@ export function DeveloperHqApp({
   });
 
   // Modal 3: Autorizar Dueño / Encargado
+  const [welcomeNotice, setWelcomeNotice] = useState<{
+    kind: "ok" | "warn" | "error";
+    text: string;
+  } | null>(null);
+  const [resendingWelcomeId, setResendingWelcomeId] = useState<string | null>(
+    null
+  );
+
+  function describirCorreoBienvenida(
+    resultado: string | undefined,
+    email: string
+  ): { kind: "ok" | "warn" | "error"; text: string } | null {
+    if (resultado === "ENVIADO")
+      return { kind: "ok", text: `Correo de bienvenida enviado a ${email}.` };
+    if (resultado === "NO_CONFIGURADO")
+      return {
+        kind: "warn",
+        text: "El correo de bienvenida no se envió: falta configurar SMTP_USER y SMTP_PASS en el servidor."
+      };
+    if (resultado === "ERROR")
+      return {
+        kind: "error",
+        text: `No se pudo enviar el correo de bienvenida a ${email}. Probá reenviarlo en unos minutos.`
+      };
+    return null;
+  }
+
+  async function handleResendWelcome(usuarioId: string, email: string) {
+    setResendingWelcomeId(usuarioId);
+    setWelcomeNotice(null);
+    try {
+      const res = await fetch(
+        `${API_BASE_URL}/admin/usuarios/${usuarioId}/bienvenida`,
+        { method: "POST", credentials: "include" }
+      );
+      const data = (await res.json()) as {
+        correoBienvenida?: string;
+        message?: string;
+      };
+      setWelcomeNotice(
+        res.ok
+          ? describirCorreoBienvenida(data.correoBienvenida, email)
+          : {
+              kind: "error",
+              text: data.message ?? "No se pudo reenviar el correo."
+            }
+      );
+    } catch {
+      setWelcomeNotice({
+        kind: "error",
+        text: "Error de red al reenviar el correo."
+      });
+    } finally {
+      setResendingWelcomeId(null);
+    }
+  }
+
   const [userModalOrg, setUserModalOrg] =
     useState<OrganizacionAdminItem | null>(null);
   const [newUserForm, setNewUserForm] = useState({
@@ -989,11 +1076,13 @@ export function DeveloperHqApp({
     organizacion_id: "",
     concepto: "MENSUALIDAD" as ConceptoPago,
     periodo_mes: "2026-11",
-    monto: 350000,
-    estado: "PAGADO" as EstadoPago,
+    monto: DEFAULT_PLANES_CONFIG_VOZ.PRO.precioMensualCents,
+    estado: "PENDIENTE" as EstadoPago,
     metodo_pago: "TRANSFERENCIA" as MetodoPago,
-    comprobante_ref: ""
+    comprobante_ref: "",
+    notas: ""
   });
+  const [cargoError, setCargoError] = useState<string | null>(null);
 
   // Modal 5: Vinculación WhatsApp QR
   const [qrModal, setQrModal] = useState<QrModalState | null>(null);
@@ -1145,9 +1234,10 @@ export function DeveloperHqApp({
         const data = (await res.json()) as {
           whatsapp: {
             instanceName: string | null;
-            connectionStatus: "CONECTADO" | "PENDIENTE_QR" | "DESCONECTADO";
+            connectionStatus: WhatsAppUiStatus;
             qrBase64: string | null;
             maskedToken: string | null;
+            errorMessage?: string | null;
           };
         };
 
@@ -1157,8 +1247,12 @@ export function DeveloperHqApp({
                 ...prev,
                 instanceName: data.whatsapp.instanceName,
                 connectionStatus: data.whatsapp.connectionStatus,
-                qrBase64: data.whatsapp.qrBase64 ?? prev.qrBase64,
-                maskedToken: data.whatsapp.maskedToken ?? prev.maskedToken
+                qrBase64:
+                  data.whatsapp.connectionStatus === "PENDIENTE_QR"
+                    ? (data.whatsapp.qrBase64 ?? prev.qrBase64)
+                    : null,
+                maskedToken: data.whatsapp.maskedToken ?? prev.maskedToken,
+                errorMessage: data.whatsapp.errorMessage ?? null
               }
             : null
         );
@@ -1176,6 +1270,15 @@ export function DeveloperHqApp({
 
   async function handleCreateOrganizacion(e: React.FormEvent) {
     e.preventDefault();
+    const revisionCorreo = revisarCorreoGoogle(orgForm.email_dueno);
+    if (revisionCorreo.estado === "INVALIDO" || revisionCorreo.estado === "VACIO") {
+      setOrgFormError(
+        revisionCorreo.estado === "INVALIDO"
+          ? revisionCorreo.motivo
+          : "Falta el Gmail del dueño."
+      );
+      return;
+    }
     setCreatingOrg(true);
     setOrgFormError(null);
     try {
@@ -1183,23 +1286,37 @@ export function DeveloperHqApp({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ ...orgForm, rubro: "GASTRONOMIA" })
+        body: JSON.stringify({
+          ...orgForm,
+          rubro: "GASTRONOMIA",
+          // El teléfono del restaurante es también el de derivación a una persona.
+          telefono_emergencia: orgForm.telefono_contacto,
+          limite_minutos_voz:
+            orgForm.plan === "ESENCIAL" ? 0 : orgForm.limite_minutos_voz
+        })
       });
       const data = (await res.json()) as {
         status: string;
         message?: string;
+        correoBienvenida?: string;
       };
       if (!res.ok) {
         setOrgFormError(data.message ?? "Error al crear el restaurante.");
         setCreatingOrg(false);
         return;
       }
+      setWelcomeNotice(
+        describirCorreoBienvenida(data.correoBienvenida, orgForm.email_dueno)
+      );
       setShowCreateOrgModal(false);
       setOrgForm({
         ...orgForm,
         nombre: "",
+        telefono_contacto: "",
+        sucursal_nombre: "",
         nombre_dueno: "",
-        email_dueno: ""
+        email_dueno: "",
+        estado_setup: "PENDIENTE"
       });
       await loadAllHqData();
     } catch {
@@ -1276,6 +1393,12 @@ export function DeveloperHqApp({
       }
     );
     if (res.ok) {
+      const data = (await res.json().catch(() => ({}))) as {
+        correoBienvenida?: string;
+      };
+      setWelcomeNotice(
+        describirCorreoBienvenida(data.correoBienvenida, newUserForm.email)
+      );
       setUserModalOrg(null);
       setNewUserForm({
         nombre: "",
@@ -1287,38 +1410,49 @@ export function DeveloperHqApp({
     }
   }
 
+  /** Abre el formulario de cargo manual (lo que un restaurante debe). */
+  function abrirAgregarCargo(organizacionId?: string) {
+    const org =
+      organizaciones.find((o) => o.id === organizacionId) ?? organizaciones[0];
+    setCargoError(null);
+    setNewPagoForm({
+      organizacion_id: org?.id ?? "",
+      concepto: "MENSUALIDAD",
+      periodo_mes: new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/Asuncion"
+      })
+        .format(new Date())
+        .slice(0, 7),
+      monto: org?.precioMensual ?? DEFAULT_PLANES_CONFIG_VOZ.PRO.precioMensualCents,
+      estado: "PENDIENTE",
+      metodo_pago: "TRANSFERENCIA",
+      comprobante_ref: "",
+      notas: ""
+    });
+    setShowPagoModal(true);
+  }
+
   async function handleCreatePago(e: React.FormEvent) {
     e.preventDefault();
+    setCargoError(null);
+    const { comprobante_ref, notas, ...resto } = newPagoForm;
     const res = await fetch(`${API_BASE_URL}/admin/pagos`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
-      body: JSON.stringify(newPagoForm)
+      body: JSON.stringify({
+        ...resto,
+        ...(comprobante_ref.trim() ? { comprobante_ref: comprobante_ref.trim() } : {}),
+        ...(notas.trim() ? { notas: notas.trim() } : {})
+      })
     });
     if (res.ok) {
       setShowPagoModal(false);
       await loadAllHqData();
+    } else {
+      const data = (await res.json().catch(() => ({}))) as { message?: string };
+      setCargoError(data.message ?? "No se pudo agregar el cargo.");
     }
-  }
-
-  async function handleGenerarMensualidadesMes() {
-    await fetch(`${API_BASE_URL}/admin/pagos/generar-mensualidades`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({})
-    });
-    await loadAllHqData();
-  }
-
-  async function handleMarcarPagoPagado(pagoId: string) {
-    await fetch(`${API_BASE_URL}/admin/pagos/${pagoId}/estado`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({ estado: "PAGADO" })
-    });
-    await loadAllHqData();
   }
 
   async function handleOpenBranchQrModal(
@@ -1331,9 +1465,10 @@ export function DeveloperHqApp({
       sucursalNombre: branch.nombre,
       organizacionNombre: org.nombre,
       instanceName: branch.evolutionInstance,
-      connectionStatus: branch.whatsappConectado ? "CONECTADO" : "PENDIENTE_QR",
+      connectionStatus: "PENDIENTE_QR",
       qrBase64: null,
-      maskedToken: branch.maskedToken
+      maskedToken: branch.maskedToken,
+      errorMessage: null
     });
 
     try {
@@ -1348,9 +1483,10 @@ export function DeveloperHqApp({
         const d = (await res.json()) as {
           whatsapp: {
             instanceName: string;
-            connectionStatus: "CONECTADO" | "PENDIENTE_QR" | "DESCONECTADO";
+            connectionStatus: WhatsAppUiStatus;
             qrBase64: string | null;
             maskedToken: string | null;
+            errorMessage?: string | null;
           };
         };
         setQrModal({
@@ -1360,10 +1496,31 @@ export function DeveloperHqApp({
           instanceName: d.whatsapp.instanceName,
           connectionStatus: d.whatsapp.connectionStatus,
           qrBase64: d.whatsapp.qrBase64,
-          maskedToken: d.whatsapp.maskedToken
+          maskedToken: d.whatsapp.maskedToken,
+          errorMessage: d.whatsapp.errorMessage ?? null
         });
         await loadAllHqData();
+      } else {
+        setQrModal((prev) =>
+          prev
+            ? {
+                ...prev,
+                connectionStatus: "ERROR",
+                errorMessage: "El servidor no pudo iniciar la vinculación."
+              }
+            : null
+        );
       }
+    } catch {
+      setQrModal((prev) =>
+        prev
+          ? {
+              ...prev,
+              connectionStatus: "ERROR",
+              errorMessage: "No se pudo contactar con el backend."
+            }
+          : null
+      );
     } finally {
       setQrLoading(false);
     }
@@ -1378,12 +1535,35 @@ export function DeveloperHqApp({
         credentials: "include"
       }
     );
+    const data = (await res.json().catch(() => ({}))) as {
+      message?: string;
+      whatsapp?: { connectionStatus?: WhatsAppUiStatus };
+    };
     if (res.ok) {
       setQrModal((prev) =>
-        prev ? { ...prev, connectionStatus: "CONECTADO", qrBase64: null } : null
+        prev
+          ? {
+              ...prev,
+              connectionStatus: "CONECTADO",
+              qrBase64: null,
+              errorMessage: null
+            }
+          : null
       );
       await loadAllHqData();
+      return;
     }
+    // El backend verificó en vivo y aún no está vinculado (o hubo error): se informa tal cual.
+    setQrModal((prev) =>
+      prev
+        ? {
+            ...prev,
+            connectionStatus: data.whatsapp?.connectionStatus ?? prev.connectionStatus,
+            errorMessage:
+              data.message ?? "No se pudo verificar la vinculación."
+          }
+        : null
+    );
   }
 
   async function handleSaveVoiceChannels(e: React.FormEvent) {
@@ -1406,23 +1586,6 @@ export function DeveloperHqApp({
       setVoiceEditBranch(null);
       await loadAllHqData();
     }
-  }
-
-  async function handleUpdateVoiceQuota(
-    orgId: string,
-    payload: {
-      limite_minutos_voz?: number;
-      minutos_voz_usados_mes?: number;
-      reset_ciclo?: boolean;
-    }
-  ) {
-    await fetch(`${API_BASE_URL}/admin/organizaciones/${orgId}/cuota-voz`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify(payload)
-    });
-    await loadAllHqData();
   }
 
   async function handleLogout() {
@@ -1466,10 +1629,6 @@ export function DeveloperHqApp({
     const matchesPlan = filterPlan === "ALL" || o.plan === filterPlan;
     return matchesSearch && matchesPlan;
   });
-
-  const filteredPagos = pagos.filter(
-    (p) => filterPagoEstado === "ALL" || p.estado === filterPagoEstado
-  );
 
   return (
     <div
@@ -1630,13 +1789,8 @@ export function DeveloperHqApp({
                       <button
                         type="button"
                         onClick={() => {
-                          if (organizaciones[0]) {
-                            setNewPagoForm((prev) => ({
-                              ...prev,
-                              organizacion_id: organizaciones[0]?.id ?? ""
-                            }));
-                          }
-                          setShowPagoModal(true);
+                          setActiveModule("pagos");
+                          setSelectedOrgId(null);
                         }}
                         className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-voxly-border bg-voxly-surface px-4 py-2 text-xs font-semibold text-voxly-text shadow-sm transition hover:border-[#007BFF]/50 active:scale-[0.98]"
                       >
@@ -1644,7 +1798,7 @@ export function DeveloperHqApp({
                           name="pagos"
                           className="h-4 w-4 text-[#007BFF]"
                         />
-                        <span>Registrar Pago</span>
+                        <span>Cobros y pagos</span>
                       </button>
                     </div>
                   </div>
@@ -1690,7 +1844,7 @@ export function DeveloperHqApp({
                         MRR Estimado
                       </p>
                       <p className="mt-2 text-2xl font-bold text-[#007BFF]">
-                        {formatGuaranies(resumen?.kpis.mrrEstimadoGs ?? 0)}
+                        {formatUsdCents(resumen?.kpis.mrrEstimadoCents ?? 0)}
                       </p>
                     </div>
 
@@ -1703,13 +1857,13 @@ export function DeveloperHqApp({
                       </p>
                       <p className="mt-2 text-lg font-bold text-[#007BFF]">
                         Recaudado:{" "}
-                        {formatGuaranies(resumen?.kpis.recaudadoMesGs ?? 0)}
+                        {formatUsdCents(resumen?.kpis.recaudadoMesCents ?? 0)}
                       </p>
                       <p className="mt-1 text-xs text-voxly-muted">
                         Pendiente:{" "}
-                        {formatGuaranies(
-                          (resumen?.kpis.pendienteMesGs ?? 0) +
-                            (resumen?.kpis.vencidoMesGs ?? 0)
+                        {formatUsdCents(
+                          (resumen?.kpis.pendienteMesCents ?? 0) +
+                            (resumen?.kpis.vencidoMesCents ?? 0)
                         )}
                       </p>
                     </div>
@@ -1805,8 +1959,9 @@ export function DeveloperHqApp({
                         Restaurantes y Sucursales
                       </h1>
                       <p className="mt-1 text-xs text-voxly-muted">
-                        Alta atómica de restaurante, casa matriz, dueño Gmail y
-                        control Kill Switch
+                        Alta de restaurantes, su plan y su estado de pago.
+                        Precios y límites siguen el plan salvo que estén
+                        personalizados.
                       </p>
                     </div>
                     <button
@@ -1835,9 +1990,9 @@ export function DeveloperHqApp({
                       className="rounded-xl border border-voxly-border bg-voxly-surface px-4 py-2.5 text-xs text-voxly-text focus:border-[#007BFF] focus:outline-none"
                     >
                       <option value="ALL">Todos los planes</option>
-                      <option value="ESENCIAL">Plan ESENCIAL</option>
-                      <option value="PRO">Plan PRO</option>
-                      <option value="ENTERPRISE">Plan ENTERPRISE</option>
+                      <option value="ESENCIAL">Plan Start</option>
+                      <option value="PRO">Plan Plus</option>
+                      <option value="ENTERPRISE">Plan Signature</option>
                     </select>
                   </div>
 
@@ -1860,11 +2015,14 @@ export function DeveloperHqApp({
                                   {org.nombre}
                                 </h2>
                                 <span className="rounded-md bg-[#007BFF]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#007BFF]">
-                                  {org.plan} •{" "}
-                                  {formatGuaranies(org.precioMensual)} / mes
+                                  {formatPlanLabel(org.plan)} •{" "}
+                                  {formatUsdCents(org.precioMensual)} / mes
+                                  {org.precioPersonalizado ? " (personalizado)" : ""}
                                 </span>
-                                <span className="rounded-full border border-voxly-border bg-voxly-elevated px-2.5 py-0.5 text-[10px] font-bold text-voxly-text">
-                                  Pago: {org.estadoPago}
+                                <span
+                                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${ESTADO_PAGO_UI[org.estadoPago].clase}`}
+                                >
+                                  {ESTADO_PAGO_UI[org.estadoPago].texto}
                                 </span>
                               </div>
                               <p className="mt-1.5 text-xs text-voxly-muted">
@@ -1876,9 +2034,20 @@ export function DeveloperHqApp({
                                 <strong className="text-[#007BFF]">
                                   {org.sucursales.length}
                                 </strong>{" "}
-                                • Voz: {org.minutosVozUsadosMes} de{" "}
-                                {org.limiteMinutosVoz} min •{" "}
-                                {org.quotaPorcentaje}%
+                                • Chat:{" "}
+                                <strong className="text-voxly-text">
+                                  {(org.limiteConversaciones ?? 0).toLocaleString("es-PY")}
+                                </strong>{" "}
+                                conversaciones/mes •{" "}
+                                {org.limiteMinutosVoz > 0 ? (
+                                  <>
+                                    Llamadas: {org.minutosVozUsadosMes} de{" "}
+                                    {org.limiteMinutosVoz} min (
+                                    {org.quotaPorcentaje}%)
+                                  </>
+                                ) : (
+                                  "Sin llamadas en su plan"
+                                )}
                               </p>
                             </div>
 
@@ -1942,8 +2111,9 @@ export function DeveloperHqApp({
                         {selectedOrg.nombre}
                       </h1>
                       <p className="text-xs text-voxly-muted">
-                        Plan {selectedOrg.plan} •{" "}
-                        {formatGuaranies(selectedOrg.precioMensual)} / mes
+                        Plan {formatPlanLabel(selectedOrg.plan)} •{" "}
+                        {formatUsdCents(selectedOrg.precioMensual)} / mes
+                        {selectedOrg.precioPersonalizado ? " (precio personalizado)" : ""}
                       </p>
                     </div>
 
@@ -2090,8 +2260,8 @@ export function DeveloperHqApp({
                               WhatsApp:{" "}
                               <strong className="text-[#007BFF]">
                                 {suc.whatsappConectado
-                                  ? "CONECTADO"
-                                  : "DESCONECTADO"}
+                                  ? "Conectado"
+                                  : "Sin conectar"}
                               </strong>
                             </span>
                             <div className="flex flex-wrap items-center gap-2">
@@ -2166,25 +2336,12 @@ export function DeveloperHqApp({
 
                     {/* 1. Identidad (Logo) y Modo de Canales */}
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                      <div>
-                        <label className="block text-xs font-bold text-voxly-text">
-                          Logo de la Empresa (URL o Data-URI para Panel y Tickets
-                          80mm)
-                        </label>
-                        <div className="mt-1.5 flex gap-2">
-                          <input
-                            type="text"
-                            defaultValue={selectedOrg.logoUrl ?? ""}
-                            placeholder="https://... o /brand/voxly_logo_transparente_blanco.png"
-                            onBlur={(e) =>
-                              void handleUpdateOrgBotSetup(selectedOrg.id, {
-                                logo_url: e.target.value.trim() || null
-                              })
-                            }
-                            className="flex-1 rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2 text-xs text-voxly-text"
-                          />
-                        </div>
-                      </div>
+                      <OrgLogoUploader
+                        orgId={selectedOrg.id}
+                        orgNombre={selectedOrg.nombre}
+                        logoUrl={selectedOrg.logoUrl}
+                        onUpdated={() => loadAllHqData()}
+                      />
 
                       <div>
                         <label className="block text-xs font-bold text-voxly-text">
@@ -2312,10 +2469,10 @@ export function DeveloperHqApp({
 
                           <div>
                             <label className="block text-xs font-bold text-voxly-text">
-                              Costo Add-on Voz en Gs.
+                              Costo add-on de voz personalizada
                             </label>
-                            <GuaraniesAmountInput
-                              value={selectedOrg.costoAddonVoz ?? 150000}
+                            <UsdAmountInput
+                              valueCents={selectedOrg.costoAddonVoz ?? 15000}
                               onChange={(val) =>
                                 void handleUpdateOrgBotSetup(selectedOrg.id, {
                                   costo_addon_voz: val
@@ -2336,17 +2493,19 @@ export function DeveloperHqApp({
                                     resumen?.periodoActual ?? "2026-11",
                                   monto:
                                     (selectedOrg.costoAddonVoz ?? 0) > 0
-                                      ? (selectedOrg.costoAddonVoz ?? 150000)
-                                      : 150000,
+                                      ? (selectedOrg.costoAddonVoz ?? 15000)
+                                      : 15000,
                                   estado: "PENDIENTE",
                                   metodo_pago: "TRANSFERENCIA",
-                                  comprobante_ref: `VOZ-IA-${selectedOrg.slug.toUpperCase()}`
+                                  comprobante_ref: "",
+                                  notas: "Voz personalizada (add-on)"
                                 });
+                                setCargoError(null);
                                 setShowPagoModal(true);
                               }}
                               className="min-h-[40px] w-full rounded-xl bg-[#007BFF] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#0069D9]"
                             >
-                              + Generar Cobro Add-on en Pagos
+                              + Agregar cargo del add-on
                             </button>
                           </div>
                         </div>
@@ -2566,9 +2725,9 @@ export function DeveloperHqApp({
                             }
                             className="mt-1.5 min-h-[44px] w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2 text-xs font-semibold text-voxly-text"
                           >
-                            <option value="ESENCIAL">ESENCIAL (Solo WhatsApp base)</option>
-                            <option value="PRO">PRO (WhatsApp + Telefonía IA)</option>
-                            <option value="ENTERPRISE">ENTERPRISE (Alta Concurrencia + Voz Propia)</option>
+                            <option value="ESENCIAL">Start (solo bot de WhatsApp)</option>
+                            <option value="PRO">Plus (bot + llamadas con voz oficial)</option>
+                            <option value="ENTERPRISE">Signature (bot + llamadas + voz personalizada)</option>
                           </select>
                         </div>
 
@@ -2667,33 +2826,87 @@ export function DeveloperHqApp({
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                        <div>
-                          <label className="block text-xs font-bold text-voxly-text">
-                            Límite de Minutos de Voz / Mes
-                          </label>
-                          <input
-                            key={`lim-min-${selectedOrg.id}-${selectedOrg.limiteMinutosVoz}`}
-                            type="number"
-                            min={0}
-                            max={50000}
-                            defaultValue={selectedOrg.limiteMinutosVoz}
-                            onBlur={(e) => {
-                              const nextVal = Number(e.target.value);
-                              if (
-                                Number.isFinite(nextVal) &&
-                                nextVal >= 0 &&
-                                nextVal !== selectedOrg.limiteMinutosVoz
-                              ) {
-                                void handleUpdateOrgPlanConcurrency(
-                                  selectedOrg.id,
-                                  { limite_minutos_voz: Math.round(nextVal) }
-                                );
-                              }
-                            }}
-                            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2 font-mono text-xs text-voxly-text"
-                          />
-                        </div>
+                      {(() => {
+                        const planActual =
+                          (globalVoiceCfg?.planesConfig ?? DEFAULT_PLANES_CONFIG_VOZ)[
+                            selectedOrg.plan
+                          ];
+                        return (
+                          <div className="rounded-xl border border-voxly-border bg-voxly-elevated/40 p-4">
+                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-[11px] text-voxly-muted">
+                                Precio y límites del plan{" "}
+                                <strong className="text-voxly-text">
+                                  {formatPlanLabel(selectedOrg.plan)}
+                                </strong>
+                                . Personaliza solo si este cliente tiene un acuerdo distinto.
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedOrgId(null);
+                                  setActiveModule("bots_planes");
+                                }}
+                                className="rounded-lg border border-[#007BFF]/40 bg-[#007BFF]/10 px-2.5 py-1 text-[10px] font-bold text-[#007BFF] hover:bg-[#007BFF] hover:text-white"
+                              >
+                                Editar planes en Bots, Voces y Planes
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                              <ValorSegunPlan
+                                etiqueta="Mensualidad (+ IVA)"
+                                tipo="usd"
+                                valor={selectedOrg.precioMensual}
+                                valorPlan={planActual.precioMensualCents}
+                                personalizado={Boolean(selectedOrg.precioPersonalizado)}
+                                onGuardar={(v) =>
+                                  handleUpdateOrgPlanConcurrency(selectedOrg.id, {
+                                    precio_mensual: v
+                                  })
+                                }
+                              />
+                              <ValorSegunPlan
+                                etiqueta="Conversaciones de chat / mes"
+                                tipo="entero"
+                                unidad="conv."
+                                valor={
+                                  selectedOrg.limiteConversaciones ??
+                                  planActual.conversacionesIncluidas
+                                }
+                                valorPlan={planActual.conversacionesIncluidas}
+                                personalizado={Boolean(
+                                  selectedOrg.conversacionesPersonalizadas
+                                )}
+                                onGuardar={(v) =>
+                                  handleUpdateOrgPlanConcurrency(selectedOrg.id, {
+                                    limite_conversaciones_mes: v
+                                  })
+                                }
+                              />
+                              <ValorSegunPlan
+                                etiqueta="Minutos de llamadas / mes"
+                                tipo="entero"
+                                unidad="min"
+                                max={50000}
+                                valor={selectedOrg.limiteMinutosVoz}
+                                valorPlan={planActual.minutosIncluidos}
+                                personalizado={Boolean(selectedOrg.minutosPersonalizados)}
+                                disabled={
+                                  !planActual.vozTelefonica &&
+                                  selectedOrg.habilitarVozTelefonica !== true
+                                }
+                                onGuardar={(v) =>
+                                  handleUpdateOrgPlanConcurrency(selectedOrg.id, {
+                                    limite_minutos_voz: v
+                                  })
+                                }
+                              />
+                            </div>
+                          </div>
+                        );
+                      })()}
+
+                      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
 
                         <div>
                           <label className="block text-xs font-bold text-voxly-text">
@@ -3146,10 +3359,17 @@ export function DeveloperHqApp({
                                   label: "WhatsApp QR",
                                   level: diagnosticoBot.whatsappConectado
                                     ? "green"
-                                    : "amber",
+                                    : diagnosticoBot.whatsappEstado === "ERROR"
+                                      ? "red"
+                                      : "amber",
                                   value: diagnosticoBot.whatsappConectado
                                     ? "Conectado"
-                                    : "Pendiente QR"
+                                    : diagnosticoBot.whatsappEstado === "ERROR"
+                                      ? `Error: ${diagnosticoBot.whatsappError ?? "sin detalle"}`
+                                      : diagnosticoBot.whatsappEstado ===
+                                          "PENDIENTE_QR"
+                                        ? "Esperando escaneo del QR"
+                                        : "Desconectado"
                                 },
                                 {
                                   label: "Webhook WhatsApp",
@@ -3370,6 +3590,20 @@ export function DeveloperHqApp({
                       Usuarios en Lista Blanca Google •{" "}
                       {selectedOrg.usuarios.length}
                     </h2>
+                    {welcomeNotice && (
+                      <p
+                        role="status"
+                        className={`mt-3 rounded-xl border px-3 py-2 text-xs font-semibold ${
+                          welcomeNotice.kind === "ok"
+                            ? "border-teal-500/30 bg-teal-500/10 text-[#0D9488]"
+                            : welcomeNotice.kind === "warn"
+                              ? "border-amber-500/30 bg-amber-500/10 text-amber-500"
+                              : "border-rose-500/30 bg-rose-500/10 text-rose-400"
+                        }`}
+                      >
+                        {welcomeNotice.text}
+                      </p>
+                    )}
                     <div className="mt-3 divide-y divide-voxly-border">
                       {selectedOrg.usuarios.map((u) => {
                         const branchName = selectedOrg.sucursales.find(
@@ -3393,9 +3627,39 @@ export function DeveloperHqApp({
                                   ` • Sucursal fija: ${branchName ?? "Asignada"}`}
                               </p>
                             </div>
-                            <span className="text-xs font-bold text-[#007BFF]">
-                              {u.activo ? "Autorizado" : "Revocado"}
-                            </span>
+                            <div className="flex shrink-0 items-center gap-3">
+                              {u.activo &&
+                                (u.rol === "DUENO" || u.rol === "ENCARGADO") && (
+                                  <button
+                                    type="button"
+                                    disabled={resendingWelcomeId === u.id}
+                                    onClick={() =>
+                                      void handleResendWelcome(u.id, u.email)
+                                    }
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-voxly-border px-2.5 py-1.5 text-[11px] font-semibold text-voxly-text transition hover:border-[#007BFF]/50 hover:text-[#007BFF] disabled:opacity-60"
+                                  >
+                                    <svg
+                                      viewBox="0 0 24 24"
+                                      className="h-3.5 w-3.5"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      strokeWidth="2"
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                      aria-hidden="true"
+                                    >
+                                      <rect x="3" y="5" width="18" height="14" rx="2" />
+                                      <path d="m3 7 9 6 9-6" />
+                                    </svg>
+                                    {resendingWelcomeId === u.id
+                                      ? "Enviando..."
+                                      : "Reenviar bienvenida"}
+                                  </button>
+                                )}
+                              <span className="text-xs font-bold text-[#007BFF]">
+                                {u.activo ? "Autorizado" : "Revocado"}
+                              </span>
+                            </div>
                           </div>
                         );
                       })}
@@ -3408,143 +3672,12 @@ export function DeveloperHqApp({
                   MÓDULO 3: PAGOS Y SUSCRIPCIONES
                   ================================================================ */}
               {activeModule === "pagos" && (
-                <div className="space-y-6">
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                      <h1 className="text-xl font-bold text-voxly-text sm:text-2xl">
-                        Pagos y Suscripciones SaaS
-                      </h1>
-                      <p className="mt-1 text-xs text-voxly-muted">
-                        Control financiero de setups, mensualidades de
-                        restaurantes y gestión por mora
-                      </p>
-                    </div>
-
-                    <div className="flex flex-wrap gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => void handleGenerarMensualidadesMes()}
-                        className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-voxly-border bg-voxly-surface px-4 py-2 text-xs font-semibold text-voxly-text shadow-sm hover:border-[#007BFF]/50"
-                      >
-                        <SvgIcon
-                          name="check"
-                          className="h-4 w-4 text-[#007BFF]"
-                        />
-                        <span>Generar Mensualidades del Mes</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (organizaciones[0]) {
-                            setNewPagoForm((prev) => ({
-                              ...prev,
-                              organizacion_id: organizaciones[0]?.id ?? ""
-                            }));
-                          }
-                          setShowPagoModal(true);
-                        }}
-                        className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#007BFF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0069D9]"
-                      >
-                        <SvgIcon name="plus" className="h-4 w-4" />
-                        <span>Registrar Pago</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    {["ALL", "PAGADO", "PENDIENTE", "VENCIDO"].map((st) => (
-                      <button
-                        key={st}
-                        type="button"
-                        onClick={() => setFilterPagoEstado(st)}
-                        className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
-                          filterPagoEstado === st
-                            ? "bg-[#007BFF] text-white"
-                            : "border border-voxly-border bg-voxly-surface text-voxly-muted hover:text-voxly-text"
-                        }`}
-                      >
-                        {st === "ALL" ? "Todos" : st}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="space-y-3">
-                    {filteredPagos.length === 0 ? (
-                      <div className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-8 text-center text-xs text-voxly-muted">
-                        No hay cobros registrados aún. Usa Generar Mensualidades
-                        del Mes o Registrar Pago.
-                      </div>
-                    ) : (
-                      filteredPagos.map((p, idx) => {
-                        const orgObj = organizaciones.find(
-                          (o) => o.id === p.organizacionId
-                        );
-                        return (
-                          <div
-                            key={p.id}
-                            style={{ animationDelay: `${idx * 50}ms` }}
-                            className="voxly-widget flex flex-col justify-between gap-3 rounded-2xl border border-voxly-border bg-voxly-surface p-4 shadow-sm sm:flex-row sm:items-center"
-                          >
-                            <div>
-                              <div className="flex flex-wrap items-center gap-2">
-                                <p className="text-sm font-bold text-voxly-text">
-                                  {p.organizacionNombre}
-                                </p>
-                                <span className="rounded bg-voxly-elevated px-2 py-0.5 text-[10px] font-semibold text-voxly-muted">
-                                  {formatPaymentConceptLabel(p.concepto)} •{" "}
-                                  {p.periodoMes}
-                                </span>
-                                <span
-                                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                                    p.estado === "PAGADO"
-                                      ? "bg-[#007BFF]/15 text-[#007BFF]"
-                                      : "bg-voxly-elevated text-voxly-muted"
-                                  }`}
-                                >
-                                  {formatPaymentStateLabel(p.estado)}
-                                </span>
-                              </div>
-                              <p className="mt-1 text-xs text-voxly-muted">
-                                Monto:{" "}
-                                <strong className="text-[#007BFF]">
-                                  {formatGuaranies(p.monto)}
-                                </strong>{" "}
-                                • Registrado por: {p.registradoPor}
-                              </p>
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-2">
-                              {p.estado !== "PAGADO" && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    void handleMarcarPagoPagado(p.id)
-                                  }
-                                  className="rounded-xl bg-[#007BFF]/15 px-3 py-1.5 text-xs font-semibold text-[#007BFF] hover:bg-[#007BFF] hover:text-white"
-                                >
-                                  Marcar PAGADO
-                                </button>
-                              )}
-                              {orgObj &&
-                                p.estado !== "PAGADO" &&
-                                orgObj.activo && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void handleToggleOrgKillSwitch(orgObj)
-                                    }
-                                    className="rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-1.5 text-xs font-semibold text-voxly-text hover:border-[#007BFF]/50"
-                                  >
-                                    Suspender por Mora
-                                  </button>
-                                )}
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                </div>
+                <PagosPanel
+                  cargos={pagos}
+                  organizaciones={organizaciones}
+                  onReload={loadAllHqData}
+                  onAgregarCargo={abrirAgregarCargo}
+                />
               )}
 
               {/* ================================================================
@@ -3573,9 +3706,25 @@ export function DeveloperHqApp({
                           <h2 className="text-base font-bold text-voxly-text">
                             {org.nombre}
                           </h2>
-                          <span className="rounded-md bg-[#007BFF]/10 px-2.5 py-0.5 text-[10px] font-bold text-[#007BFF]">
-                            {formatChannelModeLabel(org.modoCanales)}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="rounded-md bg-[#007BFF]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#007BFF]">
+                              Plan {formatPlanLabel(org.plan)}
+                            </span>
+                            <span
+                              className={`rounded-md px-2.5 py-0.5 text-[10px] font-bold ${
+                                org.limiteMinutosVoz > 0
+                                  ? "bg-[#2CEAA3]/15 text-[#2CEAA3]"
+                                  : "bg-voxly-elevated text-voxly-muted"
+                              }`}
+                            >
+                              {org.limiteMinutosVoz > 0
+                                ? `Llamadas IA: ${org.limiteMinutosVoz} min/mes`
+                                : "Llamadas no incluidas"}
+                            </span>
+                            <span className="rounded-md bg-voxly-elevated px-2.5 py-0.5 text-[10px] font-bold text-voxly-muted">
+                              {formatChannelModeLabel(org.modoCanales)}
+                            </span>
+                          </div>
                         </div>
 
                         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -3605,8 +3754,8 @@ export function DeveloperHqApp({
                                   }`}
                                 >
                                   {suc.whatsappConectado
-                                    ? "CONECTADO"
-                                    : "DESCONECTADO"}
+                                    ? "WhatsApp conectado"
+                                    : "WhatsApp sin conectar"}
                                 </span>
                               </div>
 
@@ -3698,86 +3847,7 @@ export function DeveloperHqApp({
                   MÓDULO 5: CONSUMO Y CUOTAS DE VOZ
                   ================================================================ */}
               {activeModule === "consumo" && (
-                <div className="space-y-6">
-                  <div>
-                    <h1 className="text-xl font-bold text-voxly-text sm:text-2xl">
-                      Consumo y Cuotas de Voz IA
-                    </h1>
-                    <p className="mt-1 text-xs text-voxly-muted">
-                      Control de minutos de llamadas IA consumidos frente al
-                      límite mensual de cada restaurante
-                    </p>
-                  </div>
-
-                  <div className="space-y-4">
-                    {organizaciones.map((org, idx) => (
-                      <div
-                        key={org.id}
-                        style={{ animationDelay: `${idx * 60}ms` }}
-                        className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-5 shadow-sm"
-                      >
-                        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <h2 className="text-base font-bold text-voxly-text">
-                                {org.nombre}
-                              </h2>
-                              <span className="rounded bg-[#007BFF]/15 px-2 py-0.5 text-[10px] font-bold text-[#007BFF]">
-                                Plan {org.plan}
-                              </span>
-                            </div>
-                            <p className="mt-1 text-xs text-voxly-muted">
-                              Consumidos:{" "}
-                              <strong className="text-voxly-text">
-                                {org.minutosVozUsadosMes} min
-                              </strong>{" "}
-                              de{" "}
-                              <strong className="text-[#007BFF]">
-                                {org.limiteMinutosVoz} min
-                              </strong>{" "}
-                              • {org.quotaPorcentaje}%
-                            </p>
-                          </div>
-
-                          <div className="flex flex-wrap gap-2">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void handleUpdateVoiceQuota(org.id, {
-                                  limite_minutos_voz:
-                                    org.limiteMinutosVoz + 100
-                                })
-                              }
-                              className="rounded-xl bg-[#007BFF]/15 px-3 py-1.5 text-xs font-semibold text-[#007BFF] hover:bg-[#007BFF] hover:text-white"
-                            >
-                              +100 min límite
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void handleUpdateVoiceQuota(org.id, {
-                                  reset_ciclo: true
-                                })
-                              }
-                              className="rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-1.5 text-xs font-semibold text-voxly-text hover:border-[#007BFF]/50"
-                            >
-                              Resetear Ciclo
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="mt-4 h-3 w-full overflow-hidden rounded-full bg-voxly-elevated">
-                          <div
-                            className="h-full bg-[#007BFF] transition-all duration-500"
-                            style={{
-                              width: `${Math.min(org.quotaPorcentaje, 100)}%`
-                            }}
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                <UsoConsumoPanel onAbrirPlanes={() => setActiveModule("bots_planes")} />
               )}
 
               {/* ================================================================
@@ -3928,6 +3998,9 @@ export function DeveloperHqApp({
                       </p>
                     </div>
                   )}
+
+                  {/* Catálogo de voces: oficiales (planes Plus / Signature) y voces propias de clientes */}
+                  <AdminVoiceCatalogPanel organizaciones={organizaciones} />
 
                   {globalVoiceFeedback && (
                     <div
@@ -4154,7 +4227,7 @@ export function DeveloperHqApp({
                               >
                                 <div className="flex items-center justify-between border-b border-voxly-border pb-3">
                                   <span className="text-sm font-extrabold text-voxly-text">
-                                    Plan {planKey}
+                                    Plan {formatPlanLabel(planKey)}
                                   </span>
                                   <span
                                     className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${accentBadge}`}
@@ -4270,6 +4343,22 @@ export function DeveloperHqApp({
                                     className="mt-1 min-h-[44px] w-full rounded-xl border border-voxly-border bg-voxly-surface px-3.5 py-2 font-mono text-xs text-voxly-text"
                                   />
                                 </div>
+
+                                <PlanComercialEditor
+                                  cfg={cfg}
+                                  onChange={(cambios) =>
+                                    setGlobalVoiceDraft((prev) => ({
+                                      ...prev,
+                                      planesConfig: {
+                                        ...prev.planesConfig,
+                                        [planKey]: {
+                                          ...prev.planesConfig[planKey],
+                                          ...cambios
+                                        }
+                                      }
+                                    }))
+                                  }
+                                />
                               </div>
                             );
                           }
@@ -4348,8 +4437,10 @@ export function DeveloperHqApp({
                                     ? "Personalizada de Marca"
                                     : globalVoiceDraft.vozPredeterminadaNombre}
                                 </strong>{" "}
-                                • {org.minutosVozUsadosMes} /{" "}
-                                {org.limiteMinutosVoz} min usados
+                                •{" "}
+                                {org.limiteMinutosVoz > 0
+                                  ? `${org.minutosVozUsadosMes} / ${org.limiteMinutosVoz} min usados`
+                                  : "Sin llamadas en su plan"}
                               </p>
                             </div>
 
@@ -4635,9 +4726,7 @@ export function DeveloperHqApp({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#050811]/80 p-4">
           <div className="voxly-widget voxly-scroll max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-2xl border border-voxly-border bg-voxly-surface p-6 text-voxly-text shadow-2xl">
             <div className="flex items-center justify-between border-b border-voxly-border pb-3">
-              <h2 className="text-base font-bold">
-                Nuevo Restaurante • Casa Matriz y Dueño
-              </h2>
+              <h2 className="text-base font-bold">Nuevo restaurante</h2>
               <button
                 type="button"
                 onClick={() => setShowCreateOrgModal(false)}
@@ -4674,64 +4763,155 @@ export function DeveloperHqApp({
                   />
                 </div>
                 <div>
-                  <label className="font-medium text-voxly-muted">
-                    Plan SaaS
-                  </label>
+                  <label className="font-medium text-voxly-muted">Plan</label>
                   <select
                     value={orgForm.plan}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const plan = e.target.value as PlanOption;
+                      const planes =
+                        globalVoiceCfg?.planesConfig ?? DEFAULT_PLANES_CONFIG_VOZ;
                       setOrgForm({
                         ...orgForm,
-                        plan: e.target.value as PlanOption
-                      })
-                    }
+                        plan,
+                        // Precio, instalación y minutos salen del plan elegido (se pueden ajustar).
+                        limite_minutos_voz: planes[plan].minutosIncluidos,
+                        precio_mensual: planes[plan].precioMensualCents,
+                        instalacion_total: planes[plan].instalacionCents,
+                        instalacion_cuotas: planes[plan].cuotasInstalacion
+                      });
+                    }}
                     className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
                   >
-                    <option value="ESENCIAL">ESENCIAL</option>
-                    <option value="PRO">PRO</option>
-                    <option value="ENTERPRISE">ENTERPRISE</option>
+                    <option value="ESENCIAL">Start</option>
+                    <option value="PRO">Plus</option>
+                    <option value="ENTERPRISE">Signature</option>
                   </select>
+                  <p className="mt-1 text-[11px] text-voxly-muted">
+                    {orgForm.plan === "ESENCIAL"
+                      ? "Bot de WhatsApp."
+                      : orgForm.plan === "PRO"
+                        ? "Bot de WhatsApp + llamadas con la voz oficial de Voxly."
+                        : "Bot de WhatsApp + llamadas con voz personalizada."}
+                  </p>
                 </div>
                 <div>
                   <label className="font-medium text-voxly-muted">
-                    Precio Mensual en Gs.
+                    Precio mensual (+ IVA)
                   </label>
-                  <GuaraniesAmountInput
+                  <UsdAmountInput
                     required
-                    value={orgForm.precio_mensual}
-                    onChange={(val) =>
-                      setOrgForm({
-                        ...orgForm,
-                        precio_mensual: val
-                      })
+                    valueCents={orgForm.precio_mensual}
+                    onChange={(cents) =>
+                      setOrgForm({ ...orgForm, precio_mensual: cents })
+                    }
+                    className="mt-1"
+                  />
+
+                </div>
+                <div>
+                  <label className="font-medium text-voxly-muted">
+                    Minutos de voz por mes
+                  </label>
+                  {orgForm.plan === "ESENCIAL" ? (
+                    <div className="mt-1 rounded-xl border border-dashed border-voxly-border px-3 py-2 text-voxly-muted">
+                      No incluye llamadas
+                    </div>
+                  ) : (
+                    <input
+                      type="number"
+                      required
+                      min={10}
+                      step={10}
+                      value={orgForm.limite_minutos_voz}
+                      onChange={(e) =>
+                        setOrgForm({
+                          ...orgForm,
+                          limite_minutos_voz: Number(e.target.value)
+                        })
+                      }
+                      className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                    />
+                  )}
+                </div>
+                <div>
+                  <label className="font-medium text-voxly-muted">
+                    Instalación (+ IVA)
+                  </label>
+                  <UsdAmountInput
+                    valueCents={orgForm.instalacion_total}
+                    onChange={(cents) =>
+                      setOrgForm({ ...orgForm, instalacion_total: cents })
                     }
                     className="mt-1"
                   />
                 </div>
                 <div>
                   <label className="font-medium text-voxly-muted">
-                    Límite Minutos Voz / Mes
+                    Cuotas de la instalación
                   </label>
-                  <input
-                    type="number"
-                    required
-                    value={orgForm.limite_minutos_voz}
+                  <select
+                    value={orgForm.instalacion_cuotas}
                     onChange={(e) =>
                       setOrgForm({
                         ...orgForm,
-                        limite_minutos_voz: Number(e.target.value)
+                        instalacion_cuotas: Number(e.target.value)
                       })
                     }
+                    disabled={orgForm.instalacion_total <= 0}
                     className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
-                  />
+                  >
+                    {[1, 2, 3, 4, 5, 6].map((n) => (
+                      <option key={n} value={n}>
+                        {n === 1
+                          ? "1 pago"
+                          : `${n} cuotas de ${formatUsdCents(
+                              montoCuotaInstalacionCents(orgForm.instalacion_total, n, 1)
+                            )}`}
+                      </option>
+                    ))}
+                  </select>
                 </div>
+                {orgForm.instalacion_total > 0 && (
+                  <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2.5 sm:col-span-2">
+                    <input
+                      type="checkbox"
+                      checked={orgForm.estado_setup === "PAGADO"}
+                      onChange={(e) =>
+                        setOrgForm({
+                          ...orgForm,
+                          estado_setup: e.target.checked ? "PAGADO" : "PENDIENTE"
+                        })
+                      }
+                      className="mt-0.5 h-4 w-4 accent-[#007BFF]"
+                    />
+                    <span className="text-voxly-text">
+                      Ya pagó{" "}
+                      {orgForm.instalacion_cuotas > 1 ? "la primera cuota" : "la instalación"}{" "}
+                      (
+                      {formatUsdCents(
+                        montoCuotaInstalacionCents(
+                          orgForm.instalacion_total,
+                          orgForm.instalacion_cuotas,
+                          1
+                        )
+                      )}
+                      )
+                      <span className="block text-[11px] text-voxly-muted">
+                        {orgForm.instalacion_cuotas > 1
+                          ? "Las demás cuotas se generan solas, una por mes con la mensualidad. Cada cobro se registra en Pagos."
+                          : "Si no la marcás, queda pendiente en Pagos para registrarla cuando paguen."}
+                      </span>
+                    </span>
+                  </label>
+                )}
                 <div>
                   <label className="font-medium text-voxly-muted">
-                    Primera Sucursal • Casa Matriz
+                    Nombre del local
                   </label>
                   <input
                     type="text"
                     required
+                    minLength={2}
                     value={orgForm.sucursal_nombre}
                     onChange={(e) =>
                       setOrgForm({
@@ -4739,24 +4919,21 @@ export function DeveloperHqApp({
                         sucursal_nombre: e.target.value
                       })
                     }
+                    placeholder="Ej. Sucursal Centro"
                     className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
                   />
                 </div>
                 <div>
                   <label className="font-medium text-voxly-muted">
-                    Teléfono del Restaurante
+                    Teléfono del restaurante
                   </label>
-                  <input
-                    type="text"
+                  <TelefonoParaguayInput
                     required
                     value={orgForm.telefono_contacto}
-                    onChange={(e) =>
-                      setOrgForm({
-                        ...orgForm,
-                        telefono_contacto: e.target.value
-                      })
+                    onChange={(telefono) =>
+                      setOrgForm({ ...orgForm, telefono_contacto: telefono })
                     }
-                    className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                    className="mt-1"
                   />
                 </div>
                 <div>
@@ -4776,18 +4953,62 @@ export function DeveloperHqApp({
                 </div>
                 <div>
                   <label className="font-medium text-voxly-muted">
-                    Gmail del Dueño
+                    Gmail del dueño
                   </label>
                   <input
                     type="email"
                     required
+                    autoComplete="off"
+                    spellCheck={false}
                     value={orgForm.email_dueno}
                     onChange={(e) =>
                       setOrgForm({ ...orgForm, email_dueno: e.target.value })
                     }
                     placeholder="dueno@gmail.com"
-                    className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                    className={`mt-1 w-full rounded-xl border bg-voxly-elevated px-3 py-2 text-voxly-text ${
+                      revisarCorreoGoogle(orgForm.email_dueno).estado === "INVALIDO"
+                        ? "border-[#DC2626]/60"
+                        : "border-voxly-border"
+                    }`}
                   />
+                  {(() => {
+                    const revision = revisarCorreoGoogle(orgForm.email_dueno);
+                    if (revision.estado === "VACIO") {
+                      return (
+                        <p className="mt-1 text-[11px] text-voxly-muted">
+                          Con este Gmail va a entrar con «Continuar con Google».
+                        </p>
+                      );
+                    }
+                    if (revision.estado === "INVALIDO") {
+                      return (
+                        <p className="mt-1 text-[11px] text-[#DC2626]">
+                          {revision.motivo}{" "}
+                          {revision.sugerencia && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setOrgForm({
+                                  ...orgForm,
+                                  email_dueno: revision.sugerencia ?? ""
+                                })
+                              }
+                              className="font-semibold text-[#007BFF] underline"
+                            >
+                              Corregir
+                            </button>
+                          )}
+                        </p>
+                      );
+                    }
+                    return (
+                      <p className="mt-1 text-[11px] text-[#16A34A]">
+                        {revision.estado === "GMAIL"
+                          ? "Gmail válido ✓"
+                          : "Correo de empresa: al crear comprobamos que use Google."}
+                      </p>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -4806,7 +5027,7 @@ export function DeveloperHqApp({
                 >
                   {creatingOrg
                     ? "Guardando restaurante..."
-                    : "Crear Restaurante y Casa Matriz"}
+                    : "Crear restaurante"}
                 </button>
               </div>
             </form>
@@ -5012,17 +5233,23 @@ export function DeveloperHqApp({
       )}
 
       {/* ====================================================================
-          MODAL 4: REGISTRAR PAGO SAAS
+          MODAL 4: AGREGAR CARGO (lo que un restaurante debe)
           ==================================================================== */}
       {showPagoModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#050811]/80 p-4">
           <div className="voxly-widget w-full max-w-md rounded-2xl border border-voxly-border bg-voxly-surface p-6 text-voxly-text shadow-2xl">
-            <div className="flex items-center justify-between border-b border-voxly-border pb-3">
-              <h3 className="text-sm font-bold">Registrar Pago SaaS</h3>
+            <div className="flex items-start justify-between border-b border-voxly-border pb-3">
+              <div>
+                <h3 className="text-base font-bold">Agregar cargo</h3>
+                <p className="mt-0.5 text-xs text-voxly-muted">
+                  Algo que el restaurante tiene que pagar. Queda pendiente hasta
+                  que registres el pago.
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setShowPagoModal(false)}
-                className="text-voxly-muted hover:text-voxly-text"
+                className="rounded-lg p-1.5 text-voxly-muted hover:text-voxly-text"
               >
                 <SvgIcon name="close" className="h-4 w-4" />
               </button>
@@ -5064,29 +5291,58 @@ export function DeveloperHqApp({
                     }
                     className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
                   >
-                    <option value="MENSUALIDAD">MENSUALIDAD</option>
-                    <option value="SETUP_INICIAL">SETUP_INICIAL</option>
-                    <option value="SUCURSAL_EXTRA">SUCURSAL_EXTRA</option>
-                    <option value="EXCEDENTE_MINUTOS">EXCEDENTE_MINUTOS</option>
-                    <option value="VOZ_PERSONALIZADA">VOZ_PERSONALIZADA</option>
+                    <option value="MENSUALIDAD">Mensualidad</option>
+                    <option value="SETUP_INICIAL">Instalación</option>
+                    <option value="SUCURSAL_EXTRA">Sucursal extra</option>
+                    <option value="LINEA_EXTRA">Línea de llamada extra</option>
+                    <option value="EXCEDENTE_CHAT">Excedente de chat</option>
+                    <option value="EXCEDENTE_MINUTOS">Excedente de minutos</option>
+                    <option value="VOZ_PERSONALIZADA">Voz personalizada</option>
                   </select>
                 </div>
                 <div>
-                  <label className="text-voxly-muted">Monto en Gs.</label>
-                  <GuaraniesAmountInput
+                  <label className="text-voxly-muted">Mes que corresponde</label>
+                  <input
+                    type="month"
                     required
-                    value={newPagoForm.monto}
-                    onChange={(val) =>
-                      setNewPagoForm({
-                        ...newPagoForm,
-                        monto: val
-                      })
+                    value={newPagoForm.periodo_mes}
+                    onChange={(e) =>
+                      setNewPagoForm({ ...newPagoForm, periodo_mes: e.target.value })
                     }
-                    className="mt-1"
+                    className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
                   />
                 </div>
               </div>
-              <div className="flex justify-end gap-2 pt-3">
+              <div>
+                <label className="text-voxly-muted">Monto (+ IVA)</label>
+                <UsdAmountInput
+                  required
+                  valueCents={newPagoForm.monto}
+                  onChange={(cents) =>
+                    setNewPagoForm({ ...newPagoForm, monto: cents })
+                  }
+                  className="mt-1"
+                />
+              </div>
+              <div>
+                <label className="text-voxly-muted">Detalle (opcional)</label>
+                <input
+                  type="text"
+                  maxLength={200}
+                  value={newPagoForm.notas}
+                  onChange={(e) =>
+                    setNewPagoForm({ ...newPagoForm, notas: e.target.value })
+                  }
+                  placeholder="Ej. Voz personalizada adicional"
+                  className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3 py-2 text-voxly-text"
+                />
+              </div>
+              {cargoError && (
+                <p className="rounded-lg border border-[#DC2626]/40 bg-[#DC2626]/10 px-3 py-2">
+                  {cargoError}
+                </p>
+              )}
+              <div className="flex justify-end gap-2 border-t border-voxly-border pt-4">
                 <button
                   type="button"
                   onClick={() => setShowPagoModal(false)}
@@ -5096,9 +5352,9 @@ export function DeveloperHqApp({
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-[#007BFF] px-4 py-2 font-semibold text-white"
+                  className="rounded-xl bg-[#007BFF] px-5 py-2 font-semibold text-white"
                 >
-                  Registrar Pago
+                  Agregar cargo
                 </button>
               </div>
             </form>
@@ -5151,8 +5407,30 @@ export function DeveloperHqApp({
                   La sucursal está sincronizada en tiempo real con Evolution API.
                 </p>
               </div>
+            ) : qrModal.connectionStatus === "ERROR" ? (
+              <div className="my-8 flex flex-col items-center justify-center gap-3 text-center">
+                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-red-500/15 text-red-500">
+                  <SvgIcon name="close" className="h-8 w-8" />
+                </div>
+                <h4 className="text-base font-bold text-red-500">
+                  Error de conexión con WhatsApp
+                </h4>
+                <p className="max-w-xs text-xs text-voxly-muted">
+                  {qrModal.errorMessage ??
+                    "No se pudo verificar el estado con Evolution API."}
+                </p>
+                <p className="text-[11px] text-voxly-muted">
+                  Reintentando automáticamente cada 3.5s...
+                </p>
+              </div>
             ) : (
               <div className="my-6 flex flex-col items-center">
+                {qrModal.connectionStatus === "DESCONECTADO" && (
+                  <p className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-[11px] text-amber-500">
+                    WhatsApp DESCONECTADO
+                    {qrModal.errorMessage ? ` — ${qrModal.errorMessage}` : ""}
+                  </p>
+                )}
                 {qrLoading || !qrModal.qrBase64 ? (
                   <div className="flex h-56 w-56 items-center justify-center rounded-2xl border border-voxly-border bg-voxly-elevated">
                     <div className="h-8 w-8 animate-spin rounded-full border-2 border-voxly-border border-t-[#007BFF]" />
@@ -5176,8 +5454,14 @@ export function DeveloperHqApp({
                   onClick={() => void handleConfirmBranchQrScan()}
                   className="mt-3 rounded-xl bg-[#007BFF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0069D9]"
                 >
-                  Confirmar Vinculación → CONECTADO
+                  Ya escaneé el QR → Verificar vinculación
                 </button>
+                {qrModal.errorMessage &&
+                  qrModal.connectionStatus === "PENDIENTE_QR" && (
+                    <p className="mt-2 max-w-xs text-center text-[11px] text-amber-500">
+                      {qrModal.errorMessage}
+                    </p>
+                  )}
               </div>
             )}
           </div>

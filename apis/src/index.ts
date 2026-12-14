@@ -21,6 +21,9 @@ export type {
 
 export {
   OpenAIMenuExtractorClient,
+  parsearCartaEnTexto,
+  parsearPrecioGuaranies,
+  type MenuExtractionFile,
   type MenuExtractionRequest,
   type MenuExtractionResult,
   type ModificadorExtraidoIA,
@@ -48,11 +51,13 @@ export type {
   WhatsAppProvider,
   WhatsAppQrCodeResult,
   WhatsAppSendResult,
-  WhatsAppSendTextRequest
+  WhatsAppSendTextRequest,
+  WhatsAppStatusErrorCode
 } from "./whatsapp/index.js";
 
 export {
   EvolutionWhatsAppProvider,
+  buildAuthenticatedWebhookUrl,
   type EvolutionProviderConfig
 } from "./whatsapp/evolution.provider.js";
 
@@ -76,7 +81,12 @@ export type {
 export {
   ElevenLabsClient,
   type ElevenLabsClientConfig,
+  type ElevenLabsCloneAudioFile,
+  type ElevenLabsCloneErrorCode,
+  type ElevenLabsCloneVoiceInput,
+  type ElevenLabsCloneVoiceResult,
   type ElevenLabsTtsResult,
+  type ElevenLabsVoiceSettingsInput,
   type ResolveVoiceSelectionInput
 } from "./voz/elevenlabs.client.js";
 

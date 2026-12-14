@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voxly · ideas de mascota</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --ink: #0D1117; --muted: #5b6472; --line: #e6e9ee; --surface: #f4f6f8; --head: 'Poppins', sans-serif; --body: 'Inter', sans-serif; }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: var(--body); color: var(--ink); background: #fff; padding: 56px 64px 64px; width: 1440px; }
+  h1 { font: 700 40px/1.1 var(--head); letter-spacing: -0.03em; }
+  .intro { margin-top: 10px; font-size: 17px; color: var(--muted); max-width: 760px; }
+  .grid { margin-top: 36px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+  .m { border: 1px solid var(--line); border-radius: 24px; overflow: hidden; background: #fff; }
+  .m__art { height: 300px; display: grid; place-items: center; background: radial-gradient(120% 90% at 50% 100%, #e9f6ff 0%, #f6fbff 55%, #fff 100%); position: relative; }
+  .m--rec .m__art { background: radial-gradient(120% 90% at 50% 100%, #dff9f2 0%, #f1fdfa 55%, #fff 100%); }
+  .m__art svg { width: 230px; height: 230px; }
+  .tag { position: absolute; top: 14px; left: 14px; font: 600 12px/1 var(--body); padding: 7px 10px; border-radius: 99px; background: var(--ink); color: #fff; }
+  .m__b { padding: 20px 22px 24px; }
+  .m__b h2 { font: 700 22px/1.2 var(--head); letter-spacing: -0.02em; }
+  .m__b h2 span { font: 500 14px var(--body); color: var(--muted); margin-left: 6px; letter-spacing: 0; }
+  .m__b p { margin-top: 8px; font-size: 14.5px; line-height: 1.5; color: #3d4450; }
+  .m__b ul { margin-top: 12px; padding-left: 18px; font-size: 13.5px; line-height: 1.55; color: var(--muted); }
+  .sec { margin-top: 48px; display: grid; grid-template-columns: 1.35fr 1fr; gap: 20px; }
+  .box { border: 1px solid var(--line); border-radius: 24px; padding: 26px 28px; }
+  .box h3 { font: 700 20px/1.2 var(--head); letter-spacing: -0.02em; }
+  .box > p { margin-top: 6px; font-size: 14.5px; color: var(--muted); }
+  .caras { margin-top: 18px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .cara { border-radius: 18px; background: var(--surface); padding: 14px 10px 14px; text-align: center; }
+  .cara svg { width: 120px; height: 120px; }
+  .cara b { display: block; margin-top: 6px; font: 600 14px var(--body); }
+  .cara small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--muted); }
+  .usos { margin-top: 18px; display: grid; gap: 12px; }
+  .noti { display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 16px; background: #fff; border: 1px solid var(--line); box-shadow: 0 14px 30px -18px rgb(13 17 23 / .3); }
+  .noti svg { width: 44px; height: 44px; }
+  .noti b { font: 600 14px var(--body); }
+  .noti span { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .carga { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 16px; background: var(--ink); color: #fff; }
+  .carga svg { width: 54px; height: 54px; }
+  .carga span { font-size: 14px; color: #c9d1dc; }
+  .carga b { display: block; font: 600 15px var(--body); color: #fff; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2D7BFF"/><stop offset=".55" stop-color="#2EE6D6"/><stop offset="1" stop-color="#3DF0A0"/></linearGradient>
+    <linearGradient id="gv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2D7BFF"/><stop offset=".6" stop-color="#2EE6D6"/><stop offset="1" stop-color="#3DF0A0"/></linearGradient>
+    <radialGradient id="brillo" cx=".35" cy=".28" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <filter id="sombra" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#0D1117" flood-opacity=".18"/></filter>
+    <!-- Voxi base: esfera, auricular -->
+    <g id="voxi-cuerpo">
+      <ellipse cx="120" cy="212" rx="58" ry="8" fill="#0D1117" opacity=".08"/>
+      <path d="M58 104 A62 62 0 0 1 182 104" fill="none" stroke="#0D1117" stroke-width="7" stroke-linecap="round"/>
+      <rect x="44" y="96" width="20" height="34" rx="9" fill="#0D1117"/>
+      <rect x="176" y="96" width="20" height="34" rx="9" fill="#0D1117"/>
+      <circle cx="120" cy="128" r="70" fill="url(#g)" filter="url(#sombra)"/>
+      <circle cx="120" cy="128" r="70" fill="url(#brillo)"/>
+      <path d="M186 122 q14 26 -10 44" fill="none" stroke="#0D1117" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="173" cy="168" r="7" fill="#0D1117"/>
+      <ellipse cx="74" cy="160" rx="10" ry="6" fill="#fff" opacity=".35"/>
+    </g>
+  </defs>
+</svg>
+
+<h1>Ideas de mascota para Voxly</h1>
+<p class="intro">Cuatro personajes, todos en los colores de la marca y atados a lo que hace el sistema: escuchar, hablar, anotar el pedido y mandarlo a caja.</p>
+
+<div class="grid">
+
+  <!-- 1. Voxi -->
+  <article class="m m--rec">
+    <div class="m__art"><span class="tag">Recomendada</span>
+      <svg viewBox="0 0 240 240">
+        <use href="#voxi-cuerpo"/>
+        <ellipse cx="98" cy="114" rx="9" ry="13" fill="#0D1117"/><ellipse cx="142" cy="114" rx="9" ry="13" fill="#0D1117"/>
+        <circle cx="101" cy="109" r="3.2" fill="#fff"/><circle cx="145" cy="109" r="3.2" fill="#fff"/>
+        <g fill="#0D1117"><rect x="100" y="146" width="6" height="10" rx="3"/><rect x="110" y="140" width="6" height="22" rx="3"/><rect x="120" y="136" width="6" height="30" rx="3"/><rect x="130" y="142" width="6" height="18" rx="3"/><rect x="140" y="147" width="6" height="8" rx="3"/></g>
+        <circle cx="84" cy="138" r="7" fill="#ff8fa3" opacity=".45"/><circle cx="156" cy="138" r="7" fill="#ff8fa3" opacity=".45"/>
+      </svg>
+    </div>
+    <div class="m__b">
+      <h2>Voxi <span>la esfera que habla</span></h2>
+      <p>Es la esfera de la tarjeta de llamada, con cara y auricular. Su boca es una onda de voz que se mueve cuando habla.</p>
+      <ul><li>Sale directo del logo y la esfera que ya usamos.</li><li>Fácil de animar: la boca ya es la onda.</li><li>Sirve chica (ícono) y grande (portada).</li></ul>
+    </div>
+  </article>
+
+  <!-- 2. Loro -->
+  <article class="m">
+    <div class="m__art">
+      <svg viewBox="0 0 240 240">
+        <ellipse cx="120" cy="216" rx="52" ry="7" fill="#0D1117" opacity=".08"/>
+        <rect x="70" y="198" width="100" height="8" rx="4" fill="#8a6a4a"/>
+        <path d="M112 196 l-8 -2 M128 196 l8 -2" stroke="#e8a04a" stroke-width="5" stroke-linecap="round"/>
+        <path d="M150 170 q30 30 22 58 q-18 -18 -34 -40 z" fill="#2D7BFF"/>
+        <path d="M120 58 c40 0 58 34 52 78 c-5 38 -26 62 -52 62 c-30 0 -50 -26 -50 -66 c0 -44 18 -74 50 -74 z" fill="url(#gv)" filter="url(#sombra)"/>
+        <path d="M86 120 c18 6 34 30 30 64 c-22 -6 -40 -30 -30 -64 z" fill="#2D7BFF" opacity=".55"/>
+        <ellipse cx="128" cy="150" rx="22" ry="30" fill="#fff" opacity=".22"/>
+        <path d="M122 50 q-4 -22 10 -30 q0 18 -4 30 z" fill="#3DF0A0"/>
+        <path d="M128 50 q6 -18 22 -20 q-8 14 -16 22 z" fill="#2EE6D6"/>
+        <circle cx="140" cy="92" r="14" fill="#fff"/><circle cx="143" cy="91" r="7" fill="#0D1117"/><circle cx="145" cy="88" r="2.4" fill="#fff"/>
+        <path d="M156 100 c18 0 26 12 22 26 c-4 -8 -12 -12 -22 -10 z" fill="#ffb02e"/>
+        <path d="M156 108 c10 2 14 8 12 14 c-4 -4 -8 -6 -12 -6 z" fill="#0D1117" opacity=".7"/>
+        <path d="M84 80 A44 44 0 0 1 162 66" fill="none" stroke="#0D1117" stroke-width="6" stroke-linecap="round"/>
+        <rect x="74" y="76" width="16" height="28" rx="8" fill="#0D1117"/>
+        <path d="M84 104 q4 22 30 26" fill="none" stroke="#0D1117" stroke-width="4" stroke-linecap="round"/><circle cx="116" cy="130" r="5" fill="#0D1117"/>
+      </svg>
+    </div>
+    <div class="m__b">
+      <h2>Loro <span>el que atiende</span></h2>
+      <p>Un loro con auricular: habla, repite el pedido para confirmarlo y nunca se cansa. Los colores de la marca son los de un loro de verdad.</p>
+      <ul><li>Guiño a Paraguay: loros y guacamayos.</li><li>Muy simpático para redes y stickers.</li><li>Menos "tecnológico" que Voxi.</li></ul>
+    </div>
+  </article>
+
+  <!-- 3. Mozo robot -->
+  <article class="m">
+    <div class="m__art">
+      <svg viewBox="0 0 240 240">
+        <ellipse cx="120" cy="218" rx="50" ry="7" fill="#0D1117" opacity=".08"/>
+        <line x1="120" y1="40" x2="120" y2="22" stroke="#0D1117" stroke-width="5" stroke-linecap="round"/><circle cx="120" cy="18" r="7" fill="#3DF0A0"/>
+        <rect x="70" y="40" width="100" height="78" rx="26" fill="#fff" stroke="#0D1117" stroke-width="5" filter="url(#sombra)"/>
+        <rect x="82" y="52" width="76" height="54" rx="16" fill="#0D1117"/>
+        <rect x="96" y="66" width="12" height="16" rx="6" fill="#2EE6D6"/><rect x="132" y="66" width="12" height="16" rx="6" fill="#2EE6D6"/>
+        <path d="M100 94 q6 -6 10 0 t10 0 t10 0 t10 0" fill="none" stroke="#3DF0A0" stroke-width="3.5" stroke-linecap="round"/>
+        <path d="M66 70 a10 14 0 0 0 0 28" fill="#2D7BFF"/><path d="M174 70 a10 14 0 0 1 0 28" fill="#2D7BFF"/>
+        <path d="M92 126 h56 a14 14 0 0 1 14 14 v46 a16 16 0 0 1 -16 16 h-52 a16 16 0 0 1 -16 -16 v-46 a14 14 0 0 1 14 -14 z" fill="url(#g)" filter="url(#sombra)"/>
+        <path d="M108 128 l12 8 l12 -8 l0 14 l-12 -6 l-12 6 z" fill="#0D1117"/>
+        <path d="M162 146 q22 -4 30 -22" fill="none" stroke="#0D1117" stroke-width="7" stroke-linecap="round"/>
+        <rect x="170" y="112" width="54" height="7" rx="3.5" fill="#0D1117"/>
+        <rect x="180" y="74" width="36" height="38" rx="5" fill="#fff" stroke="#0D1117" stroke-width="3"/>
+        <path d="M187 84 h22 M187 92 h16 M187 100 h20" stroke="#9aa3ae" stroke-width="3" stroke-linecap="round"/>
+        <path d="M78 146 q-16 16 -10 34" fill="none" stroke="#0D1117" stroke-width="7" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div class="m__b">
+      <h2>Mozo <span>el robot de salón</span></h2>
+      <p>Un robot mozo con moño, auricular y una bandeja con el ticket del pedido. En la pantalla de la cara, la boca es la onda de voz.</p>
+      <ul><li>Se entiende al toque: atiende y lleva el pedido.</li><li>Muy ligado a restaurantes.</li><li>Cuesta más llevarlo a otros rubros.</li></ul>
+    </div>
+  </article>
+
+  <!-- 4. Onda -->
+  <article class="m">
+    <div class="m__art">
+      <svg viewBox="0 0 240 240">
+        <ellipse cx="120" cy="214" rx="56" ry="7" fill="#0D1117" opacity=".08"/>
+        <path d="M60 120 c0 -46 26 -76 60 -76 s60 30 60 76 v62 q-10 14 -20 0 t-20 0 t-20 0 t-20 0 t-20 0 t-20 0 z" fill="url(#gv)" filter="url(#sombra)"/>
+        <g fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="2.2" stroke-linecap="round">
+          <path d="M66 150 q18 -14 36 0 t36 0 t36 0"/><path d="M66 160 q18 -10 36 0 t36 0 t36 0"/><path d="M66 170 q18 -6 36 0 t36 0 t36 0"/>
+        </g>
+        <path d="M60 120 c0 -46 26 -76 60 -76 s60 30 60 76" fill="none" stroke="url(#brillo)" stroke-width="0"/>
+        <ellipse cx="96" cy="66" rx="16" ry="10" fill="#fff" opacity=".35"/>
+        <circle cx="100" cy="108" r="10" fill="#fff"/><circle cx="140" cy="108" r="10" fill="#fff"/>
+        <circle cx="102" cy="110" r="5.5" fill="#0D1117"/><circle cx="142" cy="110" r="5.5" fill="#0D1117"/>
+        <path d="M110 128 q10 10 20 0" fill="none" stroke="#0D1117" stroke-width="4" stroke-linecap="round"/>
+        <path d="M60 134 q-22 -6 -24 -28" fill="none" stroke="#2D7BFF" stroke-width="8" stroke-linecap="round"/>
+        <g fill="none" stroke="#2EE6D6" stroke-width="4" stroke-linecap="round"><path d="M192 96 q8 10 0 20"/><path d="M202 88 q14 18 0 36"/></g>
+      </svg>
+    </div>
+    <div class="m__b">
+      <h2>Onda <span>la voz con forma</span></h2>
+      <p>Un fantasmita hecho de ondas de voz, con las líneas de la cinta del inicio en el cuerpo. Saluda y "emite" sonido.</p>
+      <ul><li>Une la cinta animada de la web con el personaje.</li><li>Abstracto y moderno, sirve para cualquier rubro.</li><li>Menos claro a primera vista.</li></ul>
+    </div>
+  </article>
+</div>
+
+<div class="sec">
+  <div class="box">
+    <h3>Voxi en el sistema: un estado para cada momento</h3>
+    <p>Las caras cambian según lo que está haciendo Voxly, en el panel, en las llamadas y en la web.</p>
+    <div class="caras">
+      <div class="cara"><svg viewBox="0 0 240 240"><use href="#voxi-cuerpo"/>
+        <ellipse cx="98" cy="114" rx="9" ry="13" fill="#0D1117"/><ellipse cx="142" cy="114" rx="9" ry="13" fill="#0D1117"/><circle cx="101" cy="109" r="3.2" fill="#fff"/><circle cx="145" cy="109" r="3.2" fill="#fff"/>
+        <g fill="#0D1117"><rect x="104" y="149" width="6" height="5" rx="2.5"/><rect x="114" y="148" width="6" height="7" rx="3"/><rect x="124" y="148" width="6" height="7" rx="3"/><rect x="134" y="149" width="6" height="5" rx="2.5"/></g>
+        <g fill="none" stroke="#2D7BFF" stroke-width="5" stroke-linecap="round"><path d="M30 110 q-10 18 0 36"/><path d="M18 100 q-16 28 0 56"/></g></svg>
+        <b>Escuchando</b><small>entra una llamada</small></div>
+      <div class="cara"><svg viewBox="0 0 240 240"><use href="#voxi-cuerpo"/>
+        <ellipse cx="98" cy="114" rx="9" ry="13" fill="#0D1117"/><ellipse cx="142" cy="114" rx="9" ry="13" fill="#0D1117"/><circle cx="101" cy="109" r="3.2" fill="#fff"/><circle cx="145" cy="109" r="3.2" fill="#fff"/>
+        <g fill="#0D1117"><rect x="100" y="146" width="6" height="10" rx="3"/><rect x="110" y="138" width="6" height="26" rx="3"/><rect x="120" y="132" width="6" height="38" rx="3"/><rect x="130" y="140" width="6" height="22" rx="3"/><rect x="140" y="147" width="6" height="8" rx="3"/></g></svg>
+        <b>Hablando</b><small>responde al cliente</small></div>
+      <div class="cara"><svg viewBox="0 0 240 240"><use href="#voxi-cuerpo"/>
+        <ellipse cx="102" cy="108" rx="8" ry="11" fill="#0D1117"/><ellipse cx="146" cy="108" rx="8" ry="11" fill="#0D1117"/><circle cx="105" cy="103" r="3" fill="#fff"/><circle cx="149" cy="103" r="3" fill="#fff"/>
+        <path d="M112 150 h18" stroke="#0D1117" stroke-width="5" stroke-linecap="round"/>
+        <g fill="#0D1117"><circle cx="186" cy="52" r="5"/><circle cx="202" cy="38" r="7"/><circle cx="220" cy="20" r="9"/></g></svg>
+        <b>Pensando</b><small>arma el pedido</small></div>
+      <div class="cara"><svg viewBox="0 0 240 240"><use href="#voxi-cuerpo"/>
+        <path d="M88 116 q10 -12 20 0 M132 116 q10 -12 20 0" fill="none" stroke="#0D1117" stroke-width="5" stroke-linecap="round"/>
+        <path d="M104 140 q16 18 32 0" fill="#0D1117"/>
+        <circle cx="84" cy="136" r="8" fill="#ff8fa3" opacity=".5"/><circle cx="156" cy="136" r="8" fill="#ff8fa3" opacity=".5"/>
+        <circle cx="190" cy="62" r="22" fill="#0D1117"/><path d="M180 62 l7 7 l13 -14" fill="none" stroke="#3DF0A0" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <b>Listo</b><small>pedido en caja</small></div>
+    </div>
+  </div>
+  <div class="box">
+    <h3>Dónde aparece</h3>
+    <p>Como avatar en los avisos, al cargar el panel y en la web.</p>
+    <div class="usos">
+      <div class="noti"><svg viewBox="0 0 240 240"><use href="#voxi-cuerpo"/><ellipse cx="98" cy="114" rx="10" ry="14" fill="#0D1117"/><ellipse cx="142" cy="114" rx="10" ry="14" fill="#0D1117"/><path d="M104 142 q16 18 32 0" fill="#0D1117"/></svg>
+        <div><b>Voxi tomó un pedido nuevo #128</b><span>2 pizzas grandes, para retirar · ahora</span></div></div>
+      <div class="noti"><svg viewBox="0 0 240 240"><use href="#voxi-cuerpo"/><ellipse cx="98" cy="114" rx="10" ry="14" fill="#0D1117"/><ellipse cx="142" cy="114" rx="10" ry="14" fill="#0D1117"/><path d="M112 150 h18" stroke="#0D1117" stroke-width="6" stroke-linecap="round"/></svg>
+        <div><b>Carla pide hablar con vos</b><span>Voxi te pasa el chat de WhatsApp</span></div></div>
+      <div class="carga"><svg viewBox="0 0 240 240"><use href="#voxi-cuerpo"/><ellipse cx="98" cy="114" rx="10" ry="14" fill="#0D1117"/><ellipse cx="142" cy="114" rx="10" ry="14" fill="#0D1117"/><g fill="#0D1117"><rect x="104" y="144" width="6" height="12" rx="3"/><rect x="114" y="138" width="6" height="24" rx="3"/><rect x="124" y="142" width="6" height="16" rx="3"/></g></svg>
+        <div><b>Preparando tu panel…</b><span>Voxi está ordenando los pedidos de hoy</span></div></div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

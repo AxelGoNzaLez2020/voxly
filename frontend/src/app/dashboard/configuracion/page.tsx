@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { formatGuaranies } from "@voxly/logica";
 import { GuaraniesAmountInput } from "../../../components/GuaraniesAmountInput";
 import { TenantNavSidebar } from "../../../components/TenantNavSidebar";
+import { resolverUrlArchivo } from "../../../lib/panel-session";
 import { API_BASE_URL } from "../../../lib/session";
 import {
   formatAudioModeLabel,
@@ -155,7 +156,6 @@ function ConfiguracionContent() {
   const [direccionLocal, setDireccionLocal] = useState("");
   const [ciudadLocal, setCiudadLocal] = useState("");
   const [ubicacionMapsUrl, setUbicacionMapsUrl] = useState("");
-  const [logoUrlInput, setLogoUrlInput] = useState("");
 
   // Formulario de Nuevo Empleado con PIN Individual
   const [empNombre, setEmpNombre] = useState("");
@@ -261,7 +261,6 @@ function ConfiguracionContent() {
         setDireccionLocal(data.configuracion.direccion ?? "");
         setCiudadLocal(data.configuracion.ciudad ?? "");
         setUbicacionMapsUrl(data.configuracion.ubicacionMapsUrl ?? "");
-        setLogoUrlInput(data.configuracion.logoUrl ?? "");
       } catch {
         setErrorMessage("Error de red al obtener la configuración.");
       } finally {
@@ -441,8 +440,7 @@ function ConfiguracionContent() {
             instrucciones_extra_local: instruccionesExtraLocal.trim() || null,
             direccion: direccionLocal.trim() || null,
             ciudad: ciudadLocal.trim() || null,
-            ubicacion_maps_url: ubicacionMapsUrl.trim() || null,
-            logo_url: logoUrlInput.trim() || null
+            ubicacion_maps_url: ubicacionMapsUrl.trim() || null
           })
         }
       );
@@ -682,12 +680,14 @@ function ConfiguracionContent() {
             <section className="voxly-widget rounded-2xl border border-[#007BFF]/45 bg-voxly-surface p-6 shadow-sm lg:col-span-2">
               <div className="flex flex-col justify-between gap-4 border-b border-voxly-border pb-4 sm:flex-row sm:items-center">
                 <div className="flex items-center gap-3">
-                  {config.logoUrl ? (
-                    <img
-                      src={config.logoUrl}
-                      alt={config.restauranteNombre ?? "Logo"}
-                      className="h-11 w-11 rounded-xl border border-voxly-border object-cover"
-                    />
+                  {resolverUrlArchivo(config.logoUrl) ? (
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1 ring-1 ring-voxly-border">
+                      <img
+                        src={resolverUrlArchivo(config.logoUrl) ?? ""}
+                        alt={config.restauranteNombre ?? "Logo"}
+                        className="h-full w-full object-contain"
+                      />
+                    </span>
                   ) : null}
                   <div>
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-[#2CEAA3]/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#2CEAA3]">
@@ -983,18 +983,26 @@ function ConfiguracionContent() {
                     </p>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold text-voxly-text">
-                      URL o Data-URI del Logo del Restaurante (Tickets 80mm y
-                      Encabezado)
-                    </label>
-                    <input
-                      type="text"
-                      value={logoUrlInput}
-                      onChange={(e) => setLogoUrlInput(e.target.value)}
-                      placeholder="https://... o /brand/voxly_logo_transparente_blanco.png"
-                      className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2.5 text-xs text-voxly-text"
-                    />
+                  <div className="flex items-center gap-3 rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-3">
+                    {resolverUrlArchivo(config.logoUrl) ? (
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1 ring-1 ring-voxly-border">
+                        <img
+                          src={resolverUrlArchivo(config.logoUrl) ?? ""}
+                          alt={config.restauranteNombre ?? "Logo"}
+                          className="h-full w-full object-contain"
+                        />
+                      </span>
+                    ) : null}
+                    <div>
+                      <p className="text-xs font-semibold text-voxly-text">
+                        Logo del restaurante
+                      </p>
+                      <p className="text-[11px] text-voxly-muted">
+                        {resolverUrlArchivo(config.logoUrl)
+                          ? "Aparece en el menú, Caja, Cocina, tickets y reportes. Para cambiarlo, escribinos a Soporte Técnico."
+                          : "Todavía no tiene logo. Envialo por Soporte Técnico y el equipo de Voxly lo carga por vos."}
+                      </p>
+                    </div>
                   </div>
                 </div>
 

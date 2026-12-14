@@ -529,7 +529,7 @@ function LlamadasHistoryContent() {
   return (
     <TenantNavSidebar
       activePath="/dashboard/llamadas"
-      orgName={data?.organizacion.nombre ?? "Restaurante Voxly"}
+      orgName={data?.organizacion.nombre ?? ""}
       orgPlan={data?.organizacion.plan ?? "PRO"}
       userEmail={data?.user.email ?? ""}
       userRole={data?.user.rol ?? "DUENO"}

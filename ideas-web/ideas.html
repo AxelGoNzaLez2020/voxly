@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voxly · bocetos de secciones</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Poppins:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #0D1117; --muted: #5B6472; --line: #E4E8EE; --surface: #F4F6F9;
+    --b1: #2D7BFF; --b2: #2EE6D6; --b3: #3DF0A0;
+    --grad: linear-gradient(100deg, var(--b1), var(--b2) 55%, var(--b3));
+    --display: "Poppins", system-ui, sans-serif; --body: "Inter", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font: 400 16px/1.55 var(--body); color: var(--ink); background: #fff; -webkit-font-smoothing: antialiased; }
+  h2 { margin: 0; font: 600 52px/1.08 var(--display); letter-spacing: -0.03em; }
+  p { margin: 0; }
+  .wrap { width: min(1200px, 100% - 96px); margin: 0 auto; }
+  section { min-height: 900px; padding: 72px 0; position: relative; }
+  section + section { border-top: 1px dashed #d5dae2; }
+  .tag { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 20px; padding: 5px 12px; border-radius: 99px; background: var(--surface); font: 600 12px/1 var(--body); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .tag::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--grad); }
+  .lead { margin-top: 14px; font-size: 19px; color: #2b323d; max-width: 34ch; }
+  .ico { width: 18px; height: 18px; display: block; }
+  .check { width: 20px; height: 20px; flex: none; border-radius: 50%; background: var(--ink); display: grid; place-items: center; }
+  .check::after { content: ""; width: 8px; height: 4px; border: solid #fff; border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
+
+  /* ───────── PRECIOS ───────── */
+  #precios .head { display: flex; justify-content: space-between; align-items: end; gap: 40px; }
+  #precios .head p { margin-top: 12px; font-size: 18px; color: #2b323d; }
+  .calc { margin-top: 32px; display: grid; grid-template-columns: 1.1fr 1fr; gap: 40px; align-items: center; padding: 22px 28px; border-radius: 20px; background: var(--surface); }
+  .calc label { display: block; font: 500 15px/1.3 var(--body); color: var(--muted); }
+  .calc__row { display: flex; align-items: center; gap: 18px; margin-top: 10px; }
+  .calc output { min-width: 92px; font: 600 28px/1 var(--display); letter-spacing: -0.02em; }
+  .calc input[type=range] { flex: 1; -webkit-appearance: none; appearance: none; height: 6px; border-radius: 6px; background: linear-gradient(90deg, var(--b1), var(--b2) var(--pct, 30%), #d9dee6 var(--pct, 30%)); outline: none; }
+  .calc input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 2px solid var(--ink); box-shadow: 0 2px 8px rgba(13,17,23,.18); cursor: grab; }
+  .calc__res { font: 500 17px/1.45 var(--body); color: #2b323d; }
+  .calc__res b { font-family: var(--display); font-weight: 600; color: var(--ink); }
+  .planes { margin-top: 28px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; align-items: stretch; }
+  .plan { position: relative; display: flex; flex-direction: column; padding: 28px; border-radius: 24px; background: #fff; border: 1px solid var(--line); transition: transform .3s, box-shadow .3s; }
+  .plan.es-tuyo { box-shadow: 0 0 0 2px var(--b1), 0 18px 40px -18px rgba(45,123,255,.45); }
+  .plan--top { color: #fff; background: linear-gradient(#0D1117, #0D1117) padding-box, var(--grad) border-box; border: 1.5px solid transparent; }
+  .plan--top::before { content: ""; position: absolute; inset: 30px 20px -10px; z-index: -1; border-radius: 30px; background: var(--grad); filter: blur(38px); opacity: .45; }
+  .plan__name { display: flex; align-items: center; gap: 10px; font: 600 20px/1 var(--display); }
+  .badge { padding: 5px 10px; border-radius: 99px; font: 600 11px/1 var(--body); letter-spacing: .02em; background: var(--grad); color: var(--ink); }
+  .para-vos { margin-left: auto; padding: 5px 10px; border-radius: 99px; font: 600 11px/1 var(--body); background: var(--b1); color: #fff; opacity: 0; transition: opacity .25s; }
+  .es-tuyo .para-vos { opacity: 1; }
+  .plan__for { margin-top: 8px; font-size: 14.5px; color: var(--muted); }
+  .plan--top .plan__for { color: #a9b3c2; }
+  .canales { display: flex; gap: 6px; margin-top: 18px; flex-wrap: wrap; }
+  .canal { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px 5px 7px; border-radius: 99px; background: var(--surface); font: 500 12.5px/1 var(--body); }
+  .plan--top .canal { background: rgba(255,255,255,.08); }
+  .canal .ico { width: 16px; height: 16px; }
+  .canal--voz i { display: inline-flex; gap: 2px; align-items: center; height: 14px; }
+  .canal--voz i b { width: 2px; border-radius: 2px; background: var(--grad); animation: ola 1.1s ease-in-out infinite; }
+  .canal--voz i b:nth-child(1) { height: 6px; } .canal--voz i b:nth-child(2) { height: 12px; animation-delay: -.3s; } .canal--voz i b:nth-child(3) { height: 9px; animation-delay: -.6s; } .canal--voz i b:nth-child(4) { height: 13px; animation-delay: -.2s; }
+  @keyframes ola { 50% { transform: scaleY(.4); } }
+  .precio { margin-top: 22px; display: flex; align-items: baseline; gap: 8px; }
+  .precio strong { font: 600 50px/1 var(--display); letter-spacing: -0.035em; }
+  .precio span { font-size: 15px; color: var(--muted); }
+  .plan--top .precio span { color: #a9b3c2; }
+  .inst { margin-top: 14px; display: flex; align-items: center; gap: 10px; font-size: 14px; color: #3b4350; }
+  .plan--top .inst { color: #c6cdd8; }
+  .cuotas { display: inline-flex; gap: 3px; }
+  .cuotas i { width: 18px; height: 6px; border-radius: 3px; background: var(--ink); }
+  .plan--top .cuotas i { background: var(--grad); }
+  .btn { margin-top: 22px; display: block; text-align: center; padding: 13px 16px; border-radius: 12px; font: 600 15px/1 var(--body); text-decoration: none; border: 1px solid var(--ink); color: var(--ink); background: #fff; }
+  .plan--top .btn { background: #fff; border-color: #fff; }
+  .btn--dark { background: var(--ink); color: #fff; }
+  .plan ul { list-style: none; margin: 22px 0 0; padding: 22px 0 0; border-top: 1px solid var(--line); display: grid; gap: 12px; }
+  .plan--top ul { border-color: rgba(255,255,255,.12); }
+  .plan li { display: flex; gap: 12px; font-size: 15px; line-height: 1.35; }
+  .plan--top .check { background: #fff; } .plan--top .check::after { border-color: var(--ink); }
+  .pie-precios { margin-top: 30px; display: flex; justify-content: space-between; align-items: center; gap: 24px; font-size: 14px; color: var(--muted); }
+  .comparar { display: inline-flex; align-items: center; gap: 8px; font: 600 15px/1 var(--body); color: var(--ink); text-decoration: none; padding: 11px 16px; border-radius: 99px; border: 1px solid var(--line); }
+  .comparar::after { content: ""; width: 7px; height: 7px; border: solid var(--ink); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+
+  /* ───────── LLAMADAS ───────── */
+  #llamadas .grid { display: grid; grid-template-columns: 1fr 1.25fr; gap: 56px; align-items: stretch; }
+  .lanes { margin-top: 32px; padding: 20px; border-radius: 20px; border: 1px solid var(--line); background: #fff; }
+  .lanes__t { display: flex; justify-content: space-between; align-items: center; font: 600 15px/1 var(--display); }
+  .lanes__t span { font: 500 12px/1 var(--body); color: var(--muted); padding: 5px 9px; border-radius: 99px; background: var(--surface); }
+  .lane { display: grid; grid-template-columns: 30px 1fr 110px 44px; align-items: center; gap: 12px; height: 50px; border-top: 1px solid var(--line); font-size: 14px; }
+  .lane:first-of-type { margin-top: 14px; }
+  .lane__ic { width: 30px; height: 30px; border-radius: 50%; background: var(--surface); display: grid; place-items: center; }
+  .lane__ic .ico { width: 15px; height: 15px; }
+  .lane small { color: var(--muted); font-size: 12.5px; }
+  .mini { display: flex; align-items: center; gap: 3px; height: 22px; }
+  .mini b { width: 3px; border-radius: 2px; background: var(--grad); animation: ola 1s ease-in-out infinite; }
+  .lane time { font: 500 12.5px/1 ui-monospace, monospace; color: var(--muted); text-align: right; }
+  .campo { position: relative; border-radius: 28px; padding: 36px; background:
+      radial-gradient(60% 55% at 15% 10%, rgba(45,123,255,.16), transparent 70%),
+      radial-gradient(55% 50% at 90% 90%, rgba(61,240,160,.18), transparent 70%),
+      radial-gradient(45% 45% at 80% 20%, rgba(46,230,214,.16), transparent 70%), #f5f8fb; display: grid; align-items: center; }
+  .call { display: grid; grid-template-columns: 1.05fr .95fr; border-radius: 20px; background: #fff; box-shadow: 0 30px 60px -30px rgba(13,17,23,.35), 0 0 0 1px rgba(13,17,23,.06); overflow: hidden; }
+  .call__l { padding: 22px; border-right: 1px solid var(--line); }
+  .call__top { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+  .vivo { display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 99px; background: #eefaf4; color: #0f7a4a; font-weight: 600; font-size: 12px; }
+  .vivo::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #18b26b; animation: lat 1.2s infinite; }
+  @keyframes lat { 50% { opacity: .3; } }
+  .call__top time { font-family: ui-monospace, monospace; color: var(--muted); }
+  .wave { margin: 18px 0 14px; display: flex; align-items: center; justify-content: center; gap: 4px; height: 44px; }
+  .wave b { width: 4px; border-radius: 3px; background: var(--grad); animation: ola 1.2s ease-in-out infinite; }
+  .tr { display: grid; gap: 10px; }
+  .tr p { opacity: 0; transform: translateY(6px); animation: entra .45s ease forwards; font-size: 14px; line-height: 1.45; padding: 9px 12px; border-radius: 14px; max-width: 92%; }
+  .tr .c { background: var(--surface); justify-self: start; border-top-left-radius: 4px; }
+  .tr .v { background: var(--ink); color: #fff; justify-self: end; border-top-right-radius: 4px; }
+  .tr p small { display: block; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; opacity: .6; margin-bottom: 2px; }
+  @keyframes entra { to { opacity: 1; transform: none; } }
+  .ticket { padding: 22px; background: #fbfcfd; display: flex; flex-direction: column; }
+  .ticket__h { display: flex; justify-content: space-between; align-items: center; }
+  .ticket__h b { font: 600 18px/1 var(--display); white-space: nowrap; }
+  .ticket__h span { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 5px 9px; border-radius: 99px; background: #eef4ff; color: #1d5fd6; font-weight: 600; }
+  .ticket__h span .ico { width: 13px; height: 13px; }
+  .fila { margin-top: 14px; padding-bottom: 12px; border-bottom: 1px dashed var(--line); }
+  .fila small { display: block; font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .fila div { margin-top: 4px; min-height: 22px; font-weight: 600; font-size: 15px; position: relative; }
+  .fila div::before { content: ""; position: absolute; left: 0; top: 4px; height: 14px; width: 70%; border-radius: 6px; background: #eceff3; animation: sale .3s ease forwards; }
+  .fila div span { opacity: 0; animation: entra .4s ease forwards; display: inline-block; }
+  @keyframes sale { to { opacity: 0; } }
+  .estado { margin-top: auto; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; border-radius: 12px; background: #e9fbf2; color: #0f7a4a; font-weight: 600; opacity: 0; transform: scale(.96); animation: entra .5s ease forwards; }
+  .estado .check { background: #18b26b; width: 18px; height: 18px; }
+  .d1 { animation-delay: .4s !important; } .d2 { animation-delay: 1.8s !important; } .d3 { animation-delay: 3.2s !important; } .d4 { animation-delay: 4.6s !important; } .d5 { animation-delay: 6s !important; } .d6 { animation-delay: 7s !important; }
+
+  /* ───────── PREGUNTAS ───────── */
+  #preguntas .grid { display: grid; grid-template-columns: 440px 1fr; gap: 72px; align-items: center; }
+  .escena { position: relative; height: 720px; border-radius: 28px; display: grid; place-items: center; background:
+      radial-gradient(50% 45% at 20% 20%, rgba(45,123,255,.18), transparent 70%),
+      radial-gradient(50% 45% at 85% 85%, rgba(61,240,160,.2), transparent 70%), #f3f6f9; }
+  .cel { position: relative; width: 300px; height: 620px; border-radius: 48px; padding: 12px; background: #0b0e13; box-shadow: 0 40px 80px -30px rgba(13,17,23,.55), inset 0 0 0 2px #2a2f38; }
+  .cel__pant { position: relative; height: 100%; border-radius: 38px; overflow: hidden; color: #fff; background:
+      radial-gradient(80% 50% at 20% 0%, rgba(45,123,255,.75), transparent 70%),
+      radial-gradient(70% 45% at 100% 60%, rgba(46,230,214,.55), transparent 70%),
+      radial-gradient(70% 40% at 10% 100%, rgba(61,240,160,.45), transparent 70%), #0a1424; }
+  .isla { position: absolute; top: 10px; left: 50%; width: 92px; height: 26px; margin-left: -46px; border-radius: 20px; background: #000; }
+  .hora { margin-top: 58px; text-align: center; }
+  .hora small { display: block; font: 500 14px/1 var(--body); opacity: .85; }
+  .hora b { display: block; margin-top: 6px; font: 600 66px/1 var(--display); letter-spacing: -0.03em; }
+  .notis { position: absolute; left: 10px; right: 10px; top: 200px; display: grid; gap: 8px; }
+  .noti { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: start; padding: 11px 12px; border-radius: 18px; background: rgba(255,255,255,.82); color: var(--ink); backdrop-filter: blur(14px); box-shadow: 0 6px 18px -8px rgba(0,0,0,.4); opacity: 0; transform: translateY(-14px) scale(.97); animation: noti .55s cubic-bezier(.2,.9,.3,1.2) forwards; transition: box-shadow .3s, transform .3s; }
+  .noti img { width: 34px; height: 34px; border-radius: 9px; }
+  .noti b { display: block; font: 600 13px/1.25 var(--body); }
+  .noti p { font-size: 12.5px; line-height: 1.35; color: #39414d; }
+  .noti time { font-size: 11px; color: #6b7380; }
+  .noti.activa { box-shadow: 0 0 0 2px var(--b2), 0 10px 24px -8px rgba(0,0,0,.5); transform: scale(1.03); }
+  @keyframes noti { to { opacity: 1; transform: none; } }
+  .n1 { animation-delay: .5s; } .n2 { animation-delay: 1.5s; } .n3 { animation-delay: 2.5s; } .n4 { animation-delay: 3.5s; }
+  .faq__sub { margin-top: 12px; font-size: 18px; color: var(--muted); }
+  .faq { margin-top: 32px; border-top: 1px solid var(--line); }
+  .q { border-bottom: 1px solid var(--line); }
+  .q button { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 44px 1fr 32px; align-items: center; gap: 8px; padding: 20px 0; cursor: pointer; font: 500 19px/1.3 var(--display); letter-spacing: -0.01em; }
+  .q button em { font: 500 14px/1 ui-monospace, monospace; font-style: normal; color: #9aa3b0; }
+  .mas { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); position: relative; transition: transform .3s, background .3s; }
+  .mas::before, .mas::after { content: ""; position: absolute; left: 50%; top: 50%; width: 12px; height: 2px; margin: -1px 0 0 -6px; border-radius: 2px; background: var(--ink); }
+  .mas::after { transform: rotate(90deg); }
+  .q.abierta .mas { transform: rotate(45deg); background: var(--ink); border-color: var(--ink); }
+  .q.abierta .mas::before, .q.abierta .mas::after { background: #fff; }
+  .q.abierta button em { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .q__r { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .35s ease; }
+  .q.abierta .q__r { grid-template-rows: 1fr; }
+  .q__r > div { overflow: hidden; }
+  .q__r p { padding: 0 40px 22px 52px; font-size: 16px; color: #3b4350; }
+  .otra { margin-top: 26px; display: flex; align-items: center; justify-content: space-between; padding: 18px 22px; border-radius: 16px; background: var(--surface); font-size: 16px; }
+  .otra a { font-weight: 600; color: var(--ink); text-decoration: none; display: inline-flex; gap: 8px; align-items: center; }
+  .otra a::after { content: "→"; }
+
+  /* ───────── DEMO ───────── */
+  #demo { background: #0D1117; color: #fff; border-top: 0; overflow: hidden; }
+  #demo::before { content: ""; position: absolute; inset: auto -10% -40% 40%; height: 700px; background: radial-gradient(closest-side, rgba(46,230,214,.22), transparent), radial-gradient(closest-side at 30% 40%, rgba(45,123,255,.28), transparent); pointer-events: none; }
+  #demo .tag { background: rgba(255,255,255,.08); color: #b9c2cf; }
+  #demo .grid { position: relative; display: grid; grid-template-columns: 1.05fr .95fr; gap: 64px; align-items: center; }
+  #demo .lead { color: #c3cad5; }
+  .form { margin-top: 28px; padding: 26px; border-radius: 22px; background: #fff; color: var(--ink); }
+  .form .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .form label { display: block; font: 500 13.5px/1 var(--body); margin-bottom: 7px; }
+  .form input { width: 100%; height: 46px; padding: 0 14px; border-radius: 11px; border: 1px solid #d7dce4; font: 400 15px var(--body); color: var(--ink); }
+  .form input:focus { outline: 2px solid var(--b1); outline-offset: 1px; border-color: transparent; }
+  .rubro { margin-top: 16px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { all: unset; cursor: pointer; padding: 9px 14px; border-radius: 99px; border: 1px solid #d7dce4; font: 500 14px/1 var(--body); }
+  .chip[aria-pressed=true] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .enviar { margin-top: 20px; width: 100%; border: 0; height: 50px; border-radius: 12px; background: var(--ink); color: #fff; font: 600 16px var(--body); cursor: pointer; }
+  .pasos { margin-top: 22px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .paso { display: flex; align-items: center; gap: 10px; font-size: 14px; color: #c3cad5; }
+  .paso b { width: 28px; height: 28px; flex: none; border-radius: 50%; display: grid; place-items: center; font: 600 13px/1 var(--display); color: var(--ink); background: var(--grad); }
+  .chat { justify-self: center; width: 380px; border-radius: 28px; overflow: hidden; background: #f2f4f7; color: var(--ink); box-shadow: 0 40px 90px -30px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.08); }
+  .chat__h { display: flex; align-items: center; gap: 12px; padding: 16px 18px; background: #fff; border-bottom: 1px solid var(--line); }
+  .av { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--grad); font: 600 17px/1 var(--display); color: var(--ink); }
+  .chat__h b { display: block; font: 600 15.5px/1.2 var(--body); transition: opacity .2s; }
+  .chat__h small { font-size: 12.5px; color: #0f9d5c; }
+  .vivo-prev { margin-left: auto; font: 600 10.5px/1 var(--body); letter-spacing: .05em; text-transform: uppercase; padding: 6px 9px; border-radius: 99px; background: var(--surface); color: var(--muted); }
+  .chat__b { padding: 20px 16px 22px; display: grid; gap: 10px; min-height: 420px; align-content: end; }
+  .burb { max-width: 82%; padding: 10px 13px; border-radius: 16px; font-size: 14.5px; line-height: 1.45; box-shadow: 0 1px 1px rgba(0,0,0,.05); opacity: 0; transform: translateY(8px); animation: entra .45s ease forwards; }
+  .burb time { display: block; text-align: right; margin-top: 3px; font-size: 10.5px; color: #7c8592; }
+  .burb--c { justify-self: end; background: #dff7ec; border-bottom-right-radius: 5px; }
+  .burb--v { justify-self: start; background: #fff; border-bottom-left-radius: 5px; }
+  .burb--v strong { font-weight: 600; }
+  .burb--v .carta { margin-top: 8px; display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; background: var(--surface); font-size: 13px; }
+  .burb--v .carta i { width: 34px; height: 40px; border-radius: 6px; background: linear-gradient(160deg, #fff, #e6ebf1); border: 1px solid var(--line); display: grid; place-items: center; font-style: normal; font-size: 9px; font-weight: 700; color: var(--muted); }
+  .escribe { justify-self: start; display: inline-flex; gap: 4px; padding: 12px 14px; border-radius: 16px; background: #fff; opacity: 0; animation: entra .3s ease forwards; }
+  .escribe i { width: 7px; height: 7px; border-radius: 50%; background: #a4acb8; animation: pun 1s infinite; }
+  .escribe i:nth-child(2) { animation-delay: .15s; } .escribe i:nth-child(3) { animation-delay: .3s; }
+  @keyframes pun { 50% { transform: translateY(-4px); opacity: .5; } }
+  .solo section:not(.visible) { display: none; }
+  .solo section + section { border-top: 0; }
+</style>
+</head>
+<body>
+
+<!-- ═════════ 1. PRECIOS ═════════ -->
+<section id="precios">
+  <div class="wrap">
+    <span class="tag">Idea · Precios A + calculadora</span>
+    <div class="head">
+      <div>
+        <h2>Precios por plan</h2>
+        <p>Se paga mes a mes, sin contrato anual. Precios en dólares, más IVA.</p>
+      </div>
+    </div>
+
+    <div class="calc">
+      <div>
+        <label for="conv">¿Cuántas conversaciones de WhatsApp recibís por mes?</label>
+        <div class="calc__row">
+          <input id="conv" type="range" min="200" max="10000" step="100" value="2400">
+          <output id="convOut">2.400</output>
+        </div>
+      </div>
+      <p class="calc__res" id="calcRes">Te conviene <b>Plus</b>: incluye 3.000 conversaciones, así que no pagás extra.</p>
+    </div>
+
+    <div class="planes">
+      <article class="plan" data-plan="start">
+        <div class="plan__name">Start <span class="para-vos">Para vos</span></div>
+        <p class="plan__for">Para atender WhatsApp con IA.</p>
+        <div class="canales"><span class="canal"><img class="ico" src="../pagina-web-voxly/assets/icons/whatsapp.svg" alt="">WhatsApp</span></div>
+        <div class="precio"><strong>US$ 59</strong><span>por mes</span></div>
+        <div class="inst">Instalación US$ 200 <span class="cuotas"><i></i><i></i></span> 2 cuotas</div>
+        <a class="btn" href="#">Elegir Start</a>
+        <ul>
+          <li><span class="check"></span>Pedidos y reservas por WhatsApp</li>
+          <li><span class="check"></span>1.000 conversaciones por mes</li>
+          <li><span class="check"></span>Caja, cocina, carta y reportes</li>
+        </ul>
+      </article>
+
+      <article class="plan plan--top" data-plan="plus">
+        <div class="plan__name">Plus <span class="badge">Recomendado</span><span class="para-vos">Para vos</span></div>
+        <p class="plan__for">Para atender WhatsApp y teléfono.</p>
+        <div class="canales">
+          <span class="canal"><img class="ico" src="../pagina-web-voxly/assets/icons/whatsapp.svg" alt="">WhatsApp</span>
+          <span class="canal"><img class="ico" src="../pagina-web-voxly/assets/icons/ui-phone.svg" alt="" style="filter:invert(1)">Llamadas</span>
+        </div>
+        <div class="precio"><strong>US$ 229</strong><span>por mes</span></div>
+        <div class="inst">Instalación US$ 300 <span class="cuotas"><i></i><i></i></span> 2 cuotas</div>
+        <a class="btn" href="#">Elegir Plus</a>
+        <ul>
+          <li><span class="check"></span>Todo lo de Start</li>
+          <li><span class="check"></span>Llamadas con la voz de Voxly</li>
+          <li><span class="check"></span>Audios en WhatsApp</li>
+          <li><span class="check"></span>3.000 conversaciones y 300 minutos por mes</li>
+        </ul>
+      </article>
+
+      <article class="plan" data-plan="signature">
+        <div class="plan__name">Signature <span class="para-vos">Para vos</span></div>
+        <p class="plan__for">Para atender con la voz de tu marca.</p>
+        <div class="canales">
+          <span class="canal"><img class="ico" src="../pagina-web-voxly/assets/icons/whatsapp.svg" alt="">WhatsApp</span>
+          <span class="canal"><img class="ico" src="../pagina-web-voxly/assets/icons/ui-phone.svg" alt="">Llamadas</span>
+          <span class="canal canal--voz"><i><b></b><b></b><b></b><b></b></i>Tu voz</span>
+        </div>
+        <div class="precio"><strong>US$ 549</strong><span>por mes</span></div>
+        <div class="inst">Instalación US$ 450 <span class="cuotas"><i></i><i></i><i></i></span> 3 cuotas</div>
+        <a class="btn" href="#">Elegir Signature</a>
+        <ul>
+          <li><span class="check"></span>Todo lo de Plus</li>
+          <li><span class="check"></span>Voz personalizada de tu negocio</li>
+          <li><span class="check"></span>8.000 conversaciones y 1.000 minutos por mes</li>
+          <li><span class="check"></span>Hasta 5 llamadas a la vez</li>
+        </ul>
+      </article>
+    </div>
+
+    <div class="pie-precios">
+      <p>Pasado lo incluido: US$ 0,05 por conversación extra. Sucursal adicional: US$ 29 por mes.</p>
+      <a class="comparar" href="#">Comparar todos los planes</a>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════ 2. LLAMADAS ═════════ -->
+<section id="llamadas">
+  <div class="wrap">
+    <span class="tag">Idea · Llamadas A (pedido en vivo) + B (5 a la vez)</span>
+    <div class="grid">
+      <div>
+        <h2>Atiende las llamadas con voz natural</h2>
+        <p class="lead">Voxly contesta la línea de tu negocio, toma el pedido o la reserva y lo deja en la caja, igual que un chat de WhatsApp.</p>
+        <div class="lanes">
+          <div class="lanes__t">Llamadas en curso <span>Signature · hasta 5 a la vez</span></div>
+          <div class="lane"><span class="lane__ic"><img class="ico" src="../pagina-web-voxly/assets/icons/ui-phone.svg" alt=""></span><div>Reserva <small>· 4 personas, sábado</small></div><span class="mini" data-n="22"></span><time>02:14</time></div>
+          <div class="lane"><span class="lane__ic"><img class="ico" src="../pagina-web-voxly/assets/icons/ui-phone.svg" alt=""></span><div>Pedido <small>· delivery</small></div><span class="mini" data-n="22"></span><time>01:12</time></div>
+          <div class="lane"><span class="lane__ic"><img class="ico" src="../pagina-web-voxly/assets/icons/ui-phone.svg" alt=""></span><div>Consulta <small>· horario</small></div><span class="mini" data-n="22"></span><time>00:41</time></div>
+          <div class="lane"><span class="lane__ic"><img class="ico" src="../pagina-web-voxly/assets/icons/ui-phone.svg" alt=""></span><div>Pedido <small>· para retirar</small></div><span class="mini" data-n="22"></span><time>00:27</time></div>
+          <div class="lane"><span class="lane__ic"><img class="ico" src="../pagina-web-voxly/assets/icons/ui-phone.svg" alt=""></span><div>Reserva <small>· 2 personas, hoy</small></div><span class="mini" data-n="22"></span><time>00:09</time></div>
+        </div>
+      </div>
+
+      <div class="campo">
+        <div class="call" id="call">
+          <div class="call__l">
+            <div class="call__top"><span class="vivo">En llamada</span><time>01:12</time></div>
+            <div class="wave" data-n="34"></div>
+            <div class="tr">
+              <p class="c d1"><small>Cliente</small>Hola, ¿puedo encargar una pizza para retirar?</p>
+              <p class="v d2"><small>Voxly</small>Claro. ¿Qué pizza querés y a qué hora pasás?</p>
+              <p class="c d3"><small>Cliente</small>Una grande de muzzarella, a las 21:30.</p>
+              <p class="v d4"><small>Voxly</small>Perfecto. ¿A nombre de quién la anoto?</p>
+              <p class="c d5"><small>Cliente</small>De Ana.</p>
+            </div>
+          </div>
+          <div class="ticket">
+            <div class="ticket__h"><b>Pedido #104</b><span><img class="ico" src="../pagina-web-voxly/assets/icons/ui-phone.svg" alt="">Teléfono</span></div>
+            <div class="fila"><small>Producto</small><div><span class="d3" style="animation-delay:3.6s">1 × Pizza grande muzzarella</span></div></div>
+            <div class="fila"><small>Retiro</small><div><span style="animation-delay:3.9s">Hoy, 21:30</span></div></div>
+            <div class="fila"><small>Cliente</small><div><span style="animation-delay:6.3s">Ana</span></div></div>
+            <div class="estado d6"><span class="check"></span>En caja</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════ 3. PREGUNTAS ═════════ -->
+<section id="preguntas">
+  <div class="wrap">
+    <span class="tag">Idea · Preguntas con el celular</span>
+    <div class="grid">
+      <div class="escena">
+        <div class="cel">
+          <div class="cel__pant">
+            <div class="isla"></div>
+            <div class="hora"><small>jueves 10 de diciembre</small><b>21:04</b></div>
+            <div class="notis" id="notis">
+              <div class="noti n1" data-q="1"><img src="../pagina-web-voxly/img/isotipo.svg" alt=""><div><b>Nuevo pedido por WhatsApp</b><p>2 hamburguesas para retirar a las 21:30</p></div><time>ahora</time></div>
+              <div class="noti n2 activa" data-q="2"><img src="../pagina-web-voxly/img/isotipo.svg" alt=""><div><b>Pasaste lo incluido del mes</b><p>Voxly sigue atendiendo. El extra se suma a la próxima factura.</p></div><time>2 min</time></div>
+              <div class="noti n3" data-q="3"><img src="../pagina-web-voxly/img/isotipo.svg" alt=""><div><b>18 chats atendidos</b><p>En la última hora, ninguno sin respuesta</p></div><time>8 min</time></div>
+              <div class="noti n4" data-q="4"><img src="../pagina-web-voxly/img/isotipo.svg" alt=""><div><b>Voxly te pasó un chat</b><p>Carla Medina pide hablar con una persona</p></div><time>12 min</time></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <h2>Preguntas sobre Voxly</h2>
+        <p class="faq__sub">Lo que más nos consultan antes de empezar.</p>
+        <div class="faq" id="faq">
+          <div class="q" data-q="1"><button type="button"><em>01</em>¿Sirve para mi tipo de negocio?<span class="mas"></span></button><div class="q__r"><div><p>Hoy Voxly está hecho para restaurantes: pedidos, reservas, caja y cocina. Estamos sumando otros rubros; si el tuyo es otro, pedí una demo y lo vemos.</p></div></div></div>
+          <div class="q abierta" data-q="2"><button type="button"><em>02</em>¿Qué pasa si me paso del límite del plan?<span class="mas"></span></button><div class="q__r"><div><p>Voxly sigue atendiendo. El extra se suma al mes siguiente: US$ 0,05 por conversación y US$ 0,40 o 0,45 por minuto de llamada, según el plan.</p></div></div></div>
+          <div class="q" data-q="3"><button type="button"><em>03</em>¿Qué cuenta como una conversación de WhatsApp?<span class="mas"></span></button><div class="q__r"><div><p>Un cliente que recibió respuesta en un día. Si escribe 10 veces el mismo día, cuenta como una.</p></div></div></div>
+          <div class="q" data-q="4"><button type="button"><em>04</em>¿Puedo contestar yo un chat de WhatsApp?<span class="mas"></span></button><div class="q__r"><div><p>Sí. Desde el panel tomás el control de la conversación y Voxly deja de responder en ese chat.</p></div></div></div>
+          <div class="q" data-q="2"><button type="button"><em>05</em>¿Cómo se paga la instalación?<span class="mas"></span></button><div class="q__r"><div><p>En cuotas mensuales: US$ 200 en 2 cuotas en Start, US$ 300 en 2 cuotas en Plus y US$ 450 en 3 cuotas en Signature.</p></div></div></div>
+          <div class="q" data-q="1"><button type="button"><em>06</em>¿Puedo sumar otra sucursal?<span class="mas"></span></button><div class="q__r"><div><p>Sí. Cada sucursal adicional cuesta US$ 29 por mes.</p></div></div></div>
+        </div>
+        <div class="otra">¿Tenés otra pregunta? <a href="#">Escribinos</a></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════ 4. DEMO ═════════ -->
+<section id="demo">
+  <div class="wrap">
+    <span class="tag">Idea · Demo con vista previa en vivo</span>
+    <div class="grid">
+      <div>
+        <h2>Una demo con los datos de tu negocio</h2>
+        <p class="lead">Escribí el nombre de tu negocio y mirá cómo te respondería Voxly. Después te lo mostramos con tu carta.</p>
+        <form class="form" onsubmit="return false">
+          <div class="two">
+            <div><label for="f-n">Tu nombre</label><input id="f-n" autocomplete="name"></div>
+            <div><label for="f-e">Email</label><input id="f-e" type="email" autocomplete="email"></div>
+          </div>
+          <div style="margin-top:14px"><label for="f-neg">Nombre del negocio</label><input id="f-neg" value="Pizzería del Lago"></div>
+          <div class="rubro"><label>Rubro</label>
+            <div class="chips" id="chips">
+              <button type="button" class="chip" aria-pressed="false" data-r="restaurante">Restaurante</button>
+              <button type="button" class="chip" aria-pressed="true" data-r="pizzeria">Pizzería</button>
+              <button type="button" class="chip" aria-pressed="false" data-r="hamburgueseria">Hamburguesería</button>
+              <button type="button" class="chip" aria-pressed="false" data-r="cafeteria">Cafetería</button>
+              <button type="button" class="chip" aria-pressed="false" data-r="otro">Otro</button>
+            </div>
+          </div>
+          <button class="enviar" type="submit">Pedir una demo</button>
+        </form>
+        <div class="pasos">
+          <div class="paso"><b>1</b>Te escribimos</div>
+          <div class="paso"><b>2</b>Demo con tu carta</div>
+          <div class="paso"><b>3</b>Lo instalamos</div>
+        </div>
+      </div>
+
+      <div class="chat">
+        <div class="chat__h"><span class="av" id="av">P</span><div><b id="chatNom">Pizzería del Lago</b><small>en línea</small></div><span class="vivo-prev">Vista previa</span></div>
+        <div class="chat__b" id="chatB">
+          <div class="burb burb--c" style="animation-delay:.4s">Hola, ¿hacen delivery hoy?<time>21:02</time></div>
+          <div class="burb burb--v" style="animation-delay:1.4s">¡Hola! Gracias por escribir a <strong class="nom">Pizzería del Lago</strong>. Sí, hacemos delivery hasta las 23:30. ¿Te paso la carta?<div class="carta"><i>PDF</i><span><b id="cartaT">Carta de pizzas</b><br><small style="color:#7c8592">Actualizada hoy</small></span></div><time>21:02</time></div>
+          <div class="burb burb--c" style="animation-delay:2.6s">Dale, una grande de muzzarella<time>21:03</time></div>
+          <div class="escribe" style="animation-delay:3.4s"><i></i><i></i><i></i></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  // barras de las ondas
+  document.querySelectorAll('[data-n]').forEach(el => {
+    const n = +el.dataset.n;
+    for (let i = 0; i < n; i++) {
+      const b = document.createElement('b');
+      const h = 20 + Math.round(70 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * .45)));
+      b.style.height = h + '%'; b.style.animationDelay = (-(i * 0.09) % 1.2).toFixed(2) + 's';
+      el.appendChild(b);
+    }
+  });
+
+  // calculadora
+  const r = document.getElementById('conv'), out = document.getElementById('convOut'), res = document.getElementById('calcRes');
+  const fmt = n => n.toLocaleString('es-PY');
+  function calc() {
+    const n = +r.value;
+    r.style.setProperty('--pct', ((n - r.min) / (r.max - r.min) * 100) + '%');
+    out.textContent = fmt(n);
+    let plan, txt;
+    if (n <= 1000) { plan = 'start'; txt = `Te conviene <b>Start</b>: incluye 1.000 conversaciones, así que no pagás extra.`; }
+    else if (n <= 3000) { plan = 'plus'; txt = `Te conviene <b>Plus</b>: incluye 3.000 conversaciones, así que no pagás extra.`; }
+    else if (n <= 8000) { plan = 'signature'; txt = `Te conviene <b>Signature</b>: incluye 8.000 conversaciones, así que no pagás extra.`; }
+    else { plan = 'signature'; const ex = (n - 8000) * 0.05; txt = `Te conviene <b>Signature</b>, más unos <b>US$ ${ex.toLocaleString('es-PY', { maximumFractionDigits: 0 })}</b> de extra por mes.`; }
+    res.innerHTML = txt;
+    document.querySelectorAll('.plan').forEach(p => p.classList.toggle('es-tuyo', p.dataset.plan === plan));
+  }
+  r.addEventListener('input', calc); calc();
+
+  // preguntas: abrir una enciende su aviso en el celular
+  document.querySelectorAll('.q button').forEach(btn => btn.addEventListener('click', () => {
+    const q = btn.parentElement, abierta = q.classList.contains('abierta');
+    document.querySelectorAll('.q').forEach(x => x.classList.remove('abierta'));
+    document.querySelectorAll('.noti').forEach(x => x.classList.remove('activa'));
+    if (!abierta) { q.classList.add('abierta'); const n = document.querySelector(`.noti[data-q="${q.dataset.q}"]`); n && n.classList.add('activa'); }
+  }));
+
+  // demo: la vista previa toma el nombre y el rubro
+  const neg = document.getElementById('f-neg');
+  const cartas = { restaurante: 'Carta del día', pizzeria: 'Carta de pizzas', hamburgueseria: 'Carta de hamburguesas', cafeteria: 'Carta de cafetería', otro: 'Catálogo' };
+  function prev() {
+    const v = neg.value.trim() || 'tu negocio';
+    document.getElementById('chatNom').textContent = v;
+    document.querySelectorAll('.nom').forEach(e => e.textContent = v);
+    document.getElementById('av').textContent = v.charAt(0).toUpperCase();
+  }
+  neg.addEventListener('input', prev);
+  document.getElementById('chips').addEventListener('click', e => {
+    const c = e.target.closest('.chip'); if (!c) return;
+    document.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', x === c));
+    document.getElementById('cartaT').textContent = cartas[c.dataset.r];
+  });
+
+  // llamadas: la escena se repite
+  setInterval(() => { const c = document.getElementById('call'); const k = c.cloneNode(true); c.replaceWith(k); }, 12000);
+
+  // ?s=precios muestra una sola sección (para las fotos)
+  const s = new URLSearchParams(location.search).get('s');
+  if (s) { document.body.classList.add('solo'); document.getElementById(s).classList.add('visible'); }
+</script>
+</body>
+</html>

@@ -6,6 +6,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { VoxlyLogo } from "./VoxlyLogo";
 import { API_BASE_URL } from "../lib/session";
 import { formatPlanLabel, formatRoleLabel } from "../lib/formatters";
+import {
+  limpiarSesionPanel,
+  resolverUrlArchivo,
+  usePanelSession
+} from "../lib/panel-session";
 
 export interface TenantNavBranchOption {
   readonly id: string;
@@ -336,10 +341,10 @@ export function NavSvgIcon({
 
 export function TenantNavSidebar({
   activePath,
-  orgName = "Restaurante Voxly",
-  orgPlan = "PRO",
+  orgName = "",
+  orgPlan = "",
   userEmail = "",
-  userRole = "DUENO",
+  userRole = "",
   sucursales = [],
   selectedSucursalId = "",
   allowAllBranches = false,
@@ -352,6 +357,14 @@ export function TenantNavSidebar({
   const router = useRouter();
   const currentPath = activePath ?? pathname;
   const [isLightMode, setIsLightMode] = useState(true);
+  const sesion = usePanelSession();
+  // La sesión real manda; las props de cada pantalla quedan como respaldo mientras carga.
+  const nombreRestaurante = sesion?.organizacion?.nombre || orgName;
+  const planRestaurante = sesion?.organizacion?.plan || orgPlan;
+  const rolUsuario = sesion?.rol || userRole;
+  const emailUsuario = sesion?.email || userEmail;
+  const logoRestaurante = resolverUrlArchivo(sesion?.organizacion?.logoUrl);
+  const [logoConError, setLogoConError] = useState(false);
 
   useEffect(() => {
     try {
@@ -384,6 +397,7 @@ export function TenantNavSidebar({
   }
 
   async function handleLogout() {
+    limpiarSesionPanel();
     try {
       await fetch(`${API_BASE_URL}/auth/logout`, {
         method: "POST",
@@ -425,7 +439,7 @@ export function TenantNavSidebar({
       href: `/dashboard/bots${branchQuerySuffix}`,
       match: "/dashboard/bots",
       exact: false,
-      label: "Bots IA (Chat y Voz)",
+      label: "Bots IA",
       icon: "bots" as const
     },
     {
@@ -499,19 +513,43 @@ export function TenantNavSidebar({
           <div className="mt-5 rounded-2xl border border-white/10 bg-[#111827] p-4">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase tracking-wider text-[#007BFF]">
-                Restaurante • {formatPlanLabel(orgPlan)}
+                {planRestaurante
+                  ? `Restaurante • ${formatPlanLabel(planRestaurante)}`
+                  : "Restaurante"}
               </span>
-              <span className="rounded bg-[#007BFF]/20 px-2 py-0.5 text-[10px] font-bold text-[#007BFF]">
-                {formatRoleLabel(userRole)}
-              </span>
+              {rolUsuario && (
+                <span className="rounded bg-[#007BFF]/20 px-2 py-0.5 text-[10px] font-bold text-[#007BFF]">
+                  {formatRoleLabel(rolUsuario)}
+                </span>
+              )}
             </div>
 
-            <p className="mt-1.5 truncate text-sm font-bold text-white">
-              {orgName}
-            </p>
-            {userEmail && (
-              <p className="truncate text-[11px] text-slate-400">{userEmail}</p>
-            )}
+            <div className="mt-2 flex items-center gap-3">
+              {logoRestaurante && !logoConError && (
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1 ring-1 ring-white/15">
+                  <img
+                    src={logoRestaurante}
+                    alt={`Logo de ${nombreRestaurante}`}
+                    className="h-full w-full object-contain"
+                    onError={() => setLogoConError(true)}
+                  />
+                </span>
+              )}
+              <div className="min-w-0">
+                {nombreRestaurante ? (
+                  <p className="truncate text-sm font-bold text-white">
+                    {nombreRestaurante}
+                  </p>
+                ) : (
+                  <span className="block h-4 w-36 animate-pulse rounded bg-white/10" />
+                )}
+                {emailUsuario && (
+                  <p className="truncate text-[11px] text-slate-400">
+                    {emailUsuario}
+                  </p>
+                )}
+              </div>
+            </div>
 
             {sucursales.length > 0 && (
               <div className="mt-3.5 border-t border-white/10 pt-3">
@@ -640,9 +678,14 @@ export function TenantNavSidebar({
           <div className="flex items-center gap-2">
             <span className="h-2 w-2 rounded-full bg-[#007BFF]" />
             <span className="text-xs font-semibold text-voxly-muted">
-              {activeBranchObj
-                ? `${orgName} • ${activeBranchObj.nombre}`
-                : orgName}
+              {[
+                nombreRestaurante,
+                selectedSucursalId === "ALL"
+                  ? "Todas las sucursales"
+                  : activeBranchObj?.nombre
+              ]
+                .filter(Boolean)
+                .join(" • ")}
             </span>
           </div>
 

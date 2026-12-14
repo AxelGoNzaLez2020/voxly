@@ -8,6 +8,8 @@ import {
   DEFAULT_HORARIOS_RESERVA,
   evaluarCancelacionPedido,
   formatGuaranies,
+  puedeUsarAudioWhatsApp,
+  resolverCapacidadesPlan,
   resolverVozActiva,
   sanitizarRespuestaHumana,
   verificarDisponibilidadReserva,
@@ -16,7 +18,8 @@ import {
   type ModoAudioWhatsApp,
   type NivelEmojisBot,
   type NivelFormalidadBot,
-  type TipoEntregaPedido
+  type TipoEntregaPedido,
+  costoTurnoChatMicros
 } from "@voxly/logica";
 import { decryptSecretAes256Gcm } from "@voxly/logica/crypto";
 import type {
@@ -35,6 +38,12 @@ import {
   withDistributedResourceLock
 } from "../lib/concurrency-locks.js";
 import { getCachedBranchMenu } from "../lib/menu-cache.js";
+import {
+  cantidadSegura,
+  MAX_PERSONAS_RESERVA,
+  MAX_UNIDADES_POR_ITEM
+} from "../lib/cantidad-segura.js";
+import { esLinkDeMapasSeguro } from "../lib/link-mapas.js";
 import { getPrismaClient } from "../lib/prisma.js";
 import { emitBranchRealtimeEvent } from "../lib/realtime.js";
 import { getRedisClient } from "../lib/redis.js";
@@ -42,6 +51,12 @@ import {
   createAuthMiddleware,
   type AuthenticatedSession
 } from "../middleware/auth.js";
+import { applyConnectionUpdateEvent } from "../lib/whatsapp-status.js";
+import {
+  fotosCartaDesdeJson,
+  sucursalTieneCartaParaBot
+} from "../lib/archivos-restaurante.js";
+import { enviarCartaGuardadaPorWhatsapp } from "../lib/carta-bot-envio.js";
 
 const DEBOUNCE_WINDOW_MS = 4200;
 const PAUSE_TTL_SECONDS = 2 * 60 * 60; // 2 horas de auto-reactivación
@@ -214,7 +229,7 @@ function getAgentToolsDefinition(): WhatsAppAgentToolDefinition[] {
     {
       name: "enviarMenuPDF",
       description:
-        "Envía el archivo PDF oficial de la carta de la sucursal directo al chat de WhatsApp del cliente.",
+        "Envía al chat de WhatsApp del cliente la carta guardada de la sucursal (PDF o fotos). Usala cuando pida ver el menú o la carta.",
       parameters: {
         type: "object",
         properties: {},
@@ -404,6 +419,21 @@ function resolveTenantBranchAccess(
   };
 }
 
+/**
+ * Caja, Cocina y Encargado están atados a su sucursal: al buscar una conversación
+ * por id se filtra también por esa sucursal (el dueño ve todas las de su organización).
+ */
+function filtroSucursalFija(
+  session: AuthenticatedSession | undefined,
+  access: { readonly sucursalId: string | null }
+): { readonly sucursal_id?: string } {
+  const rol = session?.rol;
+  if ((rol === "PIN_CAJA" || rol === "PIN_COCINA" || rol === "ENCARGADO") && access.sucursalId) {
+    return { sucursal_id: access.sucursalId };
+  }
+  return {};
+}
+
 export async function registerWhatsAppChatsRoutes(
   app: FastifyInstance,
   env: AppEnv,
@@ -430,13 +460,15 @@ export async function registerWhatsAppChatsRoutes(
     readonly burstItems: readonly PendingBurstItem[];
     readonly hadIncomingAudio: boolean;
     readonly skipDelay?: boolean;
+    /** Simulación desde el panel: responde y registra, pero nunca envía por WhatsApp. */
+    readonly sinEnvioReal?: boolean;
   }): Promise<{
     readonly replied: boolean;
     readonly replyText: string;
     readonly replyType: "TEXTO" | "AUDIO";
     readonly invokedTools: readonly string[];
   }> {
-    const sucursal = await prisma.sucursal.findFirst({
+    const sucursalDb = await prisma.sucursal.findFirst({
       where: {
         id: params.sucursalId,
         organizacion_id: params.organizacionId
@@ -444,6 +476,7 @@ export async function registerWhatsAppChatsRoutes(
       include: {
         organizacion: {
           include: {
+            voz_catalogo: true,
             sucursales: {
               where: { activo: true },
               select: { id: true, nombre: true, ciudad: true }
@@ -455,6 +488,11 @@ export async function registerWhatsAppChatsRoutes(
         }
       }
     });
+    // En simulación la sucursal se trata como desconectada: ningún envío sale a WhatsApp.
+    const sucursal =
+      sucursalDb && params.sinEnvioReal
+        ? { ...sucursalDb, whatsapp_conectado: false }
+        : sucursalDb;
 
     if (!sucursal || !sucursal.activo || !sucursal.organizacion.activo) {
       return {
@@ -500,7 +538,7 @@ export async function registerWhatsAppChatsRoutes(
       direccionLocal: sucursal.direccion,
       ciudadLocal: sucursal.ciudad,
       ubicacionMapsUrl: sucursal.ubicacion_maps_url,
-      tieneMenuPdf: Boolean(sucursal.menu_pdf_url),
+      tieneMenuPdf: sucursalTieneCartaParaBot(sucursal),
       aceptaDelivery: sucursal.acepta_delivery,
       aceptaRetiro: sucursal.acepta_retiro,
       emiteFacturaRuc: sucursal.emite_factura_ruc,
@@ -664,24 +702,26 @@ export async function registerWhatsAppChatsRoutes(
             sucursal: sucursal.nombre,
             modo_canales: org.modo_canales,
             sucursales_activas: org.sucursales,
-            tiene_menu_pdf: Boolean(sucursal.menu_pdf_url),
+            tiene_menu_pdf: sucursalTieneCartaParaBot(sucursal),
             platos
           };
         }
 
         case "enviarMenuPDF": {
-          const pdfUrl =
-            sucursal.menu_pdf_url || `/uploads/menus/Menu_${org.slug}.pdf`;
-          const fileName = `Menu_${sucursal.nombre.replace(/\s+/g, "_")}.pdf`;
+          const envio = await enviarCartaGuardadaPorWhatsapp(deps.whatsappProvider, {
+            organizacionId: org.id,
+            organizacionNombre: org.nombre,
+            sucursal,
+            telefono: params.telefonoCliente
+          });
 
-          if (sucursal.whatsapp_conectado && sucursal.evolution_instance) {
-            await deps.whatsappProvider.sendDocument(
-              sucursal.evolution_instance,
-              params.telefonoCliente,
-              pdfUrl,
-              fileName,
-              `Carta oficial de ${org.nombre} - ${sucursal.nombre}`
-            );
+          if (!envio.disponible) {
+            return {
+              ok: false,
+              enviado: false,
+              mensaje:
+                "Esta sucursal no tiene una carta guardada para enviar. Contale al cliente las categorías principales o usá consultarMenu."
+            };
           }
 
           const pdfMsg = await prisma.mensajeConversacion.create({
@@ -691,8 +731,8 @@ export async function registerWhatsAppChatsRoutes(
               conversacion_id: params.conversacionId,
               direccion: "SALIENTE_IA",
               tipo: "DOCUMENTO",
-              contenido_texto: fileName,
-              media_url: pdfUrl
+              contenido_texto: envio.etiqueta,
+              media_url: envio.mediaUrl
             }
           });
 
@@ -719,7 +759,8 @@ export async function registerWhatsAppChatsRoutes(
           return {
             ok: true,
             enviado: true,
-            archivo: fileName
+            formato: envio.tipo === "FOTOS" ? `${envio.cantidad} fotos de la carta` : "PDF",
+            archivo: envio.etiqueta
           };
         }
 
@@ -765,7 +806,7 @@ export async function registerWhatsAppChatsRoutes(
                 error: `El producto ${pId} no está disponible en stock en este momento.`
               };
             }
-            const qty = Math.max(1, Number(rawItem["cantidad"] ?? 1));
+            const qty = cantidadSegura(rawItem["cantidad"], 1, MAX_UNIDADES_POR_ITEM);
             const modIds = Array.isArray(rawItem["modificador_ids"])
               ? (rawItem["modificador_ids"] as string[])
               : [];
@@ -1011,10 +1052,7 @@ export async function registerWhatsAppChatsRoutes(
 
         case "consultarDisponibilidadReserva":
         case "crearReserva": {
-          const cantPersonas = Math.max(
-            1,
-            Number(args["cantidad_personas"] ?? 2)
-          );
+          const cantPersonas = cantidadSegura(args["cantidad_personas"], 2, MAX_PERSONAS_RESERVA);
           const rawFecha =
             typeof args["fecha_hora_inicio"] === "string" &&
             args["fecha_hora_inicio"].trim()
@@ -1245,8 +1283,8 @@ export async function registerWhatsAppChatsRoutes(
           const direccionTexto = [sucursal.direccion, sucursal.ciudad]
             .filter(Boolean)
             .join(", ");
-          const mapsUrl = sucursal.ubicacion_maps_url?.trim()
-            ? sucursal.ubicacion_maps_url.trim()
+          const mapsUrl = esLinkDeMapasSeguro(sucursal.ubicacion_maps_url?.trim() ?? "")
+            ? (sucursal.ubicacion_maps_url ?? "").trim()
             : direccionTexto
               ? `https://maps.google.com/?q=${encodeURIComponent(
                   `${org.nombre} ${sucursal.nombre} ${direccionTexto}`
@@ -1286,9 +1324,16 @@ export async function registerWhatsAppChatsRoutes(
 
     const modoAudio = (org.modo_audio_whatsapp ??
       "ESPEJO_AUDIO") as ModoAudioWhatsApp;
+    const globalVoiceCfgTurno = await getOrCreateGlobalVoiceConfig();
+    // Plan Start: el bot nunca responde con audios. Sin ElevenLabs real tampoco (evita mandar un tono).
+    const planPermiteAudio = puedeUsarAudioWhatsApp(
+      resolverCapacidadesPlan(org, globalVoiceCfgTurno)
+    );
     const shouldReplyWithVoice =
-      modoAudio === "SIEMPRE_AUDIO" ||
-      (modoAudio === "ESPEJO_AUDIO" && params.hadIncomingAudio);
+      planPermiteAudio &&
+      deps.elevenLabsClient.isConfigured() &&
+      (modoAudio === "SIEMPRE_AUDIO" ||
+        (modoAudio === "ESPEJO_AUDIO" && params.hadIncomingAudio));
 
     const delayInfo = calcularDelayHumano(
       cleanReplyText,
@@ -1314,18 +1359,19 @@ export async function registerWhatsAppChatsRoutes(
     let finalTipo: "TEXTO" | "AUDIO" = "TEXTO";
 
     if (shouldReplyWithVoice) {
-      const globalVoiceCfg = await getOrCreateGlobalVoiceConfig();
       const resolvedVoice = resolverVozActiva(
         org,
         sucursal,
-        globalVoiceCfg,
+        globalVoiceCfgTurno,
         env.VOXLY_DEFAULT_VOICE_ID
       );
       const ttsRes = await deps.elevenLabsClient.textToSpeech(
         cleanReplyText,
-        resolvedVoice.voiceId
+        resolvedVoice.voiceId,
+        resolvedVoice
       );
-      if (ttsRes.ok) {
+      // Solo se envía audio si ElevenLabs sintetizó de verdad (nunca el tono de respaldo).
+      if (ttsRes.ok && ttsRes.usedElevenLabs) {
         finalTipo = "AUDIO";
         mediaUrl = ttsRes.audioBase64;
         if (sucursal.whatsapp_conectado && sucursal.evolution_instance) {
@@ -1336,7 +1382,13 @@ export async function registerWhatsAppChatsRoutes(
           );
         }
       }
-    } else if (sucursal.whatsapp_conectado && sucursal.evolution_instance) {
+    }
+
+    if (
+      finalTipo === "TEXTO" &&
+      sucursal.whatsapp_conectado &&
+      sucursal.evolution_instance
+    ) {
       await deps.whatsappProvider.sendText(
         sucursal.evolution_instance,
         params.telefonoCliente,
@@ -1353,7 +1405,13 @@ export async function registerWhatsAppChatsRoutes(
         tipo: finalTipo,
         contenido_texto: cleanReplyText,
         transcripcion: finalTipo === "AUDIO" ? cleanReplyText : null,
-        media_url: mediaUrl
+        media_url: mediaUrl,
+        costo_usd_micros: costoTurnoChatMicros({
+          promptTokens: agentRes.usage?.promptTokens ?? 0,
+          completionTokens: agentRes.usage?.completionTokens ?? 0,
+          caracteresAudio: finalTipo === "AUDIO" ? cleanReplyText.length : 0,
+          audioEntrante: Boolean(params.hadIncomingAudio)
+        })
       }
     });
 
@@ -1393,6 +1451,39 @@ export async function registerWhatsAppChatsRoutes(
   /**
    * Handler unificado del Webhook Blindado (`POST /api/webhooks/whatsapp` y `POST /webhooks/whatsapp`).
    */
+  /**
+   * Cola por conversación: cada cliente se atiende en paralelo con los demás, pero los
+   * turnos de UN mismo cliente se ejecutan en orden (sin respuestas duplicadas ni cruzadas).
+   * Cualquier error queda registrado y jamás tumba el proceso (unhandled rejection).
+   */
+  const aiTurnChains = new Map<string, Promise<void>>();
+  const scheduleAiTurn = (
+    params: Parameters<typeof executeConsolidatedAiTurn>[0]
+  ): void => {
+    const key = params.conversacionId;
+    const previous = aiTurnChains.get(key) ?? Promise.resolve();
+    const next = previous
+      .then(async () => {
+        await executeConsolidatedAiTurn(params);
+      })
+      .catch((error: unknown) => {
+        app.log.error(
+          {
+            conversacionId: params.conversacionId,
+            sucursalId: params.sucursalId,
+            err: error instanceof Error ? error.message : "desconocido"
+          },
+          "Fallo un turno de IA de WhatsApp (el resto de conversaciones sigue operando)"
+        );
+      });
+    aiTurnChains.set(key, next);
+    void next.finally(() => {
+      if (aiTurnChains.get(key) === next) {
+        aiTurnChains.delete(key);
+      }
+    });
+  };
+
   const handleWhatsAppWebhook = async (
     request: {
       headers: Record<string, unknown>;
@@ -1401,7 +1492,13 @@ export async function registerWhatsAppChatsRoutes(
     },
     reply: {
       code: (statusCode: number) => { send: (payload: unknown) => unknown };
-    }
+    },
+    /**
+     * true solo cuando lo llama el propio backend (simulador). Desde Internet nunca se
+     * acepta elegir la sucursal por `sucursal_id` ni el modo sin envío: la sucursal sale
+     * únicamente del nombre de la instancia de Evolution.
+     */
+    interno = false
   ) => {
     const headerSecret =
       (request.headers["x-voxly-webhook-secret"] as string | undefined) ??
@@ -1437,13 +1534,30 @@ export async function registerWhatsAppChatsRoutes(
           ? body["instanceName"]
           : "";
     const sucursalIdDirect =
-      typeof body["sucursal_id"] === "string" ? body["sucursal_id"] : null;
-    const skipDebounce = Boolean(body["skip_debounce"]);
+      interno && typeof body["sucursal_id"] === "string" ? body["sucursal_id"] : null;
+    const skipDebounce = interno && Boolean(body["skip_debounce"]);
+    const sinEnvioReal = interno && body["simulacion_sin_envio"] === true;
 
     const dataObj =
       typeof body["data"] === "object" && body["data"] !== null
         ? (body["data"] as Record<string, unknown>)
         : body;
+
+    // 0. Eventos de conexión (CONNECTION_UPDATE): actualizan el estado real al instante
+    const eventName =
+      typeof body["event"] === "string" ? body["event"].toLowerCase() : "";
+    if (eventName === "connection.update" || eventName === "connection_update") {
+      const rawState =
+        typeof dataObj["state"] === "string" ? dataObj["state"] : "";
+      const applied =
+        instanceName && rawState
+          ? await applyConnectionUpdateEvent(instanceName, rawState)
+          : false;
+      return reply.code(200).send({
+        status: applied ? "connection_state_applied" : "ignored",
+        reason: applied ? undefined : "connection_event_without_branch"
+      });
+    }
 
     const keyObj =
       typeof dataObj["key"] === "object" && dataObj["key"] !== null
@@ -1632,6 +1746,21 @@ export async function registerWhatsAppChatsRoutes(
             : typeof dataObj["texto"] === "string"
               ? dataObj["texto"]
               : "";
+
+      if (!contenidoTexto.trim()) {
+        const mediaWithCaption = (msgContentObj["imageMessage"] ??
+          msgContentObj["videoMessage"] ??
+          msgContentObj["documentMessage"]) as
+          | Record<string, unknown>
+          | undefined;
+        const caption =
+          typeof mediaWithCaption?.["caption"] === "string"
+            ? mediaWithCaption["caption"].trim()
+            : "";
+        contenidoTexto = caption
+          ? `[El cliente envió un archivo con el texto: ${caption}]`
+          : "[El cliente envió una imagen, sticker o archivo sin texto. Respondé con naturalidad y preguntale en qué lo podés ayudar.]";
+      }
     }
 
     const savedIncoming = await prisma.mensajeConversacion.create({
@@ -1720,7 +1849,8 @@ export async function registerWhatsAppChatsRoutes(
         telefonoCliente: telefono,
         burstItems: [burstItem],
         hadIncomingAudio: tipoMensaje === "AUDIO",
-        skipDelay: true
+        skipDelay: true,
+        sinEnvioReal
       });
 
       return reply.code(200).send({
@@ -1752,7 +1882,7 @@ export async function registerWhatsAppChatsRoutes(
         const snapshot = [...existingBucket.items];
         const hadAudio = existingBucket.hadIncomingAudio;
         localDebounceTimers.delete(debounceKey);
-        void executeConsolidatedAiTurn({
+        scheduleAiTurn({
           organizacionId: sucursal.organizacion_id,
           sucursalId: sucursal.id,
           conversacionId: conversacion.id,
@@ -1770,7 +1900,7 @@ export async function registerWhatsAppChatsRoutes(
           const snapshot = [...bucket.items];
           const hadAudio = bucket.hadIncomingAudio;
           localDebounceTimers.delete(debounceKey);
-          void executeConsolidatedAiTurn({
+          scheduleAiTurn({
             organizacionId: sucursal.organizacion_id,
             sucursalId: sucursal.id,
             conversacionId: conversacion.id,
@@ -1791,11 +1921,15 @@ export async function registerWhatsAppChatsRoutes(
     });
   };
 
+  // Todos los webhooks llegan desde la MISMA IP (el contenedor de Evolution API) y son
+  // compartidos por todas las sucursales: un límite bajo descartaría mensajes reales en
+  // horas pico. Se autentican por secreto en tiempo constante, así que el límite solo
+  // frena abusos extremos.
   const waWebhookRouteOpts = {
-    bodyLimit: 2 * 1024 * 1024,
+    bodyLimit: 16 * 1024 * 1024,
     config: {
       rateLimit: {
-        max: 120,
+        max: 3000,
         timeWindow: "1 minute"
       }
     }
@@ -1942,7 +2076,8 @@ export async function registerWhatsAppChatsRoutes(
       const conv = await prisma.conversacion.findFirst({
         where: {
           id,
-          organizacion_id: access.organizacionId
+          organizacion_id: access.organizacionId,
+          ...filtroSucursalFija(request.authSession, access)
         },
         include: {
           cliente: {
@@ -2072,7 +2207,11 @@ export async function registerWhatsAppChatsRoutes(
       }
 
       const conv = await prisma.conversacion.findFirst({
-        where: { id, organizacion_id: access.organizacionId },
+        where: {
+          id,
+          organizacion_id: access.organizacionId,
+          ...filtroSucursalFija(request.authSession, access)
+        },
         include: { cliente: true }
       });
 
@@ -2147,7 +2286,11 @@ export async function registerWhatsAppChatsRoutes(
       }
 
       const conv = await prisma.conversacion.findFirst({
-        where: { id, organizacion_id: access.organizacionId },
+        where: {
+          id,
+          organizacion_id: access.organizacionId,
+          ...filtroSucursalFija(request.authSession, access)
+        },
         include: {
           cliente: true,
           sucursal: true
@@ -2242,13 +2385,22 @@ export async function registerWhatsAppChatsRoutes(
     "/chats/simular-entrante",
     { preHandler: [requireAuthenticated] },
     async (request, reply) => {
+      // Solo dueño, encargado o HQ: los terminales de Caja/Cocina no simulan conversaciones.
+      const rolSim = request.authSession?.rol;
+      if (rolSim !== "DUENO" && rolSim !== "ENCARGADO" && rolSim !== "SUPER_ADMIN") {
+        return reply.code(403).send({
+          status: "error",
+          code: "FORBIDDEN",
+          message: "Solo el dueño o el encargado pueden usar el simulador."
+        });
+      }
       const parsed = z
         .object({
           sucursal_id: z.string().uuid(),
-          telefono: z.string().min(6).default("+595981777888"),
-          nombre_cliente: z.string().optional(),
+          telefono: z.string().min(6).max(20).default("+595981777888"),
+          nombre_cliente: z.string().max(80).optional(),
           tipo: z.enum(["TEXTO", "AUDIO", "UBICACION"]).default("TEXTO"),
-          texto: z.string().optional(),
+          texto: z.string().max(2000).optional(),
           lat: z.number().optional(),
           lng: z.number().optional()
         })
@@ -2278,6 +2430,8 @@ export async function registerWhatsAppChatsRoutes(
       const simulatedBody = {
         sucursal_id: access.sucursalId,
         skip_debounce: true,
+        // Simulación: el bot responde en el panel, pero no manda nada por WhatsApp.
+        simulacion_sin_envio: true,
         data: {
           key: {
             remoteJid: jid,
@@ -2303,7 +2457,8 @@ export async function registerWhatsAppChatsRoutes(
           query: {},
           body: simulatedBody
         },
-        reply
+        reply,
+        true
       );
     }
   );
@@ -2367,7 +2522,7 @@ export async function registerWhatsAppChatsRoutes(
       const sucursal = await prisma.sucursal.findUnique({
         where: { id: d.sucursalId },
         include: {
-          organizacion: true,
+          organizacion: { include: { voz_catalogo: true } },
           zonas_delivery: { orderBy: { costo_envio: "asc" } }
         }
       });
@@ -2559,7 +2714,7 @@ export async function registerWhatsAppChatsRoutes(
         direccionLocal: sucursal.direccion,
         ciudadLocal: sucursal.ciudad,
         ubicacionMapsUrl: sucursal.ubicacion_maps_url,
-        tieneMenuPdf: Boolean(sucursal.menu_pdf_url),
+        tieneMenuPdf: sucursalTieneCartaParaBot(sucursal),
         aceptaDelivery: sucursal.acepta_delivery,
         aceptaRetiro: sucursal.acepta_retiro,
         emiteFacturaRuc: sucursal.emite_factura_ruc,
@@ -2706,21 +2861,26 @@ export async function registerWhatsAppChatsRoutes(
             }
 
             case "enviarMenuPDF": {
-              if (sucursal.menu_pdf_url) {
-                adjuntoPdfUrl = sucursal.menu_pdf_url;
+              const fotosCarta = fotosCartaDesdeJson(sucursal.menu_fotos_json);
+              if (sucursal.menu_pdf_url || fotosCarta.length > 0) {
+                adjuntoPdfUrl =
+                  sucursal.menu_pdf_url ??
+                  `/operacion/menu-fotos/${sucursal.id}/${fotosCarta[0]?.archivo ?? ""}`;
                 result = {
                   ok: true,
                   enviado: true,
                   pdf_disponible: true
                 };
-                summary = "Carta PDF oficial adjuntada al chat";
+                summary = sucursal.menu_pdf_url
+                  ? "Carta PDF adjuntada al chat"
+                  : `Carta en fotos adjuntada al chat (${fotosCarta.length})`;
               } else {
                 result = {
                   ok: false,
                   enviado: false,
-                  mensaje: "Esta sucursal aún no tiene una carta PDF cargada."
+                  mensaje: "Esta sucursal aún no tiene una carta guardada para el bot."
                 };
-                summary = "Sin carta PDF cargada en esta sucursal";
+                summary = "Sin carta guardada para el bot en esta sucursal";
               }
               break;
             }
@@ -2757,7 +2917,7 @@ export async function registerWhatsAppChatsRoutes(
                   {
                     producto_id: prod.id,
                     nombre: prod.nombre,
-                    cantidad: Math.max(1, Number(obj["cantidad"] ?? 1)),
+                    cantidad: cantidadSegura(obj["cantidad"], 1, MAX_UNIDADES_POR_ITEM),
                     precio_venta: prod.precioVenta,
                     costo_insumo: 0,
                     modificadores: []
@@ -2821,7 +2981,7 @@ export async function registerWhatsAppChatsRoutes(
                   resolvedDbItems.push({
                     productoId: dbProd.id,
                     nombre: dbProd.nombre,
-                    cantidad: Math.max(1, Number(obj["cantidad"] ?? 1)),
+                    cantidad: cantidadSegura(obj["cantidad"], 1, MAX_UNIDADES_POR_ITEM),
                     precioUnitario: dbProd.precio_venta,
                     costoUnitario: dbProd.costo_insumo
                   });
@@ -2935,7 +3095,7 @@ export async function registerWhatsAppChatsRoutes(
                 typeof args["fecha_hora_iso"] === "string"
                   ? args["fecha_hora_iso"]
                   : new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
-              const cant = Math.max(1, Number(args["cantidad_personas"] ?? 2));
+              const cant = cantidadSegura(args["cantidad_personas"], 2, MAX_PERSONAS_RESERVA);
               const fechaInicio = new Date(fechaIso);
               const existingReservas = await prisma.reserva.findMany({
                 where: {
@@ -2984,7 +3144,7 @@ export async function registerWhatsAppChatsRoutes(
                 typeof args["fecha_hora_iso"] === "string"
                   ? args["fecha_hora_iso"]
                   : new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
-              const cant = Math.max(1, Number(args["cantidad_personas"] ?? 2));
+              const cant = cantidadSegura(args["cantidad_personas"], 2, MAX_PERSONAS_RESERVA);
               const nombreRes =
                 typeof args["nombre_cliente"] === "string" &&
                 args["nombre_cliente"].trim()
@@ -3097,8 +3257,8 @@ export async function registerWhatsAppChatsRoutes(
               const direccionTexto = [sucursal.direccion, sucursal.ciudad]
                 .filter(Boolean)
                 .join(", ");
-              const mapsUrl = sucursal.ubicacion_maps_url?.trim()
-                ? sucursal.ubicacion_maps_url.trim()
+              const mapsUrl = esLinkDeMapasSeguro(sucursal.ubicacion_maps_url?.trim() ?? "")
+                ? (sucursal.ubicacion_maps_url ?? "").trim()
                 : direccionTexto
                   ? `https://maps.google.com/?q=${encodeURIComponent(
                       `${org.nombre} ${sucursal.nombre} ${direccionTexto}`
@@ -3162,10 +3322,14 @@ export async function registerWhatsAppChatsRoutes(
 
       // Audio de prueba opcional si modo_audio_whatsapp !== SOLO_TEXTO y ElevenLabs está configurado
       let audioPreviewBase64: string | null = null;
-      if ((org.modo_audio_whatsapp ?? "ESPEJO_AUDIO") !== "SOLO_TEXTO") {
+      if (
+        (org.modo_audio_whatsapp ?? "ESPEJO_AUDIO") !== "SOLO_TEXTO" &&
+        puedeUsarAudioWhatsApp(resolverCapacidadesPlan(org, globalVoiceCfg))
+      ) {
         const preview = await deps.elevenLabsClient.createVoicePreview(
           resolvedVoice.voiceId,
-          respuestaLimpia.slice(0, 280)
+          respuestaLimpia.slice(0, 280),
+          resolvedVoice
         );
         if (preview.usedElevenLabs && preview.audioBase64) {
           audioPreviewBase64 = preview.audioBase64;

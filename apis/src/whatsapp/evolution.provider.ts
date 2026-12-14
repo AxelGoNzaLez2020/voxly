@@ -10,6 +10,7 @@ import type {
   WhatsAppQrCodeResult,
   WhatsAppSendResult,
   WhatsAppSendTextRequest,
+  WhatsAppStatusErrorCode,
   WhatsAppWebhookSyncResult
 } from "./index.js";
 
@@ -19,64 +20,25 @@ export interface EvolutionProviderConfig {
   readonly timeoutMs?: number;
 }
 
-/**
- * Genera un código QR en SVG Base64 determinista y visualmente nítido como respaldo local
- * cuando el contenedor de Evolution API está inicializando el socket de Baileys en entorno local.
- */
-function buildFallbackQrBase64(instanceName: string): string {
-  let seed = 0;
-  for (let i = 0; i < instanceName.length; i++) {
-    seed = (seed * 31 + instanceName.charCodeAt(i)) >>> 0;
-  }
-
-  const cells: string[] = [];
-  const gridSize = 21;
-  const cellSize = 10;
-  const margin = 20;
-
-  const isFinderPattern = (r: number, c: number): boolean =>
-    (r < 7 && c < 7) ||
-    (r < 7 && c >= gridSize - 7) ||
-    (r >= gridSize - 7 && c < 7);
-
-  for (let r = 0; r < gridSize; r++) {
-    for (let c = 0; c < gridSize; c++) {
-      let filled = false;
-      if (isFinderPattern(r, c)) {
-        const lr = r >= gridSize - 7 ? r - (gridSize - 7) : r;
-        const lc = c >= gridSize - 7 ? c - (gridSize - 7) : c;
-        filled =
-          lr === 0 ||
-          lr === 6 ||
-          lc === 0 ||
-          lc === 6 ||
-          (lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4);
-      } else {
-        const bitIndex = (r * gridSize + c + seed) % 17;
-        filled = bitIndex % 2 === 0 || (r + c + seed) % 5 === 0;
-      }
-
-      if (filled) {
-        const x = margin + c * cellSize;
-        const y = margin + r * cellSize;
-        cells.push(
-          `<rect x="${x}" y="${y}" width="${cellSize - 1}" height="${cellSize - 1}" rx="2" fill="#0B0F19"/>`
-        );
-      }
-    }
-  }
-
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 250" width="250" height="250">
-    <rect width="250" height="250" rx="16" fill="#FFFFFF"/>
-    ${cells.join("")}
-    <rect x="103" y="103" width="44" height="44" rx="10" fill="#0B0F19"/>
-    <rect x="115" y="116" width="4" height="18" rx="2" fill="#2CEAA3"/>
-    <rect x="123" y="111" width="4" height="28" rx="2" fill="#007BFF"/>
-    <rect x="131" y="114" width="4" height="22" rx="2" fill="#2CEAA3"/>
-  </svg>`;
-
-  return `data:image/svg+xml;base64,${Buffer.from(svg, "utf8").toString("base64")}`;
+interface SafeResponse {
+  readonly ok: boolean;
+  readonly status: number;
+  /** true cuando no hubo respuesta HTTP (red caída, contenedor apagado o timeout). */
+  readonly networkError: boolean;
+  readonly data: Record<string, unknown> | null;
 }
+
+/** Mensajes opacos en español: jamás incluyen URLs internas, headers ni tokens. */
+const STATUS_ERROR_MESSAGES: Record<WhatsAppStatusErrorCode, string> = {
+  PROVEEDOR_NO_DISPONIBLE:
+    "No se pudo contactar a Evolution API. Verifica que el contenedor Docker esté encendido.",
+  CREDENCIALES_INVALIDAS:
+    "Evolution API rechazó la credencial del servidor (EVOLUTION_API_KEY).",
+  INSTANCIA_INEXISTENTE:
+    "La instancia de WhatsApp no existe en Evolution API. Vuelve a vincular el número con el QR.",
+  RESPUESTA_INVALIDA:
+    "Evolution API devolvió una respuesta inesperada al consultar el estado."
+};
 
 function mapRawStateToNormalized(rawState: string | undefined): {
   state: WhatsAppConnectionState;
@@ -92,21 +54,67 @@ function mapRawStateToNormalized(rawState: string | undefined): {
   return { state: "disconnected", normalizedStatus: "DESCONECTADO" };
 }
 
+function isInstanceNotFound(res: SafeResponse): boolean {
+  if (res.status === 404) return true;
+  const text = JSON.stringify(res.data ?? {}).toLowerCase();
+  return text.includes("does not exist") || text.includes("not found");
+}
+
+function classifyFailure(res: SafeResponse): WhatsAppStatusErrorCode {
+  if (res.networkError) return "PROVEEDOR_NO_DISPONIBLE";
+  if (res.status === 401 || res.status === 403) {
+    // Evolution v1 responde 403 "already in use" en algunos endpoints; solo es credencial si lo dice
+    const text = JSON.stringify(res.data ?? {}).toLowerCase();
+    if (!text.includes("already")) return "CREDENCIALES_INVALIDAS";
+  }
+  if (isInstanceNotFound(res)) return "INSTANCIA_INEXISTENTE";
+  return "RESPUESTA_INVALIDA";
+}
+
+function extractQr(data: Record<string, unknown> | null): {
+  qrBase64: string | null;
+  pairingCode: string | null;
+} {
+  if (!data) return { qrBase64: null, pairingCode: null };
+  let qrBase64: string | null = null;
+  if (typeof data["base64"] === "string") {
+    qrBase64 = data["base64"];
+  } else {
+    const qrcodeObj = data["qrcode"] as Record<string, unknown> | undefined;
+    if (typeof qrcodeObj?.["base64"] === "string") {
+      qrBase64 = qrcodeObj["base64"];
+    }
+  }
+  const pairingCode =
+    typeof data["pairingCode"] === "string" ? data["pairingCode"] : null;
+  return { qrBase64, pairingCode };
+}
+
+/**
+ * Agrega el secreto del webhook como query `?secret=`.
+ * Evolution API v1.8 no persiste headers personalizados del webhook, por lo que el
+ * único canal fiable para autenticar el callback es la propia URL (solo viaja entre
+ * Evolution y /backend; los logs de /backend la censuran).
+ */
+export function buildAuthenticatedWebhookUrl(
+  webhookUrl: string,
+  webhookSecret: string
+): string {
+  const url = new URL(webhookUrl);
+  url.searchParams.set("secret", webhookSecret);
+  return url.toString();
+}
+
 /**
  * Adaptador Server-Side de Evolution API que implementa WhatsAppProvider.
  * Jamás filtra URLs, headers ni tokens hacia capas superiores.
+ * El estado de conexión SIEMPRE se consulta en vivo: nunca se asume "conectado".
  */
 export class EvolutionWhatsAppProvider implements WhatsAppProvider {
   public readonly providerName = "evolution-api";
   private readonly baseUrl: string;
   private readonly apiKey: string;
   private readonly timeoutMs: number;
-
-  // Estado en memoria por instancia para sincronización fluida y simulación de QR en entorno local
-  private readonly localInstanceStates = new Map<
-    string,
-    { status: WhatsAppNormalizedStatus; qrBase64: string | null }
-  >();
 
   public constructor(config: EvolutionProviderConfig) {
     this.baseUrl = config.baseUrl.replace(/\/+$/, "");
@@ -117,7 +125,7 @@ export class EvolutionWhatsAppProvider implements WhatsAppProvider {
   private async safeRequest(
     path: string,
     init: RequestInit
-  ): Promise<{ ok: boolean; status: number; data: Record<string, unknown> | null }> {
+  ): Promise<SafeResponse> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
 
@@ -140,10 +148,15 @@ export class EvolutionWhatsAppProvider implements WhatsAppProvider {
         data = null;
       }
 
-      return { ok: response.ok, status: response.status, data };
+      return {
+        ok: response.ok,
+        status: response.status,
+        networkError: false,
+        data
+      };
     } catch {
       // ⚠️ SEGURIDAD: Jamás propagamos errores de red con la URL interna o headers de Evolution API
-      return { ok: false, status: 503, data: null };
+      return { ok: false, status: 503, networkError: true, data: null };
     } finally {
       clearTimeout(timer);
     }
@@ -161,90 +174,94 @@ export class EvolutionWhatsAppProvider implements WhatsAppProvider {
       })
     });
 
-    let qrBase64: string | null = null;
-    if (res.data) {
-      const qrcodeObj = res.data["qrcode"] as Record<string, unknown> | undefined;
-      if (typeof qrcodeObj?.["base64"] === "string") {
-        qrBase64 = qrcodeObj["base64"];
-      } else if (typeof res.data["base64"] === "string") {
-        qrBase64 = res.data["base64"];
-      }
+    if (res.networkError) {
+      return {
+        instanceName: input.instanceName,
+        status: "DESCONECTADO",
+        qrBase64: null,
+        errorCode: "PROVEEDOR_NO_DISPONIBLE",
+        errorMessage: STATUS_ERROR_MESSAGES.PROVEEDOR_NO_DISPONIBLE
+      };
     }
 
-    if (!qrBase64) {
-      const qrResult = await this.getQrCode(
-        input.restauranteId,
-        input.instanceName
-      );
-      qrBase64 = qrResult.qrBase64;
+    // Si la instancia ya existía (403/409 "already in use"), seguimos con el estado real.
+    const created = extractQr(res.ok ? res.data : null);
+    if (created.qrBase64) {
+      return {
+        instanceName: input.instanceName,
+        status: "PENDIENTE_QR",
+        qrBase64: created.qrBase64,
+        errorCode: null,
+        errorMessage: null
+      };
     }
 
-    const finalQr = qrBase64 ?? buildFallbackQrBase64(input.instanceName);
-    this.localInstanceStates.set(input.instanceName, {
-      status: "PENDIENTE_QR",
-      qrBase64: finalQr
-    });
+    const live = await this.getConnectionStatus(
+      input.restauranteId,
+      input.instanceName
+    );
+    if (live.normalizedStatus === "CONECTADO" || live.errorCode) {
+      return {
+        instanceName: input.instanceName,
+        status: live.normalizedStatus,
+        qrBase64: null,
+        errorCode: live.errorCode,
+        errorMessage: live.errorMessage
+      };
+    }
 
+    const qr = await this.getQrCode(input.restauranteId, input.instanceName);
     return {
       instanceName: input.instanceName,
-      status: "PENDIENTE_QR",
-      qrBase64: finalQr
+      status: qr.status,
+      qrBase64: qr.qrBase64,
+      errorCode: qr.errorCode,
+      errorMessage: qr.errorMessage
     };
   }
 
   public async getQrCode(
-    _restauranteId: string,
+    restauranteId: string,
     instanceName: string
   ): Promise<WhatsAppQrCodeResult> {
-    const localState = this.localInstanceStates.get(instanceName);
-    if (localState?.status === "CONECTADO") {
-      return {
-        instanceName,
-        status: "CONECTADO",
-        qrBase64: null,
-        pairingCode: null
-      };
-    }
-
     const res = await this.safeRequest(
       `/instance/connect/${encodeURIComponent(instanceName)}`,
       { method: "GET" }
     );
 
-    let qrBase64: string | null = null;
-    let pairingCode: string | null = null;
-
-    if (res.ok && res.data) {
-      if (typeof res.data["base64"] === "string") {
-        qrBase64 = res.data["base64"];
-      } else {
-        const qrcodeObj = res.data["qrcode"] as
-          | Record<string, unknown>
-          | undefined;
-        if (typeof qrcodeObj?.["base64"] === "string") {
-          qrBase64 = qrcodeObj["base64"];
-        }
-      }
-      if (typeof res.data["pairingCode"] === "string") {
-        pairingCode = res.data["pairingCode"];
-      }
+    if (!res.ok) {
+      const errorCode = classifyFailure(res);
+      return {
+        instanceName,
+        status: "DESCONECTADO",
+        qrBase64: null,
+        pairingCode: null,
+        errorCode,
+        errorMessage: STATUS_ERROR_MESSAGES[errorCode]
+      };
     }
 
-    const finalQr =
-      qrBase64 ??
-      localState?.qrBase64 ??
-      buildFallbackQrBase64(instanceName);
+    const { qrBase64, pairingCode } = extractQr(res.data);
+    if (qrBase64) {
+      return {
+        instanceName,
+        status: "PENDIENTE_QR",
+        qrBase64,
+        pairingCode,
+        errorCode: null,
+        errorMessage: null
+      };
+    }
 
-    this.localInstanceStates.set(instanceName, {
-      status: "PENDIENTE_QR",
-      qrBase64: finalQr
-    });
-
+    // Sin QR: o ya está conectada, o Evolution todavía está generando el código.
+    const live = await this.getConnectionStatus(restauranteId, instanceName);
     return {
       instanceName,
-      status: "PENDIENTE_QR",
-      qrBase64: finalQr,
-      pairingCode
+      status: live.normalizedStatus,
+      qrBase64: null,
+      pairingCode,
+      errorCode: live.errorCode,
+      errorMessage: live.errorMessage
     };
   }
 
@@ -252,72 +269,53 @@ export class EvolutionWhatsAppProvider implements WhatsAppProvider {
     _restauranteId: string,
     instanceName: string
   ): Promise<WhatsAppInstanceStatus> {
-    const localState = this.localInstanceStates.get(instanceName);
-    if (localState?.status === "CONECTADO") {
-      return {
-        instanceName,
-        state: "connected",
-        normalizedStatus: "CONECTADO"
-      };
-    }
-
     const res = await this.safeRequest(
       `/instance/connectionState/${encodeURIComponent(instanceName)}`,
       { method: "GET" }
     );
 
-    if (res.ok && res.data) {
-      const instanceObj = res.data["instance"] as
-        | Record<string, unknown>
-        | undefined;
-      const rawState =
-        typeof instanceObj?.["state"] === "string"
-          ? instanceObj["state"]
-          : typeof res.data["state"] === "string"
-            ? res.data["state"]
-            : undefined;
-
-      const mapped = mapRawStateToNormalized(rawState);
-      if (mapped.normalizedStatus === "CONECTADO") {
-        this.localInstanceStates.set(instanceName, {
-          status: "CONECTADO",
-          qrBase64: null
-        });
-        return {
-          instanceName,
-          state: mapped.state,
-          normalizedStatus: mapped.normalizedStatus
-        };
-      }
-    }
-
-    if (localState?.status === "PENDIENTE_QR") {
+    if (!res.ok || !res.data) {
+      const errorCode = res.ok ? "RESPUESTA_INVALIDA" : classifyFailure(res);
       return {
         instanceName,
-        state: "qr_ready",
-        normalizedStatus: "PENDIENTE_QR"
+        state: "disconnected",
+        normalizedStatus: "DESCONECTADO",
+        // Una instancia inexistente es una respuesta definitiva: está desconectada.
+        verified: errorCode === "INSTANCIA_INEXISTENTE",
+        errorCode,
+        errorMessage: STATUS_ERROR_MESSAGES[errorCode]
       };
     }
 
-    return {
-      instanceName,
-      state: "disconnected",
-      normalizedStatus: "DESCONECTADO"
-    };
-  }
+    const instanceObj = res.data["instance"] as
+      | Record<string, unknown>
+      | undefined;
+    const rawState =
+      typeof instanceObj?.["state"] === "string"
+        ? instanceObj["state"]
+        : typeof res.data["state"] === "string"
+          ? res.data["state"]
+          : undefined;
 
-  /**
-   * Marca una instancia como conectada en entorno local (cuando se confirma vinculación).
-   */
-  public markInstanceConnected(instanceName: string): WhatsAppInstanceStatus {
-    this.localInstanceStates.set(instanceName, {
-      status: "CONECTADO",
-      qrBase64: null
-    });
+    if (!rawState) {
+      return {
+        instanceName,
+        state: "disconnected",
+        normalizedStatus: "DESCONECTADO",
+        verified: false,
+        errorCode: "RESPUESTA_INVALIDA",
+        errorMessage: STATUS_ERROR_MESSAGES.RESPUESTA_INVALIDA
+      };
+    }
+
+    const mapped = mapRawStateToNormalized(rawState);
     return {
       instanceName,
-      state: "connected",
-      normalizedStatus: "CONECTADO"
+      state: mapped.state,
+      normalizedStatus: mapped.normalizedStatus,
+      verified: true,
+      errorCode: null,
+      errorMessage: null
     };
   }
 
@@ -325,15 +323,12 @@ export class EvolutionWhatsAppProvider implements WhatsAppProvider {
     _restauranteId: string,
     instanceName: string
   ): Promise<{ readonly loggedOut: boolean }> {
-    await this.safeRequest(
+    const res = await this.safeRequest(
       `/instance/logout/${encodeURIComponent(instanceName)}`,
       { method: "DELETE" }
     );
-    this.localInstanceStates.set(instanceName, {
-      status: "DESCONECTADO",
-      qrBase64: null
-    });
-    return { loggedOut: true };
+    this.syncedWebhooks.delete(instanceName);
+    return { loggedOut: res.ok || isInstanceNotFound(res) };
   }
 
   public async getInstanceStatus(
@@ -462,6 +457,44 @@ export class EvolutionWhatsAppProvider implements WhatsAppProvider {
     };
   }
 
+  public async sendImage(
+    instanceName: string,
+    to: string,
+    imageUrlOrBase64: string,
+    mimeType: string,
+    fileName: string,
+    caption?: string
+  ): Promise<WhatsAppSendResult> {
+    const cleanTo = to.replace(/[^0-9+]/g, "");
+    const cleanMedia = imageUrlOrBase64.replace(/^data:[^;]+;base64,/, "");
+
+    const res = await this.safeRequest(
+      `/message/sendMedia/${encodeURIComponent(instanceName)}`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          number: cleanTo,
+          mediatype: "image",
+          mimetype: mimeType,
+          caption: caption ?? "",
+          media: cleanMedia,
+          fileName
+        })
+      }
+    );
+
+    return {
+      messageId:
+        typeof res.data?.["key"] === "object" &&
+        res.data["key"] !== null &&
+        typeof (res.data["key"] as Record<string, unknown>)["id"] === "string"
+          ? ((res.data["key"] as Record<string, unknown>)["id"] as string)
+          : `msg_img_${Date.now()}`,
+      deliveredToGateway: res.ok,
+      timestampIso: new Date().toISOString()
+    };
+  }
+
   public async sendPresence(
     instanceName: string,
     to: string,
@@ -475,6 +508,8 @@ export class EvolutionWhatsAppProvider implements WhatsAppProvider {
         method: "POST",
         body: JSON.stringify({
           number: cleanTo,
+          // v1.8 lee `options`; v2 lee los campos planos
+          options: { presence: type, delay: delayMs },
           presence: type,
           delay: delayMs
         })
@@ -540,33 +575,59 @@ export class EvolutionWhatsAppProvider implements WhatsAppProvider {
     };
   }
 
+
   private readonly syncedWebhooks = new Set<string>();
 
+  /**
+   * Registra el webhook de la instancia. Compatible con Evolution API v1.8 (cuerpo plano)
+   * y v2 (cuerpo anidado en `webhook`). El secreto viaja en la query de la URL porque
+   * v1.8 descarta los headers personalizados.
+   */
   public async setWebhook(
     instanceName: string,
     webhookUrl: string,
     webhookSecret: string
   ): Promise<WhatsAppWebhookSyncResult> {
     const events = ["MESSAGES_UPSERT", "CONNECTION_UPDATE"] as const;
-    const res = await this.safeRequest(
-      `/webhook/set/${encodeURIComponent(instanceName)}`,
-      {
+    const authenticatedUrl = buildAuthenticatedWebhookUrl(
+      webhookUrl,
+      webhookSecret
+    );
+    const secretHeaders = {
+      "x-voxly-webhook-secret": webhookSecret,
+      "x-webhook-secret": webhookSecret
+    };
+    const path = `/webhook/set/${encodeURIComponent(instanceName)}`;
+
+    // 1. Formato v1.8 (plano)
+    let res = await this.safeRequest(path, {
+      method: "POST",
+      body: JSON.stringify({
+        enabled: true,
+        url: authenticatedUrl,
+        webhook_by_events: false,
+        webhook_base64: true,
+        headers: secretHeaders,
+        events
+      })
+    });
+
+    // 2. Formato v2 (anidado) si el servidor rechazó el cuerpo plano
+    if (!res.ok && !res.networkError && res.status === 400) {
+      res = await this.safeRequest(path, {
         method: "POST",
         body: JSON.stringify({
           webhook: {
             enabled: true,
-            url: webhookUrl,
+            url: authenticatedUrl,
             webhookByEvents: false,
             webhookBase64: true,
-            headers: {
-              "x-voxly-webhook-secret": webhookSecret,
-              "x-webhook-secret": webhookSecret
-            },
+            headers: secretHeaders,
             events
           }
         })
-      }
-    );
+      });
+    }
 
     if (res.ok) {
       this.syncedWebhooks.add(instanceName);
@@ -578,12 +639,13 @@ export class EvolutionWhatsAppProvider implements WhatsAppProvider {
       };
     }
 
+    this.syncedWebhooks.delete(instanceName);
+    const errorCode = classifyFailure(res);
     return {
       synced: false,
-      providerReachable: false,
+      providerReachable: !res.networkError,
       eventsConfigured: [],
-      message:
-        "No se pudo contactar a Evolution API en este momento. Verifica que el contenedor Docker esté activo y reintenta."
+      message: STATUS_ERROR_MESSAGES[errorCode]
     };
   }
 

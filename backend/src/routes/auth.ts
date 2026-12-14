@@ -1,3 +1,4 @@
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { normalizeEmail, type UserRole } from "@voxly/logica";
@@ -13,7 +14,7 @@ import {
   checkPinRateLimit,
   clearPinFailedAttempts,
   recordPinFailedAttempt,
-  verifyOperationalPin
+  verifyOperationalPinAsync
 } from "../lib/pin-crypto.js";
 import { getPrismaClient } from "../lib/prisma.js";
 
@@ -31,6 +32,38 @@ const PinLoginSchema = z.object({
   rol_operativo: z.enum(["CAJA", "COCINA"]),
   pin: z.string().regex(/^\d{4,6}$/, "El PIN debe tener 4 dígitos numéricos")
 });
+
+const OAUTH_STATE_COOKIE = "voxly_oauth_state";
+
+function serializeOAuthStateCookie(
+  value: string,
+  isProduction: boolean,
+  maxAgeSeconds: number
+): string {
+  return [
+    `${OAUTH_STATE_COOKIE}=${encodeURIComponent(value)}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    `Max-Age=${maxAgeSeconds}`,
+    ...(isProduction ? ["Secure"] : [])
+  ].join("; ");
+}
+
+function readCookie(header: string | undefined, name: string): string | null {
+  if (!header) return null;
+  for (const part of header.split(";")) {
+    const [rawKey, ...rest] = part.trim().split("=");
+    if (rawKey === name) return decodeURIComponent(rest.join("="));
+  }
+  return null;
+}
+
+function sameSecret(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
+}
 
 function isRealGoogleOAuthConfigured(env: AppEnv): boolean {
   return (
@@ -52,6 +85,10 @@ export async function registerAuthRoutes(
 ): Promise<void> {
   const prisma = getPrismaClient();
   const isProd = env.NODE_ENV === "production";
+  // Entrar indicando solo un correo (sin pasar por Google) es un atajo para
+  // probar en la compu de desarrollo. En producción queda bloqueado: solo se
+  // entra con Google real (con verificación de identidad) o con PIN.
+  const devEmailLoginAllowed = !isProd;
 
   async function verifyWhitelistAndIssueJwt(input: {
     rawEmail: string;
@@ -150,6 +187,7 @@ export async function registerAuthRoutes(
     const query = request.query as { email?: string };
 
     if (isRealGoogleOAuthConfigured(env) && !query.email) {
+      const state = randomBytes(24).toString("base64url");
       const googleAuthUrl = new URL(
         "https://accounts.google.com/o/oauth2/v2/auth"
       );
@@ -158,7 +196,14 @@ export async function registerAuthRoutes(
       googleAuthUrl.searchParams.set("response_type", "code");
       googleAuthUrl.searchParams.set("scope", "openid email profile");
       googleAuthUrl.searchParams.set("prompt", "select_account");
-      return reply.redirect(googleAuthUrl.toString());
+      googleAuthUrl.searchParams.set("state", state);
+      return reply
+        .header("Set-Cookie", serializeOAuthStateCookie(state, isProd, 600))
+        .redirect(googleAuthUrl.toString());
+    }
+
+    if (!devEmailLoginAllowed) {
+      return reply.redirect(`${env.FRONTEND_URL}/login?error=unauthorized`);
     }
 
     const defaultEmail =
@@ -183,10 +228,33 @@ export async function registerAuthRoutes(
       code?: string;
       error?: string;
       email?: string;
+      state?: string;
     };
 
+    const clearStateCookie = serializeOAuthStateCookie("", isProd, 0);
+
     if (query.error) {
-      return reply.redirect(`${env.FRONTEND_URL}/login?error=unauthorized`);
+      return reply
+        .header("Set-Cookie", clearStateCookie)
+        .redirect(`${env.FRONTEND_URL}/login?error=unauthorized`);
+    }
+
+    if (query.code && isRealGoogleOAuthConfigured(env)) {
+      // Protección contra sesiones forzadas: el "state" que volvió de Google
+      // tiene que ser el mismo que guardamos al mandar a la persona a Google.
+      const expectedState = readCookie(
+        request.headers.cookie,
+        OAUTH_STATE_COOKIE
+      );
+      if (
+        !expectedState ||
+        !query.state ||
+        !sameSecret(expectedState, query.state)
+      ) {
+        return reply
+          .header("Set-Cookie", clearStateCookie)
+          .redirect(`${env.FRONTEND_URL}/login?error=unauthorized`);
+      }
     }
 
     let verifiedEmail: string | null = null;
@@ -236,12 +304,14 @@ export async function registerAuthRoutes(
       } catch {
         return reply.redirect(`${env.FRONTEND_URL}/login?error=unauthorized`);
       }
-    } else if (env.NODE_ENV !== "production" && query.email) {
+    } else if (devEmailLoginAllowed && query.email) {
       verifiedEmail = query.email;
     }
 
     if (!verifiedEmail) {
-      return reply.redirect(`${env.FRONTEND_URL}/login?error=unauthorized`);
+      return reply
+        .header("Set-Cookie", clearStateCookie)
+        .redirect(`${env.FRONTEND_URL}/login?error=unauthorized`);
     }
 
     const result = await verifyWhitelistAndIssueJwt({
@@ -253,11 +323,13 @@ export async function registerAuthRoutes(
     if (!result.ok) {
       return reply
         .header("Set-Cookie", serializeClearSessionCookie(isProd))
+        .header("Set-Cookie", clearStateCookie)
         .redirect(`${env.FRONTEND_URL}/login?error=${result.reason}`);
     }
 
     return reply
       .header("Set-Cookie", serializeSessionCookie(result.token, isProd))
+      .header("Set-Cookie", clearStateCookie)
       .redirect(`${env.FRONTEND_URL}${result.redirectPath}`);
   });
 
@@ -273,6 +345,13 @@ export async function registerAuthRoutes(
       }
     },
     async (request, reply) => {
+    if (!devEmailLoginAllowed) {
+      return reply.code(404).send({
+        status: "error",
+        code: "NOT_FOUND",
+        message: "Ingresá con el botón de Google."
+      });
+    }
     const parsed = DirectGoogleLoginSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.code(400).send({
@@ -318,7 +397,11 @@ export async function registerAuthRoutes(
   });
 
   // 4. GET /auth/pin/branch-info?local=CODIGO — Consulta pública segura de nombre de sucursal para /acceso-pin
-  app.get("/auth/pin/branch-info", async (request, reply) => {
+  app.get(
+    "/auth/pin/branch-info",
+    // Endpoint público: se limita para que no se puedan barrer códigos de local.
+    { config: { rateLimit: { max: env.NODE_ENV === "test" ? 200 : 60, timeWindow: "5 minutes" } } },
+    async (request, reply) => {
     const query = request.query as { local?: string };
     const code = (query.local ?? "").trim().toUpperCase();
 
@@ -362,7 +445,6 @@ export async function registerAuthRoutes(
     return reply.send({
       status: "ok",
       branch: {
-        id: sucursal.id,
         codigoAcceso: sucursal.codigo_acceso,
         sucursalNombre: sucursal.nombre,
         ciudad: sucursal.ciudad,
@@ -372,8 +454,7 @@ export async function registerAuthRoutes(
           Boolean(sucursal.pin_caja_hash) || sucursal.empleados_pin.length > 0,
         hasPinCocina:
           Boolean(sucursal.pin_cocina_hash) ||
-          sucursal.empleados_pin.length > 0,
-        empleadosActivosCount: sucursal.empleados_pin.length
+          sucursal.empleados_pin.length > 0
       }
     });
   });
@@ -428,32 +509,33 @@ export async function registerAuthRoutes(
     }
 
     // 1. Verificar primero contra los PINs individuales registrados en EmpleadosOperativos (EmpleadoPin)
-    const matchedEmployee = sucursal.empleados_pin.find((emp) =>
-      verifyOperationalPin(pin, emp.pin_hash)
-    );
+    // Verificación asíncrona (no bloquea el servidor mientras calcula scrypt).
+    let matchedEmployee: (typeof sucursal.empleados_pin)[number] | undefined;
+    for (const emp of sucursal.empleados_pin) {
+      if (await verifyOperationalPinAsync(pin, emp.pin_hash)) {
+        matchedEmployee = emp;
+        break;
+      }
+    }
 
     let operatorSub = `pin:${rolOperativo.toLowerCase()}:${sucursal.id}`;
     let operatorName = `Terminal ${rolOperativo} • ${sucursal.nombre}`;
 
     if (matchedEmployee) {
       // Si el empleado fue dado de baja / despedido (activo === false), su PIN queda 100% inutilizado de inmediato
-      if (!matchedEmployee.activo) {
-        recordPinFailedAttempt(clientIp, codigo);
-        return reply.code(403).send({
-          status: "error",
-          code: "EMPLOYEE_PIN_REVOKED",
-          message: `Acceso revocado: el PIN individual de ${matchedEmployee.nombre} fue dado de baja por administración.`
-        });
-      }
-
+      // PIN dado de baja o de otro puesto: misma respuesta que un PIN incorrecto
+      // (no se confirma que el PIN exista ni a quién pertenece) y cuenta como intento fallido.
       if (
-        matchedEmployee.puesto !== "AMBOS" &&
-        matchedEmployee.puesto !== rolOperativo
+        !matchedEmployee.activo ||
+        (matchedEmployee.puesto !== "AMBOS" && matchedEmployee.puesto !== rolOperativo)
       ) {
-        return reply.code(403).send({
+        recordPinFailedAttempt(clientIp, codigo);
+        const afterFail = checkPinRateLimit(clientIp, codigo);
+        return reply.code(401).send({
           status: "error",
-          code: "EMPLOYEE_ROLE_MISMATCH",
-          message: `El PIN individual de ${matchedEmployee.nombre} está autorizado únicamente para ${matchedEmployee.puesto}.`
+          code: "INVALID_PIN",
+          remainingAttempts: afterFail.remainingAttempts,
+          message: `PIN incorrecto o sin acceso a ${rolOperativo === "CAJA" ? "Caja" : "Cocina"}. Intentos restantes: ${afterFail.remainingAttempts}.`
         });
       }
 
@@ -479,7 +561,7 @@ export async function registerAuthRoutes(
         });
       }
 
-      const isValid = verifyOperationalPin(pin, targetHash);
+      const isValid = await verifyOperationalPinAsync(pin, targetHash);
       if (!isValid) {
         recordPinFailedAttempt(clientIp, codigo);
         const afterFail = checkPinRateLimit(clientIp, codigo);
@@ -637,6 +719,7 @@ export async function registerAuthRoutes(
             moneda: sucursal.organizacion.moneda,
             zonaHoraria: sucursal.organizacion.zona_horaria,
             activo: sucursal.organizacion.activo,
+            logoUrl: sucursal.organizacion.logo_url,
             sucursales: [
               {
                 id: sucursal.id,
@@ -725,6 +808,7 @@ export async function registerAuthRoutes(
               moneda: usuario.organizacion.moneda,
               zonaHoraria: usuario.organizacion.zona_horaria,
               activo: usuario.organizacion.activo,
+              logoUrl: usuario.organizacion.logo_url,
               sucursales: usuario.organizacion.sucursales.map((s) => ({
                 id: s.id,
                 nombre: s.nombre,

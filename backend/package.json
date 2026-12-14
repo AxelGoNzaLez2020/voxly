@@ -29,10 +29,12 @@
     "dotenv": "^16.4.7",
     "fastify": "^5.2.1",
     "ioredis": "^5.5.0",
+    "nodemailer": "^10.6.4",
     "zod": "^3.24.2"
   },
   "devDependencies": {
     "@types/node": "^22.13.5",
+    "@types/nodemailer": "^8.0.2",
     "prisma": "^6.4.1",
     "tsx": "^4.19.3",
     "typescript": "^5.7.3"

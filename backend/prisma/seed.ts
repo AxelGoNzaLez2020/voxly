@@ -70,9 +70,11 @@ async function main(): Promise<void> {
       zona_horaria: "America/Asuncion",
       modo_canales: "POR_SUCURSAL",
       plan: "PRO",
-      precio_mensual: 450000,
+      // null = precio y minutos según el plan Plus (HQ → Bots, Voces y Planes)
+      precio_mensual: null,
+      moneda_cobro: "USD",
       dia_vencimiento: 5,
-      limite_minutos_voz: 300,
+      limite_minutos_voz: null,
       minutos_voz_usados_mes: 120,
       activo: true
     }

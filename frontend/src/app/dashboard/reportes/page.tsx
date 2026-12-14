@@ -4,13 +4,20 @@ import React, { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { formatGuaranies } from "@voxly/logica";
 import { TenantNavSidebar } from "../../../components/TenantNavSidebar";
+import { resolverUrlArchivo } from "../../../lib/panel-session";
 import { API_BASE_URL } from "../../../lib/session";
 
 interface ReportesPayload {
+  readonly organizacion?: {
+    readonly nombre: string;
+    readonly logoUrl: string | null;
+  };
   readonly filters: {
     readonly preset: string;
     readonly from: string;
     readonly to: string;
+    readonly desdeDia?: string;
+    readonly hastaDia?: string;
     readonly sucursalId: string;
     readonly canViewAllBranches: boolean;
     readonly showGrossProfit: boolean;
@@ -59,8 +66,10 @@ interface ReportesPayload {
     readonly margenGs: number | null;
   }[];
   readonly rendimientoOperativo: {
-    readonly promedioAceptacionMinutos: number;
-    readonly promedioCocinaMinutos: number;
+    readonly promedioAceptacionMinutos: number | null;
+    readonly promedioCocinaMinutos: number | null;
+    readonly pedidosMedidosCaja?: number;
+    readonly pedidosMedidosCocina?: number;
   };
   readonly listadoVentas: readonly {
     readonly id: string;
@@ -129,6 +138,34 @@ function PrintSvgIcon() {
   );
 }
 
+const ETIQUETAS_PRESET: Record<string, string> = {
+  HOY: "Hoy",
+  AYER: "Ayer",
+  "7D": "Últimos 7 días",
+  MES: "Este mes",
+  CUSTOM: "Rango personalizado"
+};
+
+function diaLegible(dia: string | undefined): string {
+  if (!dia) return "";
+  const [y, m, d] = dia.split("-");
+  return y && m && d ? `${d}/${m}/${y}` : dia;
+}
+
+function etiquetaPeriodo(report: ReportesPayload): string {
+  const nombre = ETIQUETAS_PRESET[report.filters.preset] ?? report.filters.preset;
+  const desde = diaLegible(report.filters.desdeDia);
+  const hasta = diaLegible(report.filters.hastaDia);
+  if (!desde) return nombre;
+  if (desde === hasta) return `${nombre}, ${desde}`;
+  return `${nombre}: del ${desde} al ${hasta}`;
+}
+
+function minutosLegibles(valor: number | null): string {
+  if (valor === null) return "Sin datos";
+  return `${String(valor).replace(".", ",")} min`;
+}
+
 function ReportesContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -149,7 +186,11 @@ function ReportesContent() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const rangoPersonalizadoIncompleto =
+    preset === "CUSTOM" && (!customFrom || !customTo);
+
   const loadReportes = useCallback(async () => {
+    if (preset === "CUSTOM" && (!customFrom || !customTo)) return;
     setLoading(true);
     setErrorMsg(null);
     try {
@@ -233,7 +274,7 @@ function ReportesContent() {
         "Sucursal",
         branchLabel,
         "Periodo",
-        preset,
+        etiquetaPeriodo(report),
         "Emitido el",
         new Date().toLocaleString("es-PY")
       ],
@@ -264,7 +305,7 @@ function ReportesContent() {
         formatGuaranies(
           report.cierreCaja.porMetodoPago["EFECTIVO"]?.totalGs ?? 0
         ),
-        "Transferencia y SIPAP",
+        "Transferencia, SIPAP y QR",
         formatGuaranies(
           report.cierreCaja.porMetodoPago["TRANSFERENCIA"]?.totalGs ?? 0
         ),
@@ -337,6 +378,8 @@ function ReportesContent() {
     URL.revokeObjectURL(url);
   }
 
+  const logoRestaurante = resolverUrlArchivo(report?.organizacion?.logoUrl);
+
   const activeBranchName =
     selectedSucursalId === "ALL"
       ? "Consolidado Todas las Sucursales"
@@ -357,7 +400,17 @@ function ReportesContent() {
           ==================================================================== */}
       <div className="no-print space-y-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div>
+          <div className="flex items-center gap-4">
+            {logoRestaurante && (
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-voxly-border bg-white p-1.5 shadow-sm">
+                <img
+                  src={logoRestaurante}
+                  alt={`Logo de ${report?.organizacion?.nombre ?? "el restaurante"}`}
+                  className="h-full w-full object-contain"
+                />
+              </span>
+            )}
+            <div>
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
               Reportes y Conciliación
             </h1>
@@ -366,6 +419,12 @@ function ReportesContent() {
               deliverys y cruzar lo vendido por la IA contra tu sistema POS
               local.
             </p>
+            {report && (
+              <p className="mt-1 text-xs font-semibold text-voxly-text">
+                {etiquetaPeriodo(report)} • {activeBranchName}
+              </p>
+            )}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -437,9 +496,8 @@ function ReportesContent() {
               >
                 <option value="ALL">Todos los métodos de pago</option>
                 <option value="EFECTIVO">Efectivo</option>
-                <option value="TRANSFERENCIA">Transferencia</option>
+                <option value="TRANSFERENCIA">Transferencia y QR</option>
                 <option value="POS_TARJETA">POS y Tarjeta</option>
-                <option value="QR">Pago QR</option>
               </select>
             </div>
           </div>
@@ -478,7 +536,11 @@ function ReportesContent() {
           </div>
         )}
 
-        {loading || !report ? (
+        {rangoPersonalizadoIncompleto ? (
+          <div className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-8 text-center text-xs text-voxly-muted">
+            Elegí la fecha de inicio y la de fin para ver el reporte del rango.
+          </div>
+        ) : loading || !report ? (
           <div className="flex min-h-[40vh] items-center justify-center">
             <div className="h-8 w-8 animate-spin rounded-full border-2 border-voxly-border border-t-[#007BFF]" />
           </div>
@@ -570,16 +632,15 @@ function ReportesContent() {
                   ni cierre manual de billetes.
                 </p>
 
-                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
                   {(
                     [
                       { key: "EFECTIVO", label: "Efectivo Cobrado" },
                       {
                         key: "TRANSFERENCIA",
-                        label: "Transferencia Bancaria y SIPAP"
+                        label: "Transferencia, SIPAP y QR"
                       },
-                      { key: "POS_TARJETA", label: "POS y Tarjeta" },
-                      { key: "QR", label: "Pago QR" }
+                      { key: "POS_TARJETA", label: "POS y Tarjeta" }
                     ] as const
                   ).map((m) => {
                     const row = report.cierreCaja.porMetodoPago[m.key] ?? {
@@ -589,18 +650,17 @@ function ReportesContent() {
                     return (
                       <div
                         key={m.key}
-                        className="flex items-center justify-between rounded-xl border border-voxly-border bg-voxly-elevated p-4"
+                        className="rounded-xl border border-voxly-border bg-voxly-elevated p-4"
                       >
-                        <div>
-                          <p className="text-xs font-bold text-voxly-text">
-                            {m.label}
-                          </p>
-                          <p className="text-[11px] text-voxly-muted">
-                            {row.count} pedidos conciliados
-                          </p>
-                        </div>
-                        <p className="font-mono text-sm font-bold text-[#007BFF]">
+                        <p className="text-xs font-bold text-voxly-text">
+                          {m.label}
+                        </p>
+                        <p className="mt-1.5 whitespace-nowrap font-mono text-lg font-bold text-[#007BFF]">
                           {formatGuaranies(row.totalGs)}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-voxly-muted">
+                          {row.count}{" "}
+                          {row.count === 1 ? "pedido conciliado" : "pedidos conciliados"}
                         </p>
                       </div>
                     );
@@ -658,9 +718,21 @@ function ReportesContent() {
                     <p className="text-xs text-voxly-muted">
                       Tiempo Promedio de Aceptación en Caja
                     </p>
-                    <p className="mt-1.5 font-mono text-2xl font-bold text-[#007BFF]">
-                      {report.rendimientoOperativo.promedioAceptacionMinutos}{" "}
-                      min
+                    <p
+                      className={`mt-1.5 font-mono text-2xl font-bold ${
+                        report.rendimientoOperativo.promedioAceptacionMinutos === null
+                          ? "text-voxly-muted"
+                          : "text-[#007BFF]"
+                      }`}
+                    >
+                      {minutosLegibles(
+                        report.rendimientoOperativo.promedioAceptacionMinutos
+                      )}
+                    </p>
+                    <p className="mt-1 text-[11px] text-voxly-muted">
+                      {report.rendimientoOperativo.promedioAceptacionMinutos === null
+                        ? "Todavía no hay pedidos aceptados en este período."
+                        : `Medido en ${report.rendimientoOperativo.pedidosMedidosCaja ?? 0} pedidos.`}
                     </p>
                   </div>
 
@@ -668,8 +740,21 @@ function ReportesContent() {
                     <p className="text-xs text-voxly-muted">
                       Tiempo Promedio de Preparación en Cocina
                     </p>
-                    <p className="mt-1.5 font-mono text-2xl font-bold text-[#007BFF]">
-                      {report.rendimientoOperativo.promedioCocinaMinutos} min
+                    <p
+                      className={`mt-1.5 font-mono text-2xl font-bold ${
+                        report.rendimientoOperativo.promedioCocinaMinutos === null
+                          ? "text-voxly-muted"
+                          : "text-[#007BFF]"
+                      }`}
+                    >
+                      {minutosLegibles(
+                        report.rendimientoOperativo.promedioCocinaMinutos
+                      )}
+                    </p>
+                    <p className="mt-1 text-[11px] text-voxly-muted">
+                      {report.rendimientoOperativo.promedioCocinaMinutos === null
+                        ? "Todavía no hay pedidos terminados en cocina en este período."
+                        : `Medido en ${report.rendimientoOperativo.pedidosMedidosCocina ?? 0} pedidos.`}
                     </p>
                   </div>
                 </div>
@@ -706,7 +791,7 @@ function ReportesContent() {
                     </thead>
                     <tbody className="divide-y divide-voxly-border">
                       {report.rankingProductos.map((item, idx) => (
-                        <tr key={item.nombre}>
+                        <tr key={`${item.nombre}-${idx}`}>
                           <td className="py-3 pr-4 font-mono font-bold text-[#007BFF]">
                             0{idx + 1}
                           </td>
@@ -881,17 +966,28 @@ function ReportesContent() {
         <section className="print-only bg-white text-slate-900">
           {/* Membrete Formal */}
           <div className="flex items-start justify-between border-b-2 border-slate-900 pb-4">
+            <div className="flex items-start gap-4">
+            {logoRestaurante && (
+              <img
+                src={logoRestaurante}
+                alt={`Logo de ${report.organizacion?.nombre ?? "el restaurante"}`}
+                className="h-16 w-16 object-contain"
+              />
+            )}
             <div>
               <p className="text-xs font-bold uppercase tracking-widest text-[#007BFF]">
-                VOXLY • SISTEMA DE GESTIÓN Y CONCILIACIÓN GASTRONÓMICA
+                {report.organizacion?.nombre
+                  ? `${report.organizacion.nombre} • Reporte generado con Voxly`
+                  : "VOXLY • SISTEMA DE GESTIÓN Y CONCILIACIÓN GASTRONÓMICA"}
               </p>
               <h1 className="mt-1 text-2xl font-extrabold text-slate-900">
                 Reporte Ejecutivo de Ventas y Conciliación Digital
               </h1>
               <p className="mt-1 text-xs text-slate-600">
                 Sucursal: <strong>{activeBranchName}</strong> • Período:{" "}
-                <strong>{preset}</strong>
+                <strong>{etiquetaPeriodo(report)}</strong>
               </p>
+            </div>
             </div>
             <div className="text-right font-mono text-xs text-slate-700">
               <p>
@@ -996,10 +1092,9 @@ function ReportesContent() {
                       { key: "EFECTIVO", label: "Efectivo Cobrado" },
                       {
                         key: "TRANSFERENCIA",
-                        label: "Transferencia Bancaria y SIPAP"
+                        label: "Transferencia, SIPAP y QR"
                       },
-                      { key: "POS_TARJETA", label: "POS y Tarjeta" },
-                      { key: "QR", label: "Pago QR" }
+                      { key: "POS_TARJETA", label: "POS y Tarjeta" }
                     ] as const
                   ).map((m) => {
                     const row = report.cierreCaja.porMetodoPago[m.key] ?? {

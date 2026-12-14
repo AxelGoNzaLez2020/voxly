@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voxly · Pulpi animado</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Poppins:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #0D1117; --muted: #5B6472; --line: #E4E8EE; --surface: #F4F6F9;
+    --b1: #2D7BFF; --b2: #2EE6D6; --b3: #3DF0A0;
+    --grad: linear-gradient(90deg, #2d7bff 0%, #2eb7e6 45%, #2ee6d6 70%, #3df0a0 100%);
+    --display: "Poppins", system-ui, sans-serif; --body: "Inter", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font: 400 16px/1.55 var(--body); color: var(--ink); background: #fff; -webkit-font-smoothing: antialiased; }
+  p { margin: 0; }
+  .hero { position: relative; height: 900px; overflow: hidden; background: #fff; isolation: isolate; }
+  .hero + .hero { border-top: 1px dashed #d5dae2; }
+  .hero > canvas { position: absolute; inset: 72px 0 0; width: 100%; height: calc(100% - 72px); z-index: 0; pointer-events: none; }
+
+  /* barra */
+  .nav { position: absolute; z-index: 5; top: 0; left: 0; right: 0; height: 72px; display: flex; align-items: center; justify-content: space-between; padding: 0 80px; }
+  .nav__logo img { display: block; height: 28px; }
+  .nav__links { display: flex; gap: 32px; font: 500 15px/1 var(--body); }
+  .nav__links span { display: inline-flex; align-items: center; gap: 6px; }
+  .nav__cta { display: inline-flex; align-items: center; gap: 8px; font: 600 15px/1 var(--body); }
+  .nav__cta svg, .nav__links svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .nav__menu { display: none; }
+
+  /* texto */
+  .c { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: 128px; isolation: isolate; }
+  .c::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 96px; width: 1060px; height: 470px; margin-left: -530px; background: radial-gradient(closest-side, rgb(255 255 255 / .74) 45%, rgb(255 255 255 / .4) 75%, transparent); pointer-events: none; }
+  .pill { display: inline-flex; align-items: center; gap: 9px; padding: 7px 14px; border-radius: 99px; background: #fff; border: 1px solid var(--line); font: 500 13.5px/1 var(--body); box-shadow: 0 2px 10px -4px rgb(13 17 23 / .12); }
+  .pill--sola { background: var(--surface); box-shadow: none; }
+  .vivo { position: relative; width: 8px; height: 8px; border-radius: 50%; background: #18b26b; }
+  .vivo::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid #18b26b; opacity: 0; animation: latido 1.8s ease-out infinite; }
+  @keyframes latido { 0% { transform: scale(.4); opacity: .7; } 100% { transform: scale(1.3); opacity: 0; } }
+  .pill .sep { color: #9aa3b0; }
+  h1 { margin: 22px 0 0; font: 600 76px/1.04 var(--display); letter-spacing: -0.045em; }
+  .gr { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { margin-top: 22px; max-width: 46ch; font-size: 20px; line-height: 1.5; color: #3b4350; }
+  .btns { display: flex; gap: 12px; margin-top: 30px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; height: 48px; padding: 0 26px; border-radius: 10px; font: 600 16px/1 var(--body); }
+  .btn--p { background: var(--ink); color: #fff; }
+  .btn--s { background: #fff; border: 1px solid #cfd5dd; color: var(--ink); }
+  .sub { margin-top: 18px; font-size: 14px; color: var(--muted); }
+  .sub b { font-weight: 500; color: var(--ink); }
+
+  /* avisos sobre la cinta */
+  .avisos { position: absolute; z-index: 3; inset: 0; pointer-events: none; }
+  .av {
+    position: absolute; display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 12px; align-items: center; width: 300px; padding: 12px 14px; border-radius: 16px;
+    background: rgb(255 255 255 / .92); border: 1px solid rgb(13 17 23 / .06); box-shadow: 0 18px 40px -18px rgb(13 17 23 / .32), 0 2px 6px -2px rgb(13 17 23 / .08);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    transition: opacity .6s ease, transform .7s cubic-bezier(.2, .9, .25, 1);
+  }
+  .av.fuera { opacity: 0; transform: translateY(14px) scale(.96); }
+  .av.sale { opacity: 0; transform: translateY(-12px) scale(.97); }
+  .av__ic { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--surface); }
+  .av__ic img { width: 20px; height: 20px; }
+  .av__ic--tel { background: #eaf2ff; color: #1d55c0; }
+  .av__ic--tel svg { width: 18px; height: 18px; }
+  .av__t { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font: 600 14px/1.25 var(--body); }
+  .av__t time { flex: none; font: 500 11.5px/1 var(--body); color: var(--muted); }
+  .av__d { margin-top: 3px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; line-height: 1.35; color: #4a525e; }
+  .chip { flex: none; padding: 3px 8px; border-radius: 99px; font: 600 11px/1.2 var(--body); background: #e8f8f0; color: #0b6b41; }
+  .chip--az { background: #eaf2ff; color: #1d55c0; }
+  .chip--am { background: #fff4e0; color: #8a5300; }
+
+  /* palabra que cambia */
+  .rueda { position: relative; display: inline-block; height: 1.04em; vertical-align: bottom; overflow: hidden; }
+  .rueda > span { display: block; }
+  .rueda__fan { position: absolute; left: 0; right: 0; text-align: left; opacity: .16; filter: blur(.6px); }
+  .rueda__fan--arr { top: -0.82em; }
+  .rueda__fan--ab { top: 0.86em; }
+  .puntos { display: flex; gap: 6px; justify-content: center; margin-top: 18px; }
+  .puntos i { width: 22px; height: 4px; border-radius: 4px; background: #dde2e9; }
+  .puntos i.on { background: var(--grad); }
+  .rueda-w { display: inline-block; min-width: 4.6em; text-align: left; }
+
+  /* oscuro */
+  .hero--osc { background: radial-gradient(60% 50% at 50% 38%, #101a2e 0%, #0B0F17 70%); color: #fff; }
+  .hero--osc .c::before { background: radial-gradient(closest-side, rgb(11 15 23 / .6) 40%, rgb(11 15 23 / .25) 75%, transparent); }
+  .hero--osc .pill { background: rgb(255 255 255 / .06); border-color: rgb(255 255 255 / .14); color: #e6edf5; box-shadow: none; }
+  .hero--osc .lead { color: #b7c1ce; }
+  .hero--osc .sub { color: #8f9aa9; } .hero--osc .sub b { color: #e6edf5; }
+  .hero--osc .btn--p { background: #fff; color: var(--ink); }
+  .hero--osc .btn--s { background: transparent; border-color: rgb(255 255 255 / .28); color: #fff; }
+  .hero--osc .nav { color: #fff; }
+  .hero--osc .av { background: rgb(20 27 40 / .72); border-color: rgb(255 255 255 / .1); box-shadow: 0 18px 40px -18px rgb(0 0 0 / .7); color: #fff; }
+  .hero--osc .av__ic { background: rgb(255 255 255 / .08); }
+  .hero--osc .av__ic--tel { color: #8fb8ff; }
+  .hero--osc .av__d { color: #aab4c2; } .hero--osc .av__t time { color: #8f9aa9; }
+  .hero--osc .chip { background: rgb(61 240 160 / .14); color: #6ff3b8; }
+  .hero--osc .chip--az { background: rgb(45 123 255 / .18); color: #9cc2ff; }
+  .hero--osc .chip--am { background: rgb(255 180 60 / .16); color: #ffc978; }
+
+  /* fotos: una sola sección */
+  body.solo .hero { display: none; }
+  body.solo .hero.visible { display: block; border: 0; }
+
+  /* celular */
+  @media (max-width: 640px) {
+    .hero { height: 844px; }
+    .hero > canvas { inset: 60px 0 0; height: calc(100% - 60px); }
+    .nav { height: 60px; padding: 0 16px 0 20px; }
+    .nav__logo img { height: 24px; }
+    .nav__links { display: none; }
+    .nav__cta { font-size: 14px; margin-left: auto; margin-right: 12px; }
+    .nav__menu { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; border: 1px solid #cfd5dd; }
+    .nav__menu i { display: block; width: 16px; height: 2px; border-radius: 2px; background: currentColor; box-shadow: 0 5px 0 currentColor; transform: translateY(-2.5px); }
+    .c { align-items: flex-start; text-align: left; padding: 92px 24px 0; }
+    .c::before { display: none; }
+    .pill { font-size: 12.5px; padding: 6px 12px; }
+    h1 { margin-top: 18px; font-size: 40px; line-height: 1.06; letter-spacing: -0.04em; }
+    .lead { margin-top: 16px; font-size: 17px; }
+    .btns { flex-direction: column; align-self: stretch; margin-top: 22px; }
+    .btn { width: 100%; }
+    .sub { margin-top: 14px; font-size: 13px; }
+    .av { width: auto; left: 24px !important; right: 24px !important; top: auto !important; margin-left: 0 !important; }
+    .av:nth-child(1) { bottom: 112px; }
+    .av:nth-child(2) { bottom: 36px; }
+    .av:nth-child(3) { display: none; }
+  }
+
+  .c { padding-top: 112px; }
+  .c h1 { margin-top: 0; }
+  .escena { position: absolute; z-index: 3; left: 50%; top: 0; width: 1440px; height: 900px; margin-left: -720px; pointer-events: none; }
+  .escena > svg { position: absolute; inset: 0; width: 1440px; height: 900px; overflow: visible; }
+  .escena .av { transition: none; will-change: transform; }
+  .rotulo { position: absolute; z-index: 6; left: 24px; top: 84px; font: 600 12.5px/1 var(--body); padding: 8px 12px; border-radius: 99px; background: var(--ink); color: #fff; }
+  body.grabar .rotulo { display: none; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<radialGradient id="esf" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="#b8fff6"/><stop offset=".3" stop-color="#3EEBDD"/><stop offset=".65" stop-color="#2CA9F0"/><stop offset="1" stop-color="#1d4fc9"/></radialGradient>
+<radialGradient id="rim" cx=".5" cy="1.05" r=".55"><stop offset="0" stop-color="#3DF0A0" stop-opacity=".9"/><stop offset="1" stop-color="#3DF0A0" stop-opacity="0"/></radialGradient>
+<linearGradient id="tent" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2CA9F0"/><stop offset="1" stop-color="#3DF0A0"/></linearGradient>
+<radialGradient id="esp" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<radialGradient id="ojo" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#2b3a55"/><stop offset="1" stop-color="#080c14"/></radialGradient>
+<linearGradient id="vincha" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a5568"/><stop offset="1" stop-color="#0D1117"/></linearGradient>
+<radialGradient id="copa" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#525d70"/><stop offset=".6" stop-color="#1a2130"/><stop offset="1" stop-color="#05070b"/></radialGradient>
+<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2D7BFF"/><stop offset=".55" stop-color="#2EE6D6"/><stop offset="1" stop-color="#3DF0A0"/></linearGradient>
+<radialGradient id="micG" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#eafffb"/><stop offset=".45" stop-color="#3DF0A0"/><stop offset="1" stop-color="#3DF0A0" stop-opacity="0"/></radialGradient>
+<filter id="sb" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2.4"/></filter>
+</defs></svg>
+
+<section class="hero" id="objetos" data-cinta='{"habla": true, "chispas": true, "cy": 560}' data-pulpo="objetos">
+  <canvas></canvas>
+  <header class="nav">
+    <span class="nav__logo"><img src="../pagina-web-voxly/img/logo-voxly.svg" alt="Voxly"></span>
+    <nav class="nav__links"><span>Producto <svg viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3"/></svg></span><span>Voces</span><span>Plataforma</span><span>Precios</span><span>Preguntas</span></nav>
+    <span class="nav__cta">Pedir una demo <svg viewBox="0 0 12 12"><path d="M1 6h8M4.5 2.5 8 6l-3.5 3.5"/></svg></span>
+    <span class="nav__menu"><i></i></span>
+  </header>
+  <div class="c">
+    <h1>Atendé WhatsApp<br>y llamadas <span class="gr">con IA</span></h1>
+    <p class="lead">Voxly contesta los mensajes y el teléfono de tu negocio las 24 horas, toma pedidos y reservas, y los deja anotados en tu panel.</p>
+    <div class="btns"><span class="btn btn--p">Pedir una demo</span><span class="btn btn--s">Ver precios</span></div>
+    <p class="sub">Planes desde US$ 59 por mes, sin contrato anual.</p>
+  </div>
+  <div class="escena">
+    <svg viewBox="0 0 1440 900" aria-hidden="true"><g class="tents"></g><g transform="translate(330.0 407.2) scale(2.6)"><g class="pp-cuerpo">
+  <path d="M78 160 C70 56 230 56 222 160 Q150 182 78 160 Z" fill="url(#esf)"/>
+  <path d="M78 160 C70 56 230 56 222 160 Q150 182 78 160 Z" fill="url(#rim)" opacity=".6"/>
+  <ellipse cx="118" cy="82" rx="22" ry="12" fill="#fff" opacity=".5" transform="rotate(-25 118 82)"/>
+  <g class="pp-ojos"><ellipse cx="126" cy="128" rx="10" ry="13.5" fill="url(#ojo)"/><circle cx="129.5" cy="123.0" r="4.0" fill="#fff"/><ellipse cx="174" cy="128" rx="10" ry="13.5" fill="url(#ojo)"/><circle cx="177.5" cy="123.0" r="4.0" fill="#fff"/></g>
+  <path class="pp-boca" d="M136 151 Q150 158 164 151 Q150 154 136 151 Z" fill="#0b1220" stroke="#0b1220" stroke-width="3.5" stroke-linejoin="round"/>
+  <ellipse cx="108" cy="148" rx="10" ry="6" fill="#ff7a9a" opacity=".45"/><ellipse cx="192" cy="148" rx="10" ry="6" fill="#ff7a9a" opacity=".45"/>
+  <path d="M76 116 C76 18.319999999999993 224 18.319999999999993 224 116" fill="none" stroke="url(#vincha)" stroke-width="12.0" stroke-linecap="round"/><rect x="62.0" y="90.0" width="28.0" height="52.0" rx="14.0" fill="url(#copa)"/><rect x="81.0" y="95.0" width="9.0" height="42.0" rx="4.5" fill="url(#g)"/><rect x="68.0" y="97.0" width="6.0" height="16.0" rx="3.0" fill="#fff" opacity=".25"/><rect x="210.0" y="90.0" width="28.0" height="52.0" rx="14.0" fill="url(#copa)"/><rect x="210.0" y="95.0" width="9.0" height="42.0" rx="4.5" fill="url(#g)"/><rect x="216.0" y="97.0" width="6.0" height="16.0" rx="3.0" fill="#fff" opacity=".25"/><path d="M224 136.0 C230.0 179.64 211.07999999999998 185.64 191.07999999999998 179.64" fill="none" stroke="#151b26" stroke-width="6.0" stroke-linecap="round"/><circle cx="181.07999999999998" cy="179.64" r="18.0" fill="url(#micG)" class="pp-luz"/><rect x="171.07999999999998" y="171.64" width="20.0" height="16.0" rx="8.0" fill="#151b26"/>
+</g></g><g class="items"><g class="item" data-k="celu"><g class="it-celu"><rect x="-40" y="-72" width="80" height="144" rx="17" fill="#0D1117"/><rect x="-33" y="-60" width="66" height="118" rx="9" fill="#e9f5ef"/>
+<rect x="-14" y="-74" width="28" height="6" rx="3" fill="#0D1117"/>
+<rect x="-27" y="-50" width="40" height="14" rx="7" fill="#fff"/><rect x="-13" y="-30" width="40" height="14" rx="7" fill="#c9f2da"/><rect x="-27" y="-10" width="46" height="14" rx="7" fill="#fff"/>
+<g class="it-nuevo"><rect x="-17" y="12" width="44" height="18" rx="9" fill="#25D366"/><path d="M-8 21 l4 4 l8 -8" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g class="it-escribe"><rect x="-27" y="12" width="34" height="16" rx="8" fill="#fff"/><circle class="d1" cx="-17" cy="20" r="2.6" fill="#9aa3ae"/><circle class="d2" cx="-10" cy="20" r="2.6" fill="#9aa3ae"/><circle class="d3" cx="-3" cy="20" r="2.6" fill="#9aa3ae"/></g>
+<circle cx="26" cy="46" r="8" fill="#25D366"/></g></g><g class="item" data-k="cal"><g class="it-cal"><rect x="-50" y="-48" width="100" height="96" rx="15" fill="#fff" stroke="#0D1117" stroke-width="3"/><path d="M-50 -33 a15 15 0 0 1 15 -15 h70 a15 15 0 0 1 15 15 v9 h-100 z" fill="#ff5a5a"/>
+<rect x="-30" y="-58" width="8" height="18" rx="4" fill="#0D1117"/><rect x="22" y="-58" width="8" height="18" rx="4" fill="#0D1117"/>
+<g fill="#dfe5ec"><circle cx="-27" cy="0" r="6"/><circle cx="0" cy="0" r="6"/><circle cx="27" cy="0" r="6"/><circle cx="-27" cy="23" r="6"/><circle cx="27" cy="23" r="6"/></g>
+<g class="it-check"><circle cx="0" cy="23" r="12" fill="#2D7BFF"/><path d="M-6 23 l4 4.5 l8 -9" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></g></g></g><g class="item" data-k="ticket"><g class="it-ticket"><path d="M-46 -62 h92 v116 l-11.5 8 l-11.5 -8 l-11.5 8 l-11.5 -8 l-11.5 8 l-11.5 -8 l-11.5 8 l-11.5 -8 z" fill="#fff" stroke="#0D1117" stroke-width="3"/>
+<rect x="-32" y="-48" width="42" height="9" rx="4.5" fill="#0D1117"/>
+<path class="it-l1" d="M-32 -24 h62" stroke="#9aa3ae" stroke-width="6" stroke-linecap="round"/><path class="it-l2" d="M-32 -9 h46" stroke="#9aa3ae" stroke-width="6" stroke-linecap="round"/><path class="it-l3" d="M-32 6 h56" stroke="#9aa3ae" stroke-width="6" stroke-linecap="round"/>
+<g class="it-chip"><rect x="-32" y="20" width="52" height="18" rx="9" fill="#3DF0A0"/><path d="M-24 29 l3.5 3.5 l6.5 -7" fill="none" stroke="#0b4d33" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g></g></g><g class="item" data-k="tel"><g class="it-tel"><g class="it-ondas" fill="none" stroke-width="5" stroke-linecap="round"><path class="o1" d="M64 -18 q10 18 0 36" stroke="#2EE6D6"/><path class="o2" d="M78 -30 q18 30 0 60" stroke="#2EE6D6"/><path class="o3" d="M-64 -18 q-10 18 0 36" stroke="#2D7BFF"/><path class="o4" d="M-78 -30 q-18 30 0 60" stroke="#2D7BFF"/></g>
+<g class="it-auri"><circle r="54" fill="#fff" stroke="#0D1117" stroke-width="3"/><circle r="42" fill="#eaf2ff"/>
+<path transform="translate(-21 -21) scale(1.75)" d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" fill="none" stroke="#1d55c0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g></g></g></g></svg>
+    
+  </div>
+  <span class="rotulo">Pulpi con objetos</span>
+</section>
+
+<section class="hero" id="avisos" data-cinta='{"habla": true, "chispas": true, "cy": 560}' data-pulpo="avisos">
+  <canvas></canvas>
+  <header class="nav">
+    <span class="nav__logo"><img src="../pagina-web-voxly/img/logo-voxly.svg" alt="Voxly"></span>
+    <nav class="nav__links"><span>Producto <svg viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3"/></svg></span><span>Voces</span><span>Plataforma</span><span>Precios</span><span>Preguntas</span></nav>
+    <span class="nav__cta">Pedir una demo <svg viewBox="0 0 12 12"><path d="M1 6h8M4.5 2.5 8 6l-3.5 3.5"/></svg></span>
+    <span class="nav__menu"><i></i></span>
+  </header>
+  <div class="c">
+    <h1>Atendé WhatsApp<br>y llamadas <span class="gr">con IA</span></h1>
+    <p class="lead">Voxly contesta los mensajes y el teléfono de tu negocio las 24 horas, toma pedidos y reservas, y los deja anotados en tu panel.</p>
+    <div class="btns"><span class="btn btn--p">Pedir una demo</span><span class="btn btn--s">Ver precios</span></div>
+    <p class="sub">Planes desde US$ 59 por mes, sin contrato anual.</p>
+  </div>
+  <div class="escena">
+    <svg viewBox="0 0 1440 900" aria-hidden="true"><g class="tents"></g><g transform="translate(330.0 407.2) scale(2.6)"><g class="pp-cuerpo">
+  <path d="M78 160 C70 56 230 56 222 160 Q150 182 78 160 Z" fill="url(#esf)"/>
+  <path d="M78 160 C70 56 230 56 222 160 Q150 182 78 160 Z" fill="url(#rim)" opacity=".6"/>
+  <ellipse cx="118" cy="82" rx="22" ry="12" fill="#fff" opacity=".5" transform="rotate(-25 118 82)"/>
+  <g class="pp-ojos"><ellipse cx="126" cy="128" rx="10" ry="13.5" fill="url(#ojo)"/><circle cx="129.5" cy="123.0" r="4.0" fill="#fff"/><ellipse cx="174" cy="128" rx="10" ry="13.5" fill="url(#ojo)"/><circle cx="177.5" cy="123.0" r="4.0" fill="#fff"/></g>
+  <path class="pp-boca" d="M136 151 Q150 158 164 151 Q150 154 136 151 Z" fill="#0b1220" stroke="#0b1220" stroke-width="3.5" stroke-linejoin="round"/>
+  <ellipse cx="108" cy="148" rx="10" ry="6" fill="#ff7a9a" opacity=".45"/><ellipse cx="192" cy="148" rx="10" ry="6" fill="#ff7a9a" opacity=".45"/>
+  <path d="M76 116 C76 18.319999999999993 224 18.319999999999993 224 116" fill="none" stroke="url(#vincha)" stroke-width="12.0" stroke-linecap="round"/><rect x="62.0" y="90.0" width="28.0" height="52.0" rx="14.0" fill="url(#copa)"/><rect x="81.0" y="95.0" width="9.0" height="42.0" rx="4.5" fill="url(#g)"/><rect x="68.0" y="97.0" width="6.0" height="16.0" rx="3.0" fill="#fff" opacity=".25"/><rect x="210.0" y="90.0" width="28.0" height="52.0" rx="14.0" fill="url(#copa)"/><rect x="210.0" y="95.0" width="9.0" height="42.0" rx="4.5" fill="url(#g)"/><rect x="216.0" y="97.0" width="6.0" height="16.0" rx="3.0" fill="#fff" opacity=".25"/><path d="M224 136.0 C230.0 179.64 211.07999999999998 185.64 191.07999999999998 179.64" fill="none" stroke="#151b26" stroke-width="6.0" stroke-linecap="round"/><circle cx="181.07999999999998" cy="179.64" r="18.0" fill="url(#micG)" class="pp-luz"/><rect x="171.07999999999998" y="171.64" width="20.0" height="16.0" rx="8.0" fill="#151b26"/>
+</g></g><g class="items"></g></svg>
+    <div class="av"></div><div class="av"></div><div class="av"></div><div class="av"></div>
+  </div>
+  <span class="rotulo">Pulpi con avisos</span>
+</section>
+<script>
+(() => { const v = new URLSearchParams(location.search).get('v'); if (v) { document.body.classList.add('solo'); document.getElementById(v).classList.add('visible'); }
+  if (new URLSearchParams(location.search).has('grabar')) document.body.classList.add('grabar'); })();
+</script>
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const solo = params.get('s');
+  const foto = !!solo; // en las fotos todo queda en un cuadro fijo y lindo
+  if (solo) { document.body.classList.add('solo'); document.getElementById(solo).classList.add('visible'); }
+
+  // ---------- la cinta (la misma forma que la del sitio: 24 líneas que giran), con dos agregados:
+  // "habla": unos bultos que viajan por la cinta, como una voz; "chispas": puntos de luz que corren por las líneas
+  const P = 1440, STEP = 16, N = 24, W = 70, BOX = 540, SPEED = P / 34000;
+  const w = (x) => (2 * Math.PI * x) / P;
+  const C = (x) => 270 + 92 * Math.sin(w(x) + 0.6) + 22 * Math.sin(w(x) * 2 - 0.4);
+  const giro = (x) => Math.cos(w(x) + 1.1);
+  const tw = (x) => 9 * Math.sin(w(x) * 2);
+  const STOPS = [[0, '#2d7bff'], [0.3, '#5fa8ff'], [0.55, '#2ee6d6'], [0.78, '#3df0a0'], [1, '#2d7bff']];
+  // la voz: ráfagas que viajan de izquierda a derecha
+  const voz = (X, t) => {
+    const u = t * 0.0016 - X / 520;
+    const rafaga = Math.max(0, Math.sin(u * 0.9)) ** 2;
+    return rafaga * (0.55 + 0.45 * Math.sin(u * 5.3)) * (0.7 + 0.3 * Math.sin(u * 11.7));
+  };
+  const chispas = Array.from({ length: 14 }, (_, i) => ({ f: -1 + ((i * 7) % 24) * (2 / 23), v: 0.11 + ((i * 37) % 11) / 90, o: (i * 613) % P }));
+
+  document.querySelectorAll('[data-cinta]').forEach((hero) => {
+    const opt = JSON.parse(hero.dataset.cinta);
+    const cv = hero.querySelector('canvas'), ctx = cv.getContext('2d');
+    let vw = 0, vh = 0, dpr = 1;
+    const size = () => { const r = cv.getBoundingClientRect(); dpr = Math.min(devicePixelRatio || 1, 2); vw = r.width; vh = r.height; cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr); };
+    const movil = () => innerWidth <= 640;
+    const draw = (o, t) => {
+      const s = movil() ? 0.62 : Math.max(vw / P, 1);
+      const cy = (movil() ? 520 : opt.cy) - 72;
+      const top = cy - (BOX * s) / 2, ox = (vw - P * s) / 2;
+      const X0 = Math.floor((o + (-ox) / s) / STEP) * STEP - STEP, X1 = o + (vw - ox) / s + STEP;
+      const sx = (X) => ox + s * (X - o), sy = (y) => top + s * y;
+      const amp = (X) => (opt.habla ? 1 + (opt.fuerte ? 0.75 : 0.5) * voz(X, t) : 1);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, vw, vh);
+      const g0 = Math.floor(o / P) * P - P;
+      const grad = ctx.createLinearGradient(sx(g0), 0, sx(g0 + 4 * P), 0);
+      for (let k = 0; k < 4; k++) for (const [tt, c] of STOPS) grad.addColorStop(Math.min(1, (k + tt) / 4), c);
+      ctx.strokeStyle = grad; ctx.fillStyle = grad;
+      ctx.globalCompositeOperation = opt.oscuro ? 'lighter' : 'source-over';
+      ctx.globalAlpha = opt.oscuro ? 0.16 : 0.14;
+      ctx.beginPath();
+      for (let X = X0; X <= X1; X += STEP) { const y = C(X) - W * amp(X) * giro(X) - tw(X); X === X0 ? ctx.moveTo(sx(X), sy(y)) : ctx.lineTo(sx(X), sy(y)); }
+      for (let X = Math.ceil(X1 / STEP) * STEP; X >= X0; X -= STEP) ctx.lineTo(sx(X), sy(C(X) + W * amp(X) * giro(X) + tw(X)));
+      ctx.closePath(); ctx.fill();
+      for (let k = 0; k < N; k++) {
+        const f = -1 + (2 * k) / (N - 1), edge = Math.abs(f) > 0.9;
+        ctx.globalAlpha = opt.oscuro ? (edge ? 1 : 0.4 + 0.35 * (1 - Math.abs(f))) : (edge ? 0.9 : 0.28 + 0.3 * (1 - Math.abs(f)));
+        ctx.lineWidth = (edge ? 1.6 : 0.9) * s;
+        ctx.beginPath();
+        for (let X = X0; X <= X1; X += STEP) { const y = C(X) + f * (W * amp(X) * giro(X) + tw(X)); X === X0 ? ctx.moveTo(sx(X), sy(y)) : ctx.lineTo(sx(X), sy(y)); }
+        ctx.stroke();
+      }
+      // las chispas: luz que corre por las líneas
+      if (opt.chispas) {
+        ctx.globalCompositeOperation = opt.oscuro ? 'lighter' : 'source-over';
+        for (const c of chispas) {
+          const span = X1 - X0, X = X0 + ((c.o + t * c.v) % span);
+          const y = C(X) + c.f * (W * amp(X) * giro(X) + tw(X));
+          const px = sx(X), py = sy(y), r = 14 * s;
+          const halo = ctx.createRadialGradient(px, py, 0, px, py, r);
+          halo.addColorStop(0, opt.oscuro ? 'rgba(160,255,230,.95)' : 'rgba(46,230,214,.75)');
+          halo.addColorStop(0.35, opt.oscuro ? 'rgba(46,230,214,.35)' : 'rgba(45,123,255,.25)');
+          halo.addColorStop(1, 'rgba(45,123,255,0)');
+          ctx.globalAlpha = 1; ctx.fillStyle = halo;
+          ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px, py, 1.8 * s, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    };
+    // en las fotos el cuadro queda fijo: se vuelve a dibujar si cambia el tamaño o llegan las letras
+    const fijo = () => { size(); if (foto) draw(520, 5200); };
+    fijo(); addEventListener('resize', fijo);
+    if (foto) { if (document.fonts) document.fonts.ready.then(fijo); return; }
+    const t0 = performance.now();
+    const tick = (now) => { const t = now - t0; draw(((t * SPEED) % P), t); requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  });
+
+  // ---------- los avisos: tres lugares, uno cambia cada 2,6 s
+  const TEL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384"/></svg>';
+  const WA = '<img src="../pagina-web-voxly/assets/icons/whatsapp.svg" alt="">';
+  const VX = '<img src="../pagina-web-voxly/img/isotipo.svg" alt="">';
+  const CAL = '<img src="../pagina-web-voxly/assets/icons/google-calendar.svg" alt="">';
+  const AVISOS = [
+    { ic: WA, t: 'Pedido nuevo #128', h: 'ahora', d: '2 pizzas grandes, para retirar', c: 'En caja', k: '' },
+    { ic: TEL, tel: true, t: 'Llamada atendida', h: '1:42', d: 'Reserva para 4, sábado 21:00', c: 'Anotada', k: 'chip--az' },
+    { ic: VX, t: 'Carla pide hablar con vos', h: 'ahora', d: 'Te pasamos el chat de WhatsApp', c: 'Te necesita', k: 'chip--am' },
+    { ic: WA, t: 'Consulta respondida', h: 'ahora', d: '¿Hacen delivery a Km 7? Sí, hasta 23:30', c: 'Listo', k: '' },
+    { ic: CAL, t: 'Reserva confirmada', h: '2 min', d: 'Mesa para 2, hoy 20:30', c: 'En agenda', k: 'chip--az' },
+    { ic: TEL, tel: true, t: 'Pedido por teléfono #129', h: '0:58', d: 'Una milanesa con puré, delivery', c: 'En cocina', k: '' },
+  ];
+  const pinta = (el, a) => {
+    el.innerHTML = `<span class="av__ic${a.tel ? ' av__ic--tel' : ''}">${a.ic}</span><span><span class="av__t">${a.t}<time>${a.h}</time></span><span class="av__d">${a.d}<span class="chip ${a.k}">${a.c}</span></span></span>`;
+  };
+  document.querySelectorAll('[data-avisos]').forEach((box) => {
+    const slots = [...box.children];
+    let next = 0;
+    slots.forEach((el, i) => { pinta(el, AVISOS[i]); next = i + 1; });
+    if (foto) return;
+    let k = 0;
+    setInterval(() => {
+      const el = slots[k % slots.length]; k++;
+      el.classList.add('sale');
+      setTimeout(() => {
+        pinta(el, AVISOS[next % AVISOS.length]); next++;
+        el.classList.remove('sale'); el.classList.add('fuera');
+        requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('fuera')));
+      }, 650);
+    }, 2600);
+  });
+
+  // ---------- la palabra que cambia: pedidos, reservas, llamadas, WhatsApp
+  const PAL = ['WhatsApp', 'pedidos', 'reservas', 'consultas'];
+  const rueda = document.querySelector('[data-rueda]'), puntos = document.querySelectorAll('[data-puntos] i');
+  if (rueda) {
+    let i = 1;
+    const muestra = () => {
+      rueda.innerHTML = `<span class="gr">${PAL[i]}</span>`;
+      puntos.forEach((p, j) => p.classList.toggle('on', j === i));
+    };
+    muestra();
+    if (foto) return;
+    rueda.style.transition = 'opacity .35s, transform .35s';
+    setInterval(() => {
+      rueda.style.opacity = 0; rueda.style.transform = 'translateY(-0.3em)';
+      setTimeout(() => { i = (i + 1) % PAL.length; muestra(); rueda.style.transform = 'translateY(0.3em)'; requestAnimationFrame(() => { rueda.style.opacity = 1; rueda.style.transform = 'none'; }); }, 360);
+    }, 2600);
+  }
+})();
+</script>
+<script>
+(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const now = () => performance.now();
+  const ease = { inC: (x) => x * x * x, outBack: (x) => { const c = 1.6; return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2; }, io: (x) => x < .5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2 };
+  const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+  const TELI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384"/></svg>';
+  const WA = '<img src="../pagina-web-voxly/assets/icons/whatsapp.svg" alt="">', VX = '<img src="../pagina-web-voxly/img/isotipo.svg" alt="">', CAL = '<img src="../pagina-web-voxly/assets/icons/google-calendar.svg" alt="">';
+  const AVISOS = [
+    { ic: WA, t: 'Pedido nuevo #128', h: 'ahora', d: '2 pizzas grandes, para retirar', c: 'En caja', k: '' },
+    { ic: TELI, tel: 1, t: 'Llamada atendida', h: '1:42', d: 'Reserva para 4, sábado 21:00', c: 'Anotada', k: 'chip--az' },
+    { ic: VX, t: 'Carla pide hablar con vos', h: 'ahora', d: 'Te pasamos el chat de WhatsApp', c: 'Te necesita', k: 'chip--am' },
+    { ic: WA, t: 'Consulta respondida', h: 'ahora', d: '¿Hacen delivery a Km 7? Sí, hasta 23:30', c: 'Listo', k: '' },
+    { ic: CAL, t: 'Reserva confirmada', h: '2 min', d: 'Mesa para 2, hoy 20:30', c: 'En agenda', k: 'chip--az' },
+    { ic: TELI, tel: 1, t: 'Pedido por teléfono #129', h: '0:58', d: 'Una milanesa con puré, delivery', c: 'En cocina', k: '' },
+    { ic: WA, t: 'Pedido nuevo #130', h: 'ahora', d: '1 lomito y 2 gaseosas, delivery', c: 'En caja', k: '' },
+    { ic: TELI, tel: 1, t: 'Llamada atendida', h: '2:05', d: 'Consulta por el menú del día', c: 'Respondida', k: '' },
+  ];
+  const pinta = (el, a) => { el.innerHTML = `<span class="av__ic${a.tel ? ' av__ic--tel' : ''}">${a.ic}</span><span><span class="av__t">${a.t}<time>${a.h}</time></span><span class="av__d">${a.d}<span class="chip ${a.k}">${a.c}</span></span></span>`; };
+
+  // tentáculos: base, dos puntos de control y la punta donde va lo que sostiene
+  const T_OBJ = [
+    { b: [610, 960], c1: [560, 840], c2: [440, 850], p: [380, 740], off: [-6, -66], fase: 0 },
+    { b: [570, 980], c1: [470, 920], c2: [300, 940], p: [212, 838], off: [-14, -52], fase: 1.7 },
+    { b: [830, 960], c1: [880, 840], c2: [1000, 850], p: [1060, 740], off: [8, -66], fase: 3.1 },
+    { b: [870, 980], c1: [970, 920], c2: [1140, 940], p: [1230, 838], off: [8, -56], fase: 4.4 },
+  ];
+  const T_AV = [
+    { b: [610, 960], c1: [560, 850], c2: [420, 870], p: [362, 728], off: [-150, -98], fase: 0 },
+    { b: [570, 980], c1: [470, 930], c2: [290, 960], p: [196, 866], off: [-150, -94], fase: 1.7 },
+    { b: [830, 960], c1: [880, 850], c2: [1020, 870], p: [1078, 728], off: [-150, -98], fase: 3.1 },
+    { b: [870, 980], c1: [970, 930], c2: [1150, 960], p: [1244, 866], off: [-150, -94], fase: 4.4 },
+  ];
+  const T_MEDIO = [{ b: [680, 850], c1: [668, 880], c2: [672, 905], p: [676, 935], fase: .6 }, { b: [760, 850], c1: [772, 880], c2: [768, 905], p: [764, 935], fase: 2.4 }];
+
+  document.querySelectorAll('[data-pulpo]').forEach((sec) => {
+    const modo = sec.dataset.pulpo, svg = sec.querySelector('.escena > svg'), tg = svg.querySelector('.tents');
+    const cuerpo = svg.querySelector('.pp-cuerpo'), ojos = svg.querySelector('.pp-ojos'), boca = svg.querySelector('.pp-boca'), luz = svg.querySelector('.pp-luz');
+    const T = (modo === 'objetos' ? T_OBJ : T_AV).map((t) => ({ ...t }));
+    const all = [...T_MEDIO.map((t) => ({ ...t, w: 40 })), ...T];
+    all.forEach((t) => { t.el = document.createElementNS(NS, 'path'); t.el.setAttribute('fill', 'none'); t.el.setAttribute('stroke', 'url(#tent)'); t.el.setAttribute('stroke-width', t.w || 46); t.el.setAttribute('stroke-linecap', 'round'); tg.appendChild(t.el); });
+    const items = modo === 'objetos' ? [...svg.querySelectorAll('.item')] : [...sec.querySelectorAll('.escena .av')];
+    let nextAv = 0;
+    if (modo === 'avisos') items.forEach((el) => pinta(el, AVISOS[nextAv++ % AVISOS.length]));
+    const q = (s) => svg.querySelector(s);
+    const P = { nuevo: q('.it-nuevo'), escribe: q('.it-escribe'), dots: [q('.d1'), q('.d2'), q('.d3')], check: q('.it-check'), lines: [q('.it-l1'), q('.it-l2'), q('.it-l3')], chip: q('.it-chip'), auri: q('.it-auri'), ondas: [...svg.querySelectorAll('.it-ondas path')] };
+
+    const t0 = now();
+    const CICLO = modo === 'objetos' ? 2600 : 2900; // cada cuánto le toca a otro tentáculo
+    let parpadeo = 1800;
+
+    const frame = () => {
+      const t = now() - t0, s = t / 1000;
+      const turno = Math.floor(t / CICLO), k = t % CICLO, act = turno % T.length;
+      let mira = [0, 0], habla = 0;
+
+      all.forEach((tt, i) => {
+        const esAct = T.includes(tt) && T.indexOf(tt) === act;
+        // vaivén suave de siempre
+        const w1 = Math.sin(s * 1.6 + tt.fase), w2 = Math.sin(s * 2.3 + tt.fase * 1.3);
+        let dx = 10 * w1, dy = 8 * w2, lift = 0, baja = 0;
+        if (esAct && modo === 'objetos') {
+          // levanta lo que tiene y lo muestra
+          lift = Math.sin(clamp(k / 1300) * Math.PI) * 26;
+        }
+        if (esAct && modo === 'avisos') {
+          // baja, cambia el aviso y lo trae de vuelta
+          if (k < 520) baja = ease.inC(k / 520) * 330;
+          else if (k < 1320) baja = (1 - ease.outBack((k - 520) / 800)) * 330;
+          if (k >= 520 && !tt.cambiado) { pinta(items[act], AVISOS[nextAv++ % AVISOS.length]); tt.cambiado = true; }
+          if (k < 520) tt.cambiado = false;
+          habla = k > 900 && k < 2200 ? 1 : 0;
+        }
+        if (esAct && modo === 'objetos') habla = k > 300 && k < 1700 ? 1 : 0;
+        const px = tt.p[0] + dx, py = tt.p[1] + dy - lift + baja;
+        const c2x = tt.c2[0] + dx * .6, c2y = tt.c2[1] + dy * .5 - lift * .6 + baja * .8;
+        const c1x = tt.c1[0] + dx * .25, c1y = tt.c1[1] + dy * .2 + baja * .3;
+        tt.el.setAttribute('d', `M${tt.b[0]} ${tt.b[1]} C${c1x} ${c1y} ${c2x} ${c2y} ${px} ${py}`);
+        const idx = T.indexOf(tt);
+        if (idx < 0) return;
+        const ang = Math.atan2(py - c2y, px - c2x) * 180 / Math.PI + 90; // inclinación de la punta
+        const el = items[idx];
+        if (modo === 'objetos') {
+          const rot = clamp(ang, -40, 40) * .35 + (idx % 2 ? -6 : 6);
+          el.setAttribute('transform', `translate(${px + tt.off[0]} ${py + tt.off[1]}) rotate(${rot})`);
+        } else {
+          const rot = clamp(ang, -40, 40) * .045;
+          el.style.transform = `translate(${px + tt.off[0]}px, ${py + tt.off[1]}px) rotate(${rot}deg)`;
+          el.style.left = '0'; el.style.top = '0';
+        }
+        if (esAct) mira = [clamp((px - 720) / 60, -6, 6), clamp((py - 720) / 60, -3, 4)];
+      });
+
+      // lo que hace cada objeto cuando le toca
+      if (modo === 'objetos') {
+        const kk = (i) => (act === i ? k : -1);
+        // celular: escribiendo... y llega el mensaje con el visto
+        const kc = kk(0);
+        const escr = kc >= 0 && kc < 900, nuevo = kc >= 900 ? ease.outBack(clamp((kc - 900) / 350)) : (kc < 0 ? 1 : 0);
+        P.escribe.style.opacity = escr ? 1 : 0;
+        P.dots.forEach((d, i) => d.setAttribute('cy', 20 - (escr ? Math.max(0, Math.sin(s * 9 - i * .8)) * 3 : 0)));
+        P.nuevo.setAttribute('transform', `translate(5 21) scale(${nuevo}) translate(-5 -21)`);
+        items[0].querySelector('.it-celu').setAttribute('transform', kc >= 0 && kc < 500 ? `rotate(${Math.sin(s * 60) * 3})` : '');
+        // calendario: el visto aparece
+        const kl = kk(1), chk = kl >= 0 ? ease.outBack(clamp((kl - 450) / 380)) : 1;
+        P.check.setAttribute('transform', `translate(0 23) scale(${chk}) translate(0 -23)`);
+        // ticket: se escribe línea por línea y pasa a caja
+        const kt = kk(2);
+        P.lines.forEach((l, i) => { const L = [62, 46, 56][i]; const f = kt >= 0 ? clamp((kt - 200 - i * 260) / 260) : 1; l.setAttribute('stroke-dasharray', `${L * f + .01} 200`); });
+        P.chip.setAttribute('transform', `translate(-6 29) scale(${kt >= 0 ? ease.outBack(clamp((kt - 1050) / 350)) : 1}) translate(6 -29)`);
+        // teléfono: suena y salen las ondas
+        const kp = kk(3), suena = kp >= 0 && kp < 1500;
+        P.auri.setAttribute('transform', suena ? `rotate(${Math.sin(s * 42) * 9 * (kp < 1200 ? 1 : 0)})` : '');
+        P.ondas.forEach((o, i) => o.style.opacity = suena ? clamp(Math.sin(s * 7 - (i % 2) * 1.2) * .5 + .5) : .25);
+      }
+
+      // cuerpo: flota y respira
+      const bob = Math.sin(s * 1.9) * 7, sq = Math.sin(s * 3.8) * .012;
+      cuerpo.setAttribute('transform', `translate(0 ${bob}) translate(150 172) scale(${1 + sq} ${1 - sq}) translate(-150 -172)`);
+      // ojos: parpadea y mira lo que está mostrando
+      const pb = (t % 4200) > 4050 ? Math.abs(((t % 4200) - 4125) / 75) : 1;
+      ojos.setAttribute('transform', `translate(${mira[0]} ${mira[1]}) translate(150 128) scale(1 ${Math.max(.1, pb)}) translate(-150 -128)`);
+      // boca: habla cuando muestra algo
+      const ab = habla ? (.45 + .55 * Math.abs(Math.sin(s * 11))) : 0;
+      boca.setAttribute('d', `M136 ${151 - ab * 2} Q150 ${158 + ab * 12} 164 ${151 - ab * 2} Q150 ${154 - ab * 1} 136 ${151 - ab * 2} Z`);
+      luz.style.opacity = habla ? .55 + .45 * Math.abs(Math.sin(s * 11)) : .35 + .2 * Math.sin(s * 3);
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+})();
+</script>
+</body>
+</html>

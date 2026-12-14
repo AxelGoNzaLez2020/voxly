@@ -27,6 +27,8 @@ export interface WhatsAppCreateInstanceResult {
   readonly instanceName: string;
   readonly status: WhatsAppNormalizedStatus;
   readonly qrBase64: string | null;
+  readonly errorCode: WhatsAppStatusErrorCode | null;
+  readonly errorMessage: string | null;
 }
 
 export interface WhatsAppQrCodeResult {
@@ -34,6 +36,8 @@ export interface WhatsAppQrCodeResult {
   readonly status: WhatsAppNormalizedStatus;
   readonly qrBase64: string | null;
   readonly pairingCode: string | null;
+  readonly errorCode: WhatsAppStatusErrorCode | null;
+  readonly errorMessage: string | null;
 }
 
 export interface WhatsAppSendTextRequest {
@@ -49,10 +53,24 @@ export interface WhatsAppSendResult {
   readonly timestampIso: string;
 }
 
+/**
+ * Motivo opaco y seguro (sin URLs, headers ni tokens) cuando no se pudo confirmar
+ * el estado real de la instancia con el proveedor.
+ */
+export type WhatsAppStatusErrorCode =
+  | "PROVEEDOR_NO_DISPONIBLE"
+  | "CREDENCIALES_INVALIDAS"
+  | "INSTANCIA_INEXISTENTE"
+  | "RESPUESTA_INVALIDA";
+
 export interface WhatsAppInstanceStatus {
   readonly instanceName: string;
   readonly state: WhatsAppConnectionState;
   readonly normalizedStatus: WhatsAppNormalizedStatus;
+  /** true si el estado fue confirmado por el proveedor (no es una suposición). */
+  readonly verified: boolean;
+  readonly errorCode: WhatsAppStatusErrorCode | null;
+  readonly errorMessage: string | null;
 }
 
 export interface WhatsAppDownloadedMedia {
@@ -104,6 +122,14 @@ export interface WhatsAppProvider {
     instanceName: string,
     to: string,
     fileUrlOrBase64: string,
+    fileName: string,
+    caption?: string
+  ): Promise<WhatsAppSendResult>;
+  sendImage(
+    instanceName: string,
+    to: string,
+    imageUrlOrBase64: string,
+    mimeType: string,
     fileName: string,
     caption?: string
   ): Promise<WhatsAppSendResult>;

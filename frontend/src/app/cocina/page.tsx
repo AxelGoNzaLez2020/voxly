@@ -4,6 +4,7 @@ import React, { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { VoxlyLogo } from "../../components/VoxlyLogo";
+import { resolverUrlArchivo } from "../../lib/panel-session";
 import { API_BASE_URL } from "../../lib/session";
 
 /**
@@ -75,6 +76,8 @@ function CocinaKdsContent() {
     id: string;
     nombre: string;
     codigoAcceso: string | null;
+    restauranteNombre?: string;
+    logoUrl?: string | null;
   } | null>(null);
   const [sessionRole, setSessionRole] = useState<string>("DUENO");
   const [comandas, setComandas] = useState<CocinaKdsOrderDto[]>([]);
@@ -111,7 +114,13 @@ function CocinaKdsContent() {
 
       const data = (await res.json()) as {
         sessionRole?: string;
-        sucursal: { id: string; nombre: string; codigoAcceso: string | null };
+        sucursal: {
+          id: string;
+          nombre: string;
+          codigoAcceso: string | null;
+          restauranteNombre?: string;
+          logoUrl?: string | null;
+        };
         pedidos: CocinaKdsOrderDto[];
       };
       if (data.sessionRole) setSessionRole(data.sessionRole);
@@ -144,7 +153,12 @@ function CocinaKdsContent() {
     es.addEventListener("pedido:cancelado_en_cocina", (evt: MessageEvent) => {
       playKitchenCancelSiren();
       try {
-        const parsed = JSON.parse(evt.data) as {
+        const raw = JSON.parse(evt.data) as {
+          data?: {
+            pedidoId?: string;
+            numeroDiario?: number;
+            motivoCancelacion?: string;
+          };
           payload?: {
             pedidoId?: string;
             numeroDiario?: number;
@@ -152,6 +166,8 @@ function CocinaKdsContent() {
           };
           timestamp?: string;
         };
+        // El servidor manda los datos en `data` (antes se leía `payload` y la alerta no aparecía).
+        const parsed = { payload: raw.data ?? raw.payload, timestamp: raw.timestamp };
         if (parsed.payload?.numeroDiario) {
           setCancelAlerts((prev) => [
             {
@@ -276,6 +292,15 @@ function CocinaKdsContent() {
           )}
 
           <VoxlyLogo variant="dark-bg" className="h-8 w-auto" />
+          {resolverUrlArchivo(sucursal?.logoUrl) ? (
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1 ring-1 ring-white/15">
+              <img
+                src={resolverUrlArchivo(sucursal?.logoUrl) ?? ""}
+                alt={sucursal?.restauranteNombre ?? sucursal?.nombre ?? "Logo"}
+                className="h-full w-full object-contain"
+              />
+            </span>
+          ) : null}
           <div>
             <div className="flex items-center gap-2">
               <span className="h-2.5 w-2.5 animate-ping rounded-full bg-[#007BFF]" />
