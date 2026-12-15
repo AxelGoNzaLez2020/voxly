@@ -240,12 +240,24 @@ html { color-scheme: only light; }
 
   /* barra: al bajar la página se vuelve una píldora flotante oscura (pedido del cliente; js/barra.js pone .is-pill).
      La píldora es el fondo de la barra y pasa 24px las líneas de la página: el logo y el botón siguen en sus líneas. */
-  .nav { transition: background-color .3s var(--ease), border-color .3s var(--ease); }
+  .nav { transition: background-color .6s cubic-bezier(.4, 0, .2, 1), border-color .6s cubic-bezier(.4, 0, .2, 1); }
+  /* el paso de blanco a negro se funde: los colores del texto (registrados para poder animarlos) y los dos logos
+     encimados cambian a la vez que aparece la píldora */
+  @property --ink { syntax: '<color>'; inherits: true; initial-value: #0d1117; }
+  @property --muted { syntax: '<color>'; inherits: true; initial-value: #4d535b; }
+  .nav__bar { transition: --ink .6s cubic-bezier(.4, 0, .2, 1), --muted .6s cubic-bezier(.4, 0, .2, 1), color .6s cubic-bezier(.4, 0, .2, 1); }
+  .nav__logo { position: relative; }
+  .nav__logo img { transition: opacity .6s cubic-bezier(.4, 0, .2, 1); }
+  .nav__logo .nav__logo-claro { display: block !important; position: absolute; left: 0; top: 50%; translate: 0 -50%; opacity: 0; }
+  .nav.is-pill:not(.is-open) .nav__logo .nav__logo-oscuro { display: block !important; opacity: 0; }
+  .nav.is-pill:not(.is-open) .nav__logo .nav__logo-claro { opacity: 1; }
+  /* los enlaces del menú llevan a su sección deslizándose, no de un salto */
+  html { scroll-behavior: smooth; }
   .nav__bar { position: relative; isolation: isolate; }
   .nav__bar::before {
     content: ""; position: absolute; z-index: -1; inset: 8px -24px; border-radius: 999px; pointer-events: none;
     background: rgb(13 17 23 / .95); box-shadow: 0 16px 40px rgb(13 17 23 / .22), inset 0 0 0 1px rgb(255 255 255 / .1);
-    opacity: 0; transform: scale(.985); transition: opacity .3s var(--ease), transform .3s var(--ease);
+    opacity: 0; transform: scale(.97); transition: opacity .6s cubic-bezier(.4, 0, .2, 1), transform .6s cubic-bezier(.4, 0, .2, 1);
   }
   .nav__logo .nav__logo-claro { display: none; }
   .nav.is-pill:not(.is-open) { background: transparent; border-bottom-color: transparent; }
@@ -724,6 +736,34 @@ html { color-scheme: only light; }
   .vx-comp tbody th { width: 34%; font-weight: 500; color: var(--muted); }
   .vx-comp :is(th, td):nth-child(3) { background: rgb(45 123 255 / .05); }
   .vx-comp thead th:nth-child(3) { background: #f3f8ff; }
+
+  /* Pulpi se asoma en la celda vacía de la tabla y señala los planes, con su nube (pedido del cliente) */
+  .vx-comp thead th { vertical-align: bottom; }
+  .vx-comp thead th.vx-comp__pp { z-index: 3; height: 132px; padding: 0; }
+  .vx-ppt { position: absolute; left: 4px; bottom: -1px; width: 150px; }
+  .vx-ppt svg { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(0 8px 12px rgb(13 17 23 / .16)); }
+  .vx-ppt__nube { position: absolute; left: 120px; top: 14px; padding: 9px 14px 10px; border-radius: 16px; background: #fff; color: var(--p-ink);
+    font: 600 15px/1.2 var(--font-text); white-space: nowrap; box-shadow: 0 0 0 1px rgb(13 17 23 / .1), 0 14px 28px -14px rgb(13 17 23 / .4); }
+  .vx-ppt__nube::after { content: ""; position: absolute; left: 18px; bottom: -6px; width: 12px; height: 12px; background: #fff; rotate: 45deg; box-shadow: 1px 1px 0 0 rgb(13 17 23 / .1); }
+  .vx-ppt__nube b { background: linear-gradient(90deg, #2d7bff, #2ee6d6 55%, #3df0a0); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .vx-ppt .ppl-ojos, .vx-ppt .ppl-brillo { transform-box: fill-box; transform-origin: center; }
+  .vx-ppt .ppl-ojos { animation: ppl-parpadeo 5.2s infinite; }
+  .vx-ppt .ppl-brillo { animation: ppl-brillo 4.6s ease-in-out infinite; }
+  .vx-ppt .ppl-cabeza { animation: ppl-espia 3.4s ease-in-out infinite; }
+  .vx-ppt .ppl-toca { transform-origin: 204px 160px; animation: ppl-toca 2.4s ease-in-out infinite; }
+  @keyframes ppl-toca { 0%, 55%, 100% { rotate: 0deg; } 65% { rotate: -7deg; } 75% { rotate: 2deg; } 85% { rotate: -5deg; } }
+  /* al abrir la tabla: se asoma desde abajo y después aparece la nube */
+  .vx-comp[open] .vx-ppt { animation: ppt-sube 700ms cubic-bezier(.34, 1.4, .64, 1) 200ms both; }
+  .vx-comp[open] .vx-ppt__nube { animation: ppt-nube 520ms cubic-bezier(.34, 1.56, .64, 1) 700ms both; transform-origin: 18px 100%; }
+  @keyframes ppt-sube { from { translate: 0 60%; opacity: 0; } }
+  @keyframes ppt-nube { from { scale: .7; opacity: 0; } }
+  @media (max-width: 639px) {
+    .vx-comp thead th.vx-comp__pp { height: 108px; }
+    .vx-ppt { width: 104px; left: 0; }
+    .vx-ppt__nube { left: 82px; top: 8px; padding: 7px 11px 8px; font-size: 13px; }
+    .vx-ppt__nube::after { left: 14px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .vx-ppt *, .vx-comp[open] .vx-ppt, .vx-comp[open] .vx-ppt__nube { animation: none !important; } }
   .vx-comp td.si::before { content: ""; display: inline-block; width: 16px; height: 16px; margin-right: 8px; vertical-align: -3px; border-radius: 50%;
     background: var(--p-ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4.5 8.2 2.3 2.3 4.7-4.9' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% no-repeat; }
   .vx-comp td.no { color: var(--muted); }
@@ -1592,7 +1632,7 @@ html { color-scheme: only light; }
       </div>
       <div class="vx-comp__tabla">
         <table>
-          <thead><tr><th scope="col"><span class="sr-only">Qué incluye</span></th><th scope="col">Start</th><th scope="col">Plus</th><th scope="col">Signature</th></tr></thead>
+          <thead><tr><th scope="col" class="vx-comp__pp"><span class="sr-only">Qué incluye</span><span class="vx-ppt" aria-hidden="true"><svg class="ppl-svg" viewBox="60 28 230 172" aria-hidden="true" focusable="false"><defs><linearGradient id="ppt-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2D7BFF"/><stop offset=".55" stop-color="#2EE6D6"/><stop offset="1" stop-color="#3DF0A0"/></linearGradient><radialGradient id="ppt-esf" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="#b8fff6"/><stop offset=".3" stop-color="#3EEBDD"/><stop offset=".65" stop-color="#2CA9F0"/><stop offset="1" stop-color="#1d4fc9"/></radialGradient><radialGradient id="ppt-rim" cx=".5" cy="1.05" r=".55"><stop offset="0" stop-color="#3DF0A0" stop-opacity=".9"/><stop offset="1" stop-color="#3DF0A0" stop-opacity="0"/></radialGradient><radialGradient id="ppt-ojo" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#2b3a55"/><stop offset="1" stop-color="#080c14"/></radialGradient><linearGradient id="ppt-vincha" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a5568"/><stop offset="1" stop-color="#0D1117"/></linearGradient><radialGradient id="ppt-copa" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#525d70"/><stop offset=".6" stop-color="#1a2130"/><stop offset="1" stop-color="#05070b"/></radialGradient><radialGradient id="ppt-micG" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#eafffb"/><stop offset=".45" stop-color="#3DF0A0"/><stop offset="1" stop-color="#3DF0A0" stop-opacity="0"/></radialGradient><linearGradient id="ppt-tent" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2CA9F0"/><stop offset="1" stop-color="#3DF0A0"/></linearGradient></defs><g class="ppl-cabeza"><path d="M78 160 C70 56 230 56 222 160 Q150 182 78 160 Z" fill="url(#ppt-esf)"/><path d="M78 160 C70 56 230 56 222 160 Q150 182 78 160 Z" fill="url(#ppt-rim)" opacity=".6"/><ellipse cx="118" cy="82" rx="22" ry="12" fill="#fff" opacity=".5" transform="rotate(-25 118 82)"/><ellipse cx="104" cy="150" rx="9" ry="5.5" fill="#ff7a9a" opacity=".5"/><ellipse cx="196" cy="150" rx="9" ry="5.5" fill="#ff7a9a" opacity=".5"/><g class="ppl-ojos"><ellipse cx="126" cy="129" rx="9" ry="12.15" fill="url(#ppt-ojo)"/><circle cx="129.15" cy="124.5" r="3.6" fill="#fff"/><ellipse cx="174" cy="129" rx="9" ry="12.15" fill="url(#ppt-ojo)"/><circle cx="177.15" cy="124.5" r="3.6" fill="#fff"/></g><g fill="none" stroke="#0b1220" stroke-width="4.5" stroke-linecap="round"><path d="M109 123 L84 116 M191 123 L216 116"/><circle cx="126" cy="128" r="17.5" fill="#fff" fill-opacity=".18"/><circle cx="174" cy="128" r="17.5" fill="#fff" fill-opacity=".18"/><path d="M143.5 125 q6.5 -6 13 0"/></g><g class="ppl-brillo"><path d="M114 122 q3 -7 10 -9 M162 122 q3 -7 10 -9" stroke="#fff" stroke-width="2.6" stroke-linecap="round" fill="none"/></g><path d="M112 100 q13 -8 26 -2 M162 98 q13 -6 26 2" fill="none" stroke="#0b1220" stroke-width="3.6" stroke-linecap="round"/><path d="M134 152 Q150 174 166 152 Q150 157 134 152 Z" fill="#0b1220" stroke="#0b1220" stroke-width="2.5" stroke-linejoin="round"/><path d="M141 162 Q150 169 159 162 Q150 159 141 162 Z" fill="#ff7a9a"/><path d="M76 116 C76 18.31 224 18.31 224 116" fill="none" stroke="url(#ppt-vincha)" stroke-width="12.0" stroke-linecap="round"/><rect x="62.0" y="90.0" width="28.0" height="52.0" rx="14.0" fill="url(#ppt-copa)"/><rect x="81.0" y="95.0" width="9.0" height="42.0" rx="4.5" fill="url(#ppt-g)"/><rect x="68.0" y="97.0" width="6.0" height="16.0" rx="3.0" fill="#fff" opacity=".25"/><rect x="210.0" y="90.0" width="28.0" height="52.0" rx="14.0" fill="url(#ppt-copa)"/><rect x="210.0" y="95.0" width="9.0" height="42.0" rx="4.5" fill="url(#ppt-g)"/><rect x="216.0" y="97.0" width="6.0" height="16.0" rx="3.0" fill="#fff" opacity=".25"/><path d="M224 136.0 C230.0 179.64 211.07 185.64 191.07 179.64" fill="none" stroke="#151b26" stroke-width="6.0" stroke-linecap="round"/><circle cx="181.07" cy="179.64" r="18.0" fill="url(#ppt-micG)"/><rect x="171.07" y="171.64" width="20.0" height="16.0" rx="8.0" fill="#151b26"/></g><path d="M96 164 Q78 170 80 190" fill="none" stroke="url(#ppt-tent)" stroke-width="17" stroke-linecap="round"/><g class="ppl-toca"><path d="M204 160 Q246 150 274 128" fill="none" stroke="url(#ppt-tent)" stroke-width="17" stroke-linecap="round"/><circle cx="276" cy="126" r="9" fill="#2CA9F0"/></g></svg></span><span class="vx-ppt__nube" aria-hidden="true">Compará y elegí <b>tu plan</b></span></th><th scope="col">Start</th><th scope="col">Plus</th><th scope="col">Signature</th></tr></thead>
           <tbody>
             <tr><th scope="row">Mensualidad</th><td>US$ 59</td><td>US$ 229</td><td>US$ 549</td></tr>
             <tr><th scope="row">Instalación</th><td>US$ 200, en 2 cuotas</td><td>US$ 300, en 2 cuotas</td><td>US$ 450, en 3 cuotas</td></tr>
