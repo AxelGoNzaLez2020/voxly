@@ -63,6 +63,33 @@ html { color-scheme: only light; }
   /* logo de Voxly en la barra y el pie */
   .nav__logo img { height: 28px; width: auto; display: block; }
   .footer .nav__logo img { height: 40px; }
+  /* menú Producto: seis funciones con su ícono (sin capturas de la app) y la tarjeta de la demo con Pulpi */
+  .vx-mp__lista { grid-column: span 8; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 20px; align-content: start; }
+  .vx-mp__it { display: flex; gap: 14px; align-items: flex-start; padding: 12px; border-radius: 16px; color: inherit; text-decoration: none; transition: background-color .18s ease; }
+  .vx-mp__it:hover, .vx-mp__it:focus-visible { background: #f2f5f9; }
+  .vx-mp__it b { display: block; margin-top: 2px; font: 600 16px/1.3 var(--font-display); }
+  .vx-mp__d { display: block; margin-top: 3px; font-size: 14px; line-height: 1.4; color: #4d535b; }
+  .vx-mp__ic { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 12px; background: linear-gradient(135deg, rgb(45 123 255 / .12), rgb(61 240 160 / .16)); transition: transform .18s ease; }
+  .vx-mp__it:hover .vx-mp__ic { transform: translateY(-2px); }
+  .vx-mp__ic svg { width: 22px; height: 22px; fill: none; stroke: #1a5fe6; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .vx-mp__demo { grid-column: span 4; position: relative; isolation: isolate; display: flex; flex-direction: column; min-height: 240px; padding: 22px; overflow: hidden; border-radius: 20px; background: #0d1117; color: #fff; text-decoration: none; }
+  .vx-mp__demo::before { content: ""; position: absolute; z-index: -1; left: -40px; right: -40px; bottom: -80px; height: 200px; background: radial-gradient(closest-side, rgb(46 230 214 / .35), transparent); }
+  .vx-mp__demo b { font: 600 20px/1.25 var(--font-display); }
+  .vx-mp__dd { max-width: 200px; margin-top: 6px; font-size: 14px; color: #a3a8b0; }
+  .vx-mp__btn { align-self: flex-start; margin-top: 16px; padding: 10px 16px; border-radius: 999px; background: #fff; color: #0d1117; font: 600 14px/1 var(--font-text); transition: transform .18s ease; }
+  .vx-mp__demo:hover .vx-mp__btn { transform: translateY(-1px); }
+  .vx-mp__pp { position: absolute; z-index: -1; right: -10px; bottom: -36px; width: 170px; transition: transform .3s cubic-bezier(.34, 1.4, .64, 1); }
+  .vx-mp__demo:hover .vx-mp__pp { transform: translateY(-6px); }
+  .vx-mp__pp svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .vx-mp__pp .ppl-saluda { transform-origin: 200px 150px; animation: ppl-saludo 2.8s ease-in-out infinite; }
+  .vx-mp__pp .ppl-ojos { transform-box: fill-box; transform-origin: center; animation: ppl-parpadeo 5.2s infinite; }
+  /* tablet apaisada: la lista en una columna al lado de la tarjeta */
+  @media (min-width: 1024px) and (max-width: 1279px) { .vx-mp__lista { grid-template-columns: 1fr; } }
+  /* el menú de celular y tablet: la lista sola, en una columna (la demo ya está en la barra) */
+  .nav.is-open .vx-mp__lista { grid-column: 1 / -1; grid-template-columns: 1fr; gap: 0; }
+  .nav.is-open .vx-mp__it { padding: 10px 0; }
+  .nav.is-open .vx-mp__demo { display: none; }
+  @media (prefers-reduced-motion: reduce) { .vx-mp__pp * { animation: none !important; } }
   .menu-card .panel { --p-h: 200px; }
   .menu-card .panel img { object-position: left top; }
 
@@ -1194,22 +1221,16 @@ html { color-scheme: only light; }
       <div class="nav__item">
         <a class="nav__link" href="#panel">Producto <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
         <div class="nav__menu">
-          <div class="wrap grid">
-            <a class="menu-card span-4" href="#panel">
-              <div class="panel"><img class="frame__img" width="800" height="556" src="img/resumen-800.webp" srcset="img/resumen-800.webp 800w, img/resumen-1400.webp 1400w" sizes="(max-width: 639px) 342px, 420px" alt="Resumen de Voxly con ventas, clientes y llamadas del período" loading="lazy"></div>
-              <span class="t-card">Panel de chats</span>
-              <span class="t-small muted">Cada chat y cada llamada, en un solo lugar</span>
-            </a>
-            <a class="menu-card span-4" href="#pasos">
-              <div class="panel"><img class="frame__img" width="800" height="625" src="img/carta-800.webp" srcset="img/carta-800.webp 800w, img/carta-1400.webp 1400w" sizes="(max-width: 639px) 342px, 420px" alt="Catálogo de Voxly con la carta cargada y el importador con IA" loading="lazy"></div>
-              <span class="t-card">Puesta en marcha</span>
-              <span class="t-small muted">Tu carta, tu WhatsApp y tu voz, en 3 pasos</span>
-            </a>
-            <a class="menu-card span-4" href="#llamadas">
-              <div class="panel"><img class="frame__img" width="800" height="500" src="img/caja-800.webp" srcset="img/caja-800.webp 800w, img/caja-1400.webp 1400w" sizes="(max-width: 639px) 342px, 420px" alt="Terminal de caja con pedidos que llegaron por WhatsApp y por llamada" loading="lazy"></div>
-              <span class="t-card">Llamadas con voz</span>
-              <span class="t-small muted">Atiende el teléfono y anota el pedido</span>
-            </a>
+          <div class="wrap grid vx-mp">
+            <div class="vx-mp__lista">
+              <a class="vx-mp__it" href="#panel"><span class="vx-mp__ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg></span><span><b>Chats con IA</b><span class="vx-mp__d">Responde WhatsApp con tu carta y tus precios</span></span></a>
+              <a class="vx-mp__it" href="#llamadas"><span class="vx-mp__ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span><span><b>Llamadas con voz</b><span class="vx-mp__d">Atiende el teléfono y anota el pedido</span></span></a>
+              <a class="vx-mp__it" href="#plataforma"><span class="vx-mp__ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6M16 12H8M13 16H8"/></svg></span><span><b>Caja y cocina</b><span class="vx-mp__d">Cada pedido llega solo a la caja</span></span></a>
+              <a class="vx-mp__it" href="#llamadas"><span class="vx-mp__ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></span><span><b>Reservas</b><span class="vx-mp__d">Anota la mesa y la confirma</span></span></a>
+              <a class="vx-mp__it" href="#pasos"><span class="vx-mp__ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span><span><b>Carta y precios</b><span class="vx-mp__d">Subís tu carta y Voxly la aprende</span></span></a>
+              <a class="vx-mp__it" href="#panel"><span class="vx-mp__ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/></svg></span><span><b>Reportes</b><span class="vx-mp__d">Ventas, horarios y platos más pedidos</span></span></a>
+            </div>
+            <a class="vx-mp__demo" href="#demo"><b>Mirá Voxly con tu negocio</b><span class="vx-mp__dd">Te armamos una demo con tu carta.</span><span class="vx-mp__btn">Pedir una demo</span><span class="vx-mp__pp" aria-hidden="true"><svg class="ppl-svg" viewBox="20 28 290 272" aria-hidden="true" focusable="false"><defs><linearGradient id="pm3-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2D7BFF"/><stop offset=".55" stop-color="#2EE6D6"/><stop offset="1" stop-color="#3DF0A0"/></linearGradient><radialGradient id="pm3-esf" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="#b8fff6"/><stop offset=".3" stop-color="#3EEBDD"/><stop offset=".65" stop-color="#2CA9F0"/><stop offset="1" stop-color="#1d4fc9"/></radialGradient><radialGradient id="pm3-rim" cx=".5" cy="1.05" r=".55"><stop offset="0" stop-color="#3DF0A0" stop-opacity=".9"/><stop offset="1" stop-color="#3DF0A0" stop-opacity="0"/></radialGradient><radialGradient id="pm3-ojo" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#2b3a55"/><stop offset="1" stop-color="#080c14"/></radialGradient><linearGradient id="pm3-vincha" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a5568"/><stop offset="1" stop-color="#0D1117"/></linearGradient><radialGradient id="pm3-copa" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#525d70"/><stop offset=".6" stop-color="#1a2130"/><stop offset="1" stop-color="#05070b"/></radialGradient><radialGradient id="pm3-micG" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#eafffb"/><stop offset=".45" stop-color="#3DF0A0"/><stop offset="1" stop-color="#3DF0A0" stop-opacity="0"/></radialGradient><linearGradient id="pm3-tent" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2CA9F0"/><stop offset="1" stop-color="#3DF0A0"/></linearGradient></defs><path d="M100 160 Q82.0 228.0 40 236" fill="none" stroke="url(#pm3-tent)" stroke-width="22" stroke-linecap="round"/><path d="M118 160 Q113.0 248.0 84 276" fill="none" stroke="url(#pm3-tent)" stroke-width="22" stroke-linecap="round"/><path d="M138 160 Q148.0 252.0 134 284" fill="none" stroke="url(#pm3-tent)" stroke-width="22" stroke-linecap="round"/><path d="M162 160 Q153.0 252.0 168 284" fill="none" stroke="url(#pm3-tent)" stroke-width="22" stroke-linecap="round"/><path d="M182 160 Q187.0 248.0 216 276" fill="none" stroke="url(#pm3-tent)" stroke-width="22" stroke-linecap="round"/><path d="M200 150 Q246 136 252 84" fill="none" stroke="url(#pm3-tent)" stroke-width="22" stroke-linecap="round"/><circle cx="252" cy="80" r="11" fill="#2CA9F0"/><path d="M78 160 C70 56 230 56 222 160 Q150 182 78 160 Z" fill="url(#pm3-esf)"/><path d="M78 160 C70 56 230 56 222 160 Q150 182 78 160 Z" fill="url(#pm3-rim)" opacity=".6"/><ellipse cx="118" cy="82" rx="22" ry="12" fill="#fff" opacity=".5" transform="rotate(-25 118 82)"/><ellipse cx="104" cy="150" rx="9" ry="5.5" fill="#ff7a9a" opacity=".5"/><ellipse cx="196" cy="150" rx="9" ry="5.5" fill="#ff7a9a" opacity=".5"/><g class="ppl-ojos"><ellipse cx="126" cy="129" rx="9" ry="12.15" fill="url(#pm3-ojo)"/><circle cx="129.15" cy="124.5" r="3.6" fill="#fff"/><ellipse cx="174" cy="129" rx="9" ry="12.15" fill="url(#pm3-ojo)"/><circle cx="177.15" cy="124.5" r="3.6" fill="#fff"/></g><g fill="none" stroke="#0b1220" stroke-width="4.5" stroke-linecap="round"><path d="M109 123 L84 116 M191 123 L216 116"/><circle cx="126" cy="128" r="17.5" fill="#fff" fill-opacity=".18"/><circle cx="174" cy="128" r="17.5" fill="#fff" fill-opacity=".18"/><path d="M143.5 125 q6.5 -6 13 0"/></g><g class="ppl-brillo"><path d="M114 122 q3 -7 10 -9 M162 122 q3 -7 10 -9" stroke="#fff" stroke-width="2.6" stroke-linecap="round" fill="none"/></g><path d="M112 100 q13 -8 26 -2 M162 98 q13 -6 26 2" fill="none" stroke="#0b1220" stroke-width="3.6" stroke-linecap="round"/><path d="M134 152 Q150 174 166 152 Q150 157 134 152 Z" fill="#0b1220" stroke="#0b1220" stroke-width="2.5" stroke-linejoin="round"/><path d="M141 162 Q150 169 159 162 Q150 159 141 162 Z" fill="#ff7a9a"/><path d="M76 116 C76 18.31 224 18.31 224 116" fill="none" stroke="url(#pm3-vincha)" stroke-width="12.0" stroke-linecap="round"/><rect x="62.0" y="90.0" width="28.0" height="52.0" rx="14.0" fill="url(#pm3-copa)"/><rect x="81.0" y="95.0" width="9.0" height="42.0" rx="4.5" fill="url(#pm3-g)"/><rect x="68.0" y="97.0" width="6.0" height="16.0" rx="3.0" fill="#fff" opacity=".25"/><rect x="210.0" y="90.0" width="28.0" height="52.0" rx="14.0" fill="url(#pm3-copa)"/><rect x="210.0" y="95.0" width="9.0" height="42.0" rx="4.5" fill="url(#pm3-g)"/><rect x="216.0" y="97.0" width="6.0" height="16.0" rx="3.0" fill="#fff" opacity=".25"/><path d="M224 136.0 C230.0 179.64 211.07 185.64 191.07 179.64" fill="none" stroke="#151b26" stroke-width="6.0" stroke-linecap="round"/><circle cx="181.07" cy="179.64" r="18.0" fill="url(#pm3-micG)"/><rect x="171.07" y="171.64" width="20.0" height="16.0" rx="8.0" fill="#151b26"/></svg></span></a>
           </div>
         </div>
       </div>
