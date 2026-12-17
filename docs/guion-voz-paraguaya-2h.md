@@ -30,7 +30,8 @@ Este guion es para volver a grabar la voz de Alejandra de modo que **se le note 
 - Aire, ventilador, tele y música **apagados**. Sin gente hablando cerca ni perros ladrando.
 
 **Las sesiones**
-- **4 o 5 sesiones de unos 25 a 30 minutos.** Como mucho 2 por día, para que la voz no se canse.
+- **4 o 5 sesiones de unos 25 a 30 minutos.** La segunda vuelta de las Partes 1 a 7 conviene hacerla otro día: la voz suena distinta y eso le sirve a la copia.
+- Más de 25 a 30 minutos seguidos cansa la voz. Como mucho 2 por día, para que la voz no se canse.
 - Tomar agua entre partes. Si la voz se pone ronca, parar y seguir otro día.
 - Un archivo por parte, con el nombre en orden: `parte-01.m4a`, `parte-02.m4a`…
 
@@ -42,15 +43,16 @@ Este guion es para volver a grabar la voz de Alejandra de modo que **se le note 
 
 | Parte | Tema | Minutos |
 |---|---|---|
-| 1 | Saludos y atención | 8 |
-| 2 | Pedidos con comida paraguaya | 12 |
-| 3 | Precios, números, horarios y direcciones | 10 |
-| 4 | Reservas | 6 |
-| 5 | Delivery y pagos | 6 |
-| 6 | Tono alegre: promos y festejos | 5 |
-| 7 | Tono serio: reclamos y problemas | 6 |
-| 8 | Textos para contar (comidas, recetas, costumbres) | 12 |
-| 9 | Habla libre, sin guion | 55 a 60 |
+| 1 | Saludos y atención | 4 |
+| 2 | Pedidos con comida paraguaya | 7 |
+| 3 | Precios, números, horarios y direcciones | 7 |
+| 4 | Reservas | 3 |
+| 5 | Delivery y pagos | 3 |
+| 6 | Tono alegre: promos y festejos | 2 |
+| 7 | Tono serio: reclamos y problemas | 3 |
+| 8 | Textos para contar (comidas, recetas, costumbres) | 8 |
+| 1 a 8, segunda vuelta | Releer las Partes 1 a 7 otro día, con otro ánimo | 30 |
+| 9 | Habla libre, sin guion (28 temas de 2 a 4 minutos) | 50 a 60 |
 | **Total** | | **unas 2 horas** |
 
 ---
@@ -320,7 +322,7 @@ Leé estos textos **como si le estuvieras contando a alguien**, no como una noti
 
 ---
 
-## Parte 9: Habla libre, sin guion (55 a 60 minutos)
+## Parte 9: Habla libre, sin guion (50 a 60 minutos)
 
 **Esta es la parte más importante.** Acá no hay nada escrito. Para cada tema, **hablá vos sola entre 2 y 4 minutos**, como si le contaras a alguien. Usá tus palabras, tus muletillas y el guaraní que uses normalmente. Si un tema no te inspira, saltalo y hablá de otro.
 
