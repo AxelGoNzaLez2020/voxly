@@ -51,7 +51,7 @@ Este guion es para volver a grabar la voz de Alejandra de modo que **se le note 
 | 6 | Tono alegre: promos y festejos | 2 |
 | 7 | Tono serio: reclamos y problemas | 3 |
 | 8 | Textos para contar (comidas, recetas, costumbres) | 8 |
-| 1 a 8, segunda vuelta | Releer las Partes 1 a 7 otro día, con otro ánimo | 30 |
+| 1 a 7, segunda vuelta | Releer las Partes 1 a 7 otro día, con otro ánimo | 30 |
 | 9 | Habla libre, sin guion (28 temas de 2 a 4 minutos) | 50 a 60 |
 | **Total** | | **unas 2 horas** |
 
