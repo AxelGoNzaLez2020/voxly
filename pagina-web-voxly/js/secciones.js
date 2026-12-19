@@ -516,15 +516,20 @@
         return;
       }
       const v = (n) => String((form.elements[n] && form.elements[n].value) || '').trim();
+      const h = new Date().getHours();
+      const saludo = h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
       const texto = [
-        'Hola, equipo de Voxly. Quisiera solicitar una demo para mi negocio.',
+        `${saludo}, equipo de Voxly. Mi nombre es ${v('nombre')} y me gustaría agendar una demostración de Voxly para mi negocio.`,
         '',
-        `*Nombre:* ${v('nombre')}`,
-        `*Negocio:* ${v('negocio')}`,
-        `*Rubro:* ${v('rubro') || 'Restaurante'}`,
-        `*Email:* ${v('email')}`,
+        '*Datos de contacto*',
+        `• Nombre: ${v('nombre')}`,
+        `• Negocio: ${v('negocio')}`,
+        `• Rubro: ${v('rubro') || 'Restaurante'}`,
+        `• Email: ${v('email')}`,
         '',
-        '¿Podrían indicarme los próximos pasos y los horarios disponibles? Muchas gracias.',
+        '¿Podrían indicarme qué días y horarios tienen disponibles para una reunión de demostración, y cuáles serían los próximos pasos?',
+        '',
+        'Quedo a la espera de su respuesta. Muchas gracias.',
       ].join('\n');
       const url = `https://wa.me/${WA}?text=${encodeURIComponent(texto)}`;
       const w = window.open(url, '_blank');
