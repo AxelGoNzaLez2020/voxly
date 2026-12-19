@@ -688,6 +688,7 @@ function ChatsMonitorContent() {
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           {/* COLUMNA 1: CONVERSACIONES ACTIVAS */}
           <section
+            data-tour="chats-lista"
             className={`voxly-widget flex flex-col rounded-3xl border border-voxly-border bg-voxly-surface p-4 shadow-sm lg:col-span-4 ${
               mobileScreen === "chat" ? "hidden lg:flex" : "flex"
             }`}
@@ -811,6 +812,7 @@ function ChatsMonitorContent() {
 
           {/* COLUMNA 2: CHAT EN VIVO POR WEBSOCKETS */}
           <section
+            data-tour="chats-conversacion"
             className={`voxly-widget flex min-h-[68dvh] flex-col justify-between rounded-3xl border border-voxly-border bg-voxly-surface p-4 shadow-sm lg:col-span-5 ${
               mobileScreen === "list" ? "hidden lg:flex" : "flex"
             }`}
@@ -1047,7 +1049,7 @@ function ChatsMonitorContent() {
           </section>
 
           {/* COLUMNA 3: MEMORIA DEL CLIENTE (Desktop) */}
-          <aside className="voxly-widget hidden rounded-3xl border border-voxly-border bg-voxly-surface p-4 shadow-sm lg:col-span-3 lg:block">
+          <aside data-tour="chats-memoria" className="voxly-widget hidden rounded-3xl border border-voxly-border bg-voxly-surface p-4 shadow-sm lg:col-span-3 lg:block">
             <h2 className="mb-3 text-sm font-bold text-voxly-text">
               Memoria del Cliente
             </h2>

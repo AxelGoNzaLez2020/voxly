@@ -418,6 +418,7 @@ export function LiveNowBar({ sucursalId }: { readonly sucursalId: string }) {
   if (!data) {
     return (
       <section
+        data-tour="en-vivo"
         className="flex items-center gap-2.5 rounded-2xl border border-white/10 bg-[#0B1220] px-4 py-5 text-white shadow-sm"
         aria-label="Actividad en vivo"
       >
@@ -433,6 +434,7 @@ export function LiveNowBar({ sucursalId }: { readonly sucursalId: string }) {
 
   return (
     <section
+      data-tour="en-vivo"
       className="voxly-widget overflow-hidden rounded-2xl border border-white/10 bg-[#0B1220] text-white shadow-sm"
       style={{ animationDelay: "20ms" }}
       aria-label="Actividad en vivo"

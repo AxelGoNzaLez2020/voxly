@@ -569,7 +569,7 @@ function ReservasContent() {
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Selector Día | Semana | Mes | Ajustes */}
-            <div className="inline-flex rounded-2xl border border-voxly-border bg-voxly-surface p-1">
+            <div data-tour="reservas-vistas" className="inline-flex rounded-2xl border border-voxly-border bg-voxly-surface p-1">
               {(
                 [
                   { id: "DIA", label: "Día" },
@@ -623,7 +623,7 @@ function ReservasContent() {
             VISTA 1: AGENDA DIARIA MOBILE-FIRST Y DESKTOP (DÍA)
             ==================================================================== */}
         {activeView === "DIA" && (
-          <div className="space-y-5">
+          <div data-tour="reservas-agenda" className="space-y-5">
             {/* Selector horizontal deslizable de días + Indicador de Ocupación */}
             <div className="voxly-widget flex flex-col justify-between gap-4 rounded-2xl border border-voxly-border bg-voxly-surface p-4 shadow-sm lg:flex-row lg:items-center">
               <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0">
@@ -956,7 +956,7 @@ function ReservasContent() {
             VISTA 2 Y 3: SEMANA Y MES (AGRUPACIÓN CRONOLÓGICA COMPLETA)
             ==================================================================== */}
         {(activeView === "SEMANA" || activeView === "MES") && (
-          <section className="voxly-widget rounded-3xl border border-voxly-border bg-voxly-surface p-6 shadow-sm">
+          <section data-tour="reservas-agenda" className="voxly-widget rounded-3xl border border-voxly-border bg-voxly-surface p-6 shadow-sm">
             <h2 className="text-base font-bold text-voxly-text">
               {activeView === "SEMANA"
                 ? "Vista Semanal de Reservas"
@@ -1291,7 +1291,7 @@ function ReservasContent() {
       <button
         type="button"
         onClick={() => setShowNewModal(true)}
-        className="fixed right-5 bottom-5 z-40 inline-flex min-h-[52px] items-center gap-2 rounded-2xl bg-[#007BFF] px-5 py-3 text-xs font-extrabold text-white shadow-2xl sm:hidden"
+        className="fixed left-5 bottom-5 z-40 inline-flex min-h-[52px] items-center gap-2 rounded-2xl bg-[#007BFF] px-5 py-3 text-xs font-extrabold text-white shadow-2xl sm:hidden"
       >
         <PlusSvgIcon />
         <span>Nueva Reserva</span>

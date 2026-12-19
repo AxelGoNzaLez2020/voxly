@@ -585,7 +585,7 @@ function LlamadasHistoryContent() {
         )}
 
         {/* 5 Mini-KPIs (2x2+1 en móvil, 5 columnas en PC) */}
-        <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <section data-tour="llamadas-kpis" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <div className="voxly-widget rounded-2xl border border-voxly-border bg-voxly-surface p-4 shadow-sm">
             <p className="text-[11px] font-semibold text-voxly-muted">
               Total Llamadas
@@ -640,7 +640,7 @@ function LlamadasHistoryContent() {
         </section>
 
         {/* Barra de Filtros Rápidos */}
-        <section className="voxly-widget space-y-3 rounded-2xl border border-voxly-border bg-voxly-surface p-4 shadow-sm">
+        <section data-tour="llamadas-filtros" className="voxly-widget space-y-3 rounded-2xl border border-voxly-border bg-voxly-surface p-4 shadow-sm">
           <div className="flex flex-wrap items-center gap-2">
             {(
               [
@@ -709,7 +709,7 @@ function LlamadasHistoryContent() {
 
         {/* Listado + Inspector Dividido (PC) / Drawer (Móvil) */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <section className="space-y-3 lg:col-span-6">
+          <section data-tour="llamadas-lista" className="space-y-3 lg:col-span-6">
             {loading ? (
               <div className="flex min-h-[30vh] items-center justify-center">
                 <div className="h-7 w-7 animate-spin rounded-full border-2 border-voxly-border border-t-[#007BFF]" />
@@ -796,7 +796,7 @@ function LlamadasHistoryContent() {
           </section>
 
           {/* Inspector Desktop */}
-          <aside className="voxly-widget hidden rounded-3xl border border-voxly-border bg-voxly-surface p-5 shadow-sm lg:sticky lg:top-20 lg:col-span-6 lg:block lg:self-start">
+          <aside data-tour="llamadas-detalle" className="voxly-widget hidden rounded-3xl border border-voxly-border bg-voxly-surface p-5 shadow-sm lg:sticky lg:top-20 lg:col-span-6 lg:block lg:self-start">
             {selectedCall ? (
               renderInspectorContent(selectedCall)
             ) : (

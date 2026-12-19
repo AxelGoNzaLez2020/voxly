@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { VoxlyLogo } from "./VoxlyLogo";
 import { API_BASE_URL } from "../lib/session";
 import { formatPlanLabel, formatRoleLabel } from "../lib/formatters";
+import { PulpiGuia } from "./pulpi/PulpiGuia";
 import {
   limpiarSesionPanel,
   resolverUrlArchivo,
@@ -608,6 +609,7 @@ export function TenantNavSidebar({
                 <Link
                   key={item.match}
                   href={item.href}
+                  data-tour={`nav-${item.icon}`}
                   className={`flex shrink-0 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold transition ${
                     isActive
                       ? "bg-[#007BFF] text-white shadow-sm"
@@ -628,6 +630,7 @@ export function TenantNavSidebar({
 
             <Link
               href={`/caja${branchQuerySuffix}`}
+              data-tour="terminal"
               className="flex shrink-0 items-center justify-between rounded-xl border border-white/10 bg-[#111827] px-3.5 py-2.5 text-xs font-semibold text-slate-200 transition hover:border-[#007BFF]/60 hover:text-white"
             >
               <span className="flex items-center gap-2.5">
@@ -644,6 +647,7 @@ export function TenantNavSidebar({
 
             <Link
               href={`/cocina${branchQuerySuffix}`}
+              data-tour="terminal"
               className="flex shrink-0 items-center justify-between rounded-xl border border-white/10 bg-[#111827] px-3.5 py-2.5 text-xs font-semibold text-slate-200 transition hover:border-[#007BFF]/60 hover:text-white"
             >
               <span className="flex items-center gap-2.5">
@@ -706,9 +710,14 @@ export function TenantNavSidebar({
         </header>
 
         <main className="flex-1 p-5 sm:p-8">
-          <div className="mx-auto max-w-6xl">{children}</div>
+          <div className="voxly-pagina-entra mx-auto max-w-6xl">{children}</div>
         </main>
       </div>
+
+      <PulpiGuia
+        sucursalId={selectedSucursalId}
+        consultaSucursal={branchQuerySuffix}
+      />
     </div>
   );
 }
