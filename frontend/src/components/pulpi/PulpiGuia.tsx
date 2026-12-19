@@ -684,6 +684,27 @@ interface Aviso {
 // Sobrevive al cambio de pantalla (cada pantalla vuelve a montar el menú lateral).
 let ultimoEnVivo: { readonly sucursal: string; readonly datos: EnVivo } | null = null;
 let siguienteAvisoId = 1;
+
+/**
+ * Cuando el panel guarda algo (carta, horarios, voz…), Pulpi revisa los pasos enseguida en vez de
+ * esperar a la próxima consulta. Se envuelve fetch una sola vez y se avisa con un evento.
+ */
+const EVENTO_REVISAR = "voxly:pulpi-revisar";
+let fetchVigilado = false;
+function vigilarGuardados(): void {
+  if (fetchVigilado || typeof window === "undefined") return;
+  fetchVigilado = true;
+  const original = window.fetch.bind(window);
+  window.fetch = async (entrada: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const res = await original(entrada, init);
+    const metodo = (init?.method ?? (entrada instanceof Request ? entrada.method : "GET")).toUpperCase();
+    const url = typeof entrada === "string" ? entrada : entrada instanceof URL ? entrada.href : entrada.url;
+    if (res.ok && metodo !== "GET" && url.includes(`${API_BASE_URL}/`)) {
+      window.dispatchEvent(new Event(EVENTO_REVISAR));
+    }
+    return res;
+  };
+}
 const DURACION_AVISO = 9000;
 
 function TarjetaAviso({ aviso, onCerrar }: { readonly aviso: Aviso; readonly onCerrar: (id: number) => void }) {
@@ -941,8 +962,16 @@ export function PulpiGuia({
       }
     };
 
-    const primera = window.setTimeout(() => void consultar(), 2500);
-    const intervalo = window.setInterval(() => void consultar(), 20000);
+    const primera = window.setTimeout(() => void consultar(), 1200);
+    const intervalo = window.setInterval(() => void consultar(), 15000);
+    // Algo se guardó en el panel: revisa ya (con un respiro para que la base termine de escribir).
+    vigilarGuardados();
+    let tras: number | undefined;
+    const alGuardar = () => {
+      window.clearTimeout(tras);
+      tras = window.setTimeout(() => void consultar(), 250);
+    };
+    window.addEventListener(EVENTO_REVISAR, alGuardar);
     // Al volver a la pestaña (por ejemplo, después de escanear el QR), revisa enseguida.
     const alVolver = () => {
       if (document.visibilityState === "visible") void consultar();
@@ -953,6 +982,8 @@ export function PulpiGuia({
       window.clearTimeout(primera);
       window.clearInterval(intervalo);
       document.removeEventListener("visibilitychange", alVolver);
+      window.removeEventListener(EVENTO_REVISAR, alGuardar);
+      window.clearTimeout(tras);
     };
   }, [uid, avisosActivos, sucursalId, conParam, revisarPasos]);
 
@@ -964,7 +995,7 @@ export function PulpiGuia({
       setMotivoFinal(festejoPendiente);
       setFestejoPendiente(null);
       setModo("final");
-    }, 700);
+    }, 350);
     return () => window.clearTimeout(t);
   }, [festejoPendiente, modo, panelAbierto]);
 
