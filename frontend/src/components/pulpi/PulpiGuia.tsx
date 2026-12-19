@@ -496,20 +496,48 @@ interface EstadoInicio {
   readonly vozElegida: boolean;
 }
 
+type PasoInicio = "menu" | "horarios" | "whatsapp" | "voz";
+
+/** Por qué aparece Pulpi festejando: terminó el recorrido, completó pasos o completó todo. */
+type MotivoFinal =
+  | { readonly tipo: "recorrido" }
+  | { readonly tipo: "paso"; readonly nuevos: readonly PasoInicio[]; readonly inicio: EstadoInicio }
+  | { readonly tipo: "todo"; readonly nuevos: readonly PasoInicio[]; readonly inicio: EstadoInicio };
+
+const LOGRO: Record<PasoInicio, string> = {
+  menu: "¡Bien! Ya cargaste tu carta",
+  horarios: "¡Bien! Ya pusiste tus horarios",
+  whatsapp: "¡Bien! Ya conectaste tu WhatsApp",
+  voz: "¡Bien! Ya elegiste la voz"
+};
+
+function pasosHechos(i: EstadoInicio): Record<PasoInicio, boolean> {
+  return { menu: i.menuCargado, horarios: i.horariosConfigurados, whatsapp: i.whatsappConectado, voz: i.vozElegida };
+}
+
+function pasosDelPlan(i: EstadoInicio): readonly PasoInicio[] {
+  return i.planIncluyeVoz ? ["menu", "horarios", "whatsapp", "voz"] : ["menu", "horarios", "whatsapp"];
+}
+
 function Final({
   sucursalId,
   conParam,
+  motivo,
   onCerrar
 }: {
   readonly sucursalId: string;
   readonly conParam: (base: string, extra?: string) => string;
+  readonly motivo: MotivoFinal;
   readonly onCerrar: () => void;
 }) {
-  const [inicio, setInicio] = useState<EstadoInicio | null>(null);
-  const [cargando, setCargando] = useState(true);
+  const precargado = motivo.tipo === "recorrido" ? null : motivo.inicio;
+  const nuevos: readonly PasoInicio[] = motivo.tipo === "recorrido" ? [] : motivo.nuevos;
+  const [inicio, setInicio] = useState<EstadoInicio | null>(precargado);
+  const [cargando, setCargando] = useState(precargado === null);
   const botonRef = useRef<HTMLAnchorElement & HTMLButtonElement>(null);
 
   useEffect(() => {
+    if (precargado) return;
     let vivo = true;
     void (async () => {
       try {
@@ -531,7 +559,7 @@ function Final({
     return () => {
       vivo = false;
     };
-  }, [sucursalId]);
+  }, [sucursalId, precargado]);
 
   useEffect(() => {
     const alTeclear = (e: KeyboardEvent) => {
@@ -541,13 +569,13 @@ function Final({
     return () => window.removeEventListener("keydown", alTeclear);
   }, [onCerrar]);
 
-  const pendientes = inicio
+  const pendientes: readonly { readonly id: PasoInicio; readonly hecho: boolean; readonly texto: string; readonly href: string; readonly accion: string }[] = inicio
     ? [
-        { id: "menu", hecho: inicio.menuCargado, texto: "Cargar tu carta", href: conParam("/dashboard/menu"), accion: "Cargar mi carta" },
-        { id: "horarios", hecho: inicio.horariosConfigurados, texto: "Poner tus horarios", href: conParam("/dashboard/configuracion"), accion: "Poner horarios" },
-        { id: "whatsapp", hecho: inicio.whatsappConectado, texto: "Conectar tu WhatsApp", href: conParam("/dashboard/bots"), accion: "Conectar WhatsApp" },
+        { id: "menu" as const, hecho: inicio.menuCargado, texto: "Cargar tu carta", href: conParam("/dashboard/menu"), accion: "Cargar mi carta" },
+        { id: "horarios" as const, hecho: inicio.horariosConfigurados, texto: "Poner tus horarios", href: conParam("/dashboard/configuracion"), accion: "Poner horarios" },
+        { id: "whatsapp" as const, hecho: inicio.whatsappConectado, texto: "Conectar tu WhatsApp", href: conParam("/dashboard/bots"), accion: "Conectar WhatsApp" },
         ...(inicio.planIncluyeVoz
-          ? [{ id: "voz", hecho: inicio.vozElegida, texto: "Elegir la voz", href: conParam("/dashboard/bots", "tab=VOZ"), accion: "Elegir la voz" }]
+          ? [{ id: "voz" as const, hecho: inicio.vozElegida, texto: "Elegir la voz", href: conParam("/dashboard/bots", "tab=VOZ"), accion: "Elegir la voz" }]
           : [])
       ]
     : [];
@@ -568,26 +596,44 @@ function Final({
         <div className="pulpi-modal__figura pulpi-modal__figura--festeja" aria-hidden="true">
           <PulpiFigura pose="hola" className="pulpi-anima" />
         </div>
-        <p className="pulpi-etiqueta">Recorrido terminado</p>
+        <p className="pulpi-etiqueta">
+          {motivo.tipo === "recorrido" ? "Recorrido terminado" : motivo.tipo === "todo" ? "Todo listo" : "Paso completado"}
+        </p>
         <h2 id="pulpi-listo" className="pulpi-modal__titulo">
-          ¡Listo, ya conocés el panel!
+          {motivo.tipo === "recorrido"
+            ? "¡Listo, ya conocés el panel!"
+            : motivo.tipo === "todo"
+              ? "¡Voxly ya está listo para atender!"
+              : LOGRO[nuevos[nuevos.length - 1] ?? "menu"]}
         </h2>
         {inicio && (
           <p className="pulpi-texto">
-            {proximo ? "Te falta poco para que Voxly empiece a atender:" : "Tu local ya está listo para atender."}
+            {proximo
+              ? motivo.tipo === "paso"
+                ? "Seguimos con lo que falta:"
+                : "Te falta poco para que Voxly empiece a atender:"
+              : motivo.tipo === "todo"
+                ? "Completaste todos los pasos. Ya atiende tus mensajes y llamadas."
+                : "Tu local ya está listo para atender."}
           </p>
         )}
 
         <ul className="pulpi-checklist">
-          <li className="is-hecho" style={{ animationDelay: "120ms" }}>
-            <span className="pulpi-check">
-              <IconoListo />
-            </span>
-            Conocer el panel
-          </li>
+          {motivo.tipo === "recorrido" && (
+            <li className="is-hecho" style={{ animationDelay: "120ms" }}>
+              <span className="pulpi-check">
+                <IconoListo />
+              </span>
+              Conocer el panel
+            </li>
+          )}
           {pendientes.map((p, i) => (
-            <li key={p.id} className={p.hecho ? "is-hecho" : ""} style={{ animationDelay: `${200 + i * 80}ms` }}>
-              <span className="pulpi-check">{p.hecho ? <IconoListo /> : i + 2}</span>
+            <li
+              key={p.id}
+              className={`${p.hecho ? "is-hecho" : ""} ${nuevos.includes(p.id) ? "is-nuevo" : ""}`}
+              style={{ animationDelay: `${200 + i * 80}ms` }}
+            >
+              <span className="pulpi-check">{p.hecho ? <IconoListo /> : i + (motivo.tipo === "recorrido" ? 2 : 1)}</span>
               {p.texto}
             </li>
           ))}
@@ -619,6 +665,7 @@ function Final({
    Avisos de lo que pasa en el local
    -------------------------------------------------------------------------- */
 interface EnVivo {
+  readonly inicio?: EstadoInicio | null;
   readonly pedidosNuevos: number;
   readonly reservasProximas2h: number;
   readonly esperandoCajaTotal: number;
@@ -729,6 +776,8 @@ export function PulpiGuia({
   const [sugerencia, setSugerencia] = useState<Sugerencia | null>(null);
   const [saludando, setSaludando] = useState(false);
   const [escondido, setEscondido] = useState(false);
+  const [motivoFinal, setMotivoFinal] = useState<MotivoFinal>({ tipo: "recorrido" });
+  const [festejoPendiente, setFestejoPendiente] = useState<MotivoFinal | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const fabRef = useRef<HTMLButtonElement>(null);
 
@@ -749,6 +798,36 @@ export function PulpiGuia({
       const k = clave(uid, "pantallas");
       const vistas = leerLista(k);
       if (!vistas.includes(id)) guardar(k, JSON.stringify([...vistas, id]));
+    },
+    [uid]
+  );
+
+  /** Compara los pasos con lo último que vio Pulpi y festeja los que se completaron. */
+  const revisarPasos = useCallback(
+    (sucursal: string, inicio: EstadoInicio) => {
+      if (!uid) return;
+      const k = clave(uid, `inicio:${sucursal}`);
+      const ahora = pasosHechos(inicio);
+      const previo = leer(k);
+      guardar(k, JSON.stringify(ahora));
+      let antes: Partial<Record<PasoInicio, boolean>>;
+      if (previo) {
+        try {
+          antes = JSON.parse(previo) as Partial<Record<PasoInicio, boolean>>;
+        } catch {
+          return;
+        }
+      } else if (leer(clave(uid, "bienvenida"))) {
+        // Ya conocía a Pulpi pero todavía no había nada guardado: festeja lo último que hizo.
+        antes = {};
+      } else {
+        return; // Primera vez: solo se guarda, la bienvenida ya saluda.
+      }
+      const delPlan = pasosDelPlan(inicio);
+      const nuevos = delPlan.filter((p) => ahora[p] && !antes[p]);
+      if (nuevos.length === 0) return;
+      const todo = delPlan.every((p) => ahora[p]);
+      setFestejoPendiente(todo ? { tipo: "todo", nuevos, inicio } : { tipo: "paso", nuevos, inicio });
     },
     [uid]
   );
@@ -800,7 +879,7 @@ export function PulpiGuia({
 
   // Avisos: consulta liviana cada 45 s, solo con la pestaña visible.
   useEffect(() => {
-    if (!uid || !avisosActivos) return;
+    if (!uid) return;
     const sucursal = sucursalId || "ALL";
     let vivo = true;
 
@@ -814,8 +893,10 @@ export function PulpiGuia({
         const json = (await res.json()) as { data?: EnVivo };
         const datos = json.data;
         if (!datos) return;
+        if (datos.inicio) revisarPasos(sucursal, datos.inicio);
         const antes = ultimoEnVivo && ultimoEnVivo.sucursal === sucursal ? ultimoEnVivo.datos : null;
         ultimoEnVivo = { sucursal, datos };
+        if (!avisosActivos) return;
         const nuevos: Aviso[] = [];
 
         if (datos.esperandoCajaTotal > (antes?.esperandoCajaTotal ?? 0)) {
@@ -861,13 +942,31 @@ export function PulpiGuia({
     };
 
     const primera = window.setTimeout(() => void consultar(), 2500);
-    const intervalo = window.setInterval(() => void consultar(), 45000);
+    const intervalo = window.setInterval(() => void consultar(), 20000);
+    // Al volver a la pestaña (por ejemplo, después de escanear el QR), revisa enseguida.
+    const alVolver = () => {
+      if (document.visibilityState === "visible") void consultar();
+    };
+    document.addEventListener("visibilitychange", alVolver);
     return () => {
       vivo = false;
       window.clearTimeout(primera);
       window.clearInterval(intervalo);
+      document.removeEventListener("visibilitychange", alVolver);
     };
-  }, [uid, avisosActivos, sucursalId, conParam]);
+  }, [uid, avisosActivos, sucursalId, conParam, revisarPasos]);
+
+  // El festejo espera a que no haya otra cosa de Pulpi en pantalla.
+  useEffect(() => {
+    if (!festejoPendiente || modo !== "nada" || panelAbierto) return;
+    const t = window.setTimeout(() => {
+      setSugerencia(null);
+      setMotivoFinal(festejoPendiente);
+      setFestejoPendiente(null);
+      setModo("final");
+    }, 700);
+    return () => window.clearTimeout(t);
+  }, [festejoPendiente, modo, panelAbierto]);
 
   // En pantallas chicas el botón se corre al bajar (no tapa lo de abajo) y vuelve al subir.
   useEffect(() => {
@@ -921,6 +1020,7 @@ export function PulpiGuia({
     const r = recorrido;
     setRecorrido(null);
     if (r?.id === RECORRIDO_COMPLETO.id) {
+      setMotivoFinal({ tipo: "recorrido" });
       setModo("final");
     } else {
       setModo("nada");
@@ -1117,7 +1217,9 @@ export function PulpiGuia({
         <RecorridoGuiado recorrido={recorrido} quieto={quieto} onTerminar={terminarRecorrido} onCerrar={cerrarRecorrido} />
       )}
 
-      {modo === "final" && <Final sucursalId={sucursalId} conParam={conParam} onCerrar={() => setModo("nada")} />}
+      {modo === "final" && (
+        <Final sucursalId={sucursalId} conParam={conParam} motivo={motivoFinal} onCerrar={() => setModo("nada")} />
+      )}
     </>
   );
 }

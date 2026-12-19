@@ -874,3 +874,17 @@ body::-webkit-scrollbar-track {
     transition: none !important;
   }
 }
+
+/* Paso recién completado: se ilumina un momento cuando Pulpi festeja. */
+.pulpi-checklist > li.is-nuevo {
+  color: var(--voxly-text-primary);
+  box-shadow: 0 0 0 2px rgba(61, 240, 160, 0.7);
+  animation: pulpiTexto 420ms var(--pulpi-ease) both, pulpiNuevo 1.6s ease-out 700ms both;
+}
+@keyframes pulpiNuevo {
+  0% { box-shadow: 0 0 0 2px rgba(61, 240, 160, 0.9), 0 0 0 0 rgba(61, 240, 160, 0.45); }
+  100% { box-shadow: 0 0 0 2px rgba(61, 240, 160, 0.7), 0 0 0 12px rgba(61, 240, 160, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pulpi-checklist > li.is-nuevo { animation: none; }
+}

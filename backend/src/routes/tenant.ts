@@ -732,7 +732,12 @@ export async function registerTenantRoutes(
         where: { id: tenantCtx.organizacionId },
         include: {
           sucursales: {
-            select: { id: true, nombre: true },
+            select: {
+              id: true,
+              nombre: true,
+              horarios_atencion_json: true,
+              whatsapp_conectado: true
+            },
             orderBy: [{ es_casa_matriz: "desc" }, { createdAt: "asc" }]
           }
         }
@@ -796,7 +801,8 @@ export async function registerTenantRoutes(
         reservasProximas2h,
         esperandoCajaTotal,
         esperandoCaja,
-        globalVoiceCfg
+        globalVoiceCfg,
+        productosCount
       ] = await Promise.all([
         prisma.conversacion.count({
           where: {
@@ -850,10 +856,32 @@ export async function registerTenantRoutes(
             cliente: { select: { nombre: true, telefono: true } }
           }
         }),
-        getOrCreateGlobalVoiceConfig()
+        getOrCreateGlobalVoiceConfig(),
+        prisma.producto.count({ where: { ...branchFilter, archivado: false } })
       ]);
 
       const capacidades = resolverCapacidadesPlan(organizacion, globalVoiceCfg);
+      // Pasos de puesta en marcha (los mismos del Resumen), para que Pulpi festeje cada uno.
+      // Solo el dueño los ve; WhatsApp se toma de la BD, que el Resumen corrige en vivo.
+      const sucursalesGuia =
+        selectedSucursalId === "ALL"
+          ? availableBranches
+          : availableBranches.filter((b) => b.id === selectedSucursalId);
+      const inicio =
+        session.rol === "DUENO"
+          ? {
+              menuCargado: productosCount > 0,
+              horariosConfigurados: sucursalesGuia.some((b) =>
+                Boolean(b.horarios_atencion_json)
+              ),
+              whatsappConectado: sucursalesGuia.some((b) => b.whatsapp_conectado),
+              planIncluyeVoz: capacidades.puedeUsarVozTelefonica,
+              vozElegida: Boolean(
+                organizacion.voz_catalogo_id ||
+                  organizacion.elevenlabs_voice_id_org
+              )
+            }
+          : null;
       const llamadasEnCurso =
         selectedSucursalId === "ALL"
           ? Math.max(llamadasEnCursoSucursal, llamadasActivasOrg)
@@ -874,6 +902,7 @@ export async function registerTenantRoutes(
           pedidosNuevos,
           reservasProximas2h,
           esperandoCajaTotal,
+          inicio,
           esperandoCaja: esperandoCaja.map((c) => {
             const desdeJid = (c.whatsapp_jid ?? "").split("@")[0] ?? "";
             const digitos = (c.cliente.telefono || desdeJid).replace(/\D/g, "");
