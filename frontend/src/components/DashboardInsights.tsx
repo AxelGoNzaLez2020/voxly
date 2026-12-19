@@ -683,7 +683,7 @@ export function OnboardingCard({
       hecho: onboarding.horariosConfigurados,
       titulo: "Configurá tus horarios",
       detalle: "Así el bot sabe cuándo tomar pedidos y reservas.",
-      href: conParam("/dashboard/configuracion"),
+      href: `${conParam("/dashboard/configuracion")}#horarios`,
       accion: "Configurar"
     },
     {

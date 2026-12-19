@@ -572,7 +572,7 @@ function Final({
   const pendientes: readonly { readonly id: PasoInicio; readonly hecho: boolean; readonly texto: string; readonly href: string; readonly accion: string }[] = inicio
     ? [
         { id: "menu" as const, hecho: inicio.menuCargado, texto: "Cargar tu carta", href: conParam("/dashboard/menu"), accion: "Cargar mi carta" },
-        { id: "horarios" as const, hecho: inicio.horariosConfigurados, texto: "Poner tus horarios", href: conParam("/dashboard/configuracion"), accion: "Poner horarios" },
+        { id: "horarios" as const, hecho: inicio.horariosConfigurados, texto: "Poner tus horarios", href: `${conParam("/dashboard/configuracion")}#horarios`, accion: "Poner horarios" },
         { id: "whatsapp" as const, hecho: inicio.whatsappConectado, texto: "Conectar tu WhatsApp", href: conParam("/dashboard/bots"), accion: "Conectar WhatsApp" },
         ...(inicio.planIncluyeVoz
           ? [{ id: "voz" as const, hecho: inicio.vozElegida, texto: "Elegir la voz", href: conParam("/dashboard/bots", "tab=VOZ"), accion: "Elegir la voz" }]

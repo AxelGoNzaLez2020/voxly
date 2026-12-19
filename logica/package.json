@@ -19,7 +19,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.json",
-    "test": "node --import tsx --test src/index.test.ts src/whatsapp-brain.test.ts src/voz-concurrencia.test.ts src/voz-catalogo.test.ts src/dashboard-analytics.test.ts src/carta-menu.test.ts src/telefono-correo.test.ts src/facturacion-uso.test.ts"
+    "test": "node --import tsx --test src/index.test.ts src/whatsapp-brain.test.ts src/voz-concurrencia.test.ts src/voz-catalogo.test.ts src/dashboard-analytics.test.ts src/carta-menu.test.ts src/telefono-correo.test.ts src/facturacion-uso.test.ts src/horarios-atencion.test.ts"
   },
   "devDependencies": {
     "@types/node": "^22.13.5",

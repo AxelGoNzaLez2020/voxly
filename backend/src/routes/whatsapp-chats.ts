@@ -21,6 +21,7 @@ import {
   type TipoEntregaPedido,
   costoTurnoChatMicros
 } from "@voxly/logica";
+import { textoHorariosParaBot } from "@voxly/logica";
 import { decryptSecretAes256Gcm } from "@voxly/logica/crypto";
 import type {
   ElevenLabsClient,
@@ -521,9 +522,10 @@ export async function registerWhatsAppChatsRoutes(
         }))
       ) ?? [];
 
-    const horariosTexto = sucursal.horarios_atencion_json
-      ? JSON.stringify(sucursal.horarios_atencion_json)
-      : null;
+    const horariosTexto = textoHorariosParaBot(sucursal.horarios_atencion_json, {
+      ahora: new Date(),
+      zonaHoraria: org.zona_horaria
+    });
 
     const systemPrompt = construirSystemPromptWhatsApp({
       organizacionNombre: org.nombre,
@@ -2699,9 +2701,10 @@ export async function registerWhatsAppChatsRoutes(
           }))
         ) ?? [];
 
-      const horariosTexto = sucursal.horarios_atencion_json
-        ? JSON.stringify(sucursal.horarios_atencion_json)
-        : null;
+      const horariosTexto = textoHorariosParaBot(sucursal.horarios_atencion_json, {
+        ahora: new Date(),
+        zonaHoraria: org.zona_horaria
+      });
 
       const systemPrompt = construirSystemPromptWhatsApp({
         organizacionNombre: org.nombre,

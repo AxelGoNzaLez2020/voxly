@@ -8,6 +8,7 @@ import {
   type EventoActividadInput,
   type EventoSerieDiariaInput
 } from "@voxly/logica";
+import { horariosAtencionConfigurados } from "@voxly/logica";
 import type { EvolutionWhatsAppProvider } from "@voxly/apis";
 import type { AppEnv } from "../config/env.js";
 import {
@@ -564,7 +565,7 @@ export async function registerTenantRoutes(
       const onboarding = {
         menuCargado: productosCount > 0,
         horariosConfigurados: sucursalesGuia.some((b) =>
-          Boolean(b.horarios_atencion_json)
+          horariosAtencionConfigurados(b.horarios_atencion_json)
         ),
         whatsappConectado: branchesGuiaLive.some(
           (b) => b.whatsappStatus === "CONECTADO"
@@ -872,7 +873,7 @@ export async function registerTenantRoutes(
           ? {
               menuCargado: productosCount > 0,
               horariosConfigurados: sucursalesGuia.some((b) =>
-                Boolean(b.horarios_atencion_json)
+                horariosAtencionConfigurados(b.horarios_atencion_json)
               ),
               whatsappConectado: sucursalesGuia.some((b) => b.whatsapp_conectado),
               planIncluyeVoz: capacidades.puedeUsarVozTelefonica,

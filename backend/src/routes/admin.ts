@@ -18,6 +18,7 @@ import {
   resolverCapacidadesPlan,
   slugifyTenantName
 } from "@voxly/logica";
+import { horariosAtencionConfigurados } from "@voxly/logica";
 import type {
   ElevenLabsClient,
   EvolutionWhatsAppProvider,
@@ -2055,7 +2056,8 @@ export async function registerAdminRoutes(
         : false;
 
       const horariosYTransferenciaCargados = Boolean(
-        sucursal.datos_transferencia?.trim() && sucursal.horarios_atencion_json
+        sucursal.datos_transferencia?.trim() &&
+          horariosAtencionConfigurados(sucursal.horarios_atencion_json)
       );
 
       return reply.send({

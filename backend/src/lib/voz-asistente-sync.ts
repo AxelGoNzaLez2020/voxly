@@ -6,6 +6,7 @@ import {
   type NivelFormalidadBot,
   type VozActivaResuelta
 } from "@voxly/logica";
+import { textoHorariosParaBot } from "@voxly/logica";
 import type {
   SyncVoiceAssistantResult,
   VapiTelephonyClient
@@ -82,9 +83,7 @@ export async function sincronizarAsistenteVozSucursal(
     aceptaRetiro: sucursal.acepta_retiro,
     emiteFacturaRuc: sucursal.emite_factura_ruc,
     datosTransferencia: sucursal.datos_transferencia,
-    horariosAtencionTexto: sucursal.horarios_atencion_json
-      ? JSON.stringify(sucursal.horarios_atencion_json)
-      : null,
+    horariosAtencionTexto: textoHorariosParaBot(sucursal.horarios_atencion_json),
     instruccionesExtraLocal: sucursal.instrucciones_extra_local,
     permiteCancelacionCliente: sucursal.permite_cancelacion_cliente,
     minutosLimiteCancelacion: sucursal.minutos_limite_cancelacion,

@@ -2,7 +2,14 @@
 
 import React, { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { formatGuaranies } from "@voxly/logica";
+import {
+  construirHorariosAtencion,
+  formatGuaranies,
+  leerHorariosAtencion,
+  textoHorariosAntiguo,
+  type DiaAtencion
+} from "@voxly/logica";
+import { errorSemana, HorariosSemana, SEMANA_VACIA } from "../../../components/HorariosSemana";
 import { GuaraniesAmountInput } from "../../../components/GuaraniesAmountInput";
 import { TenantNavSidebar } from "../../../components/TenantNavSidebar";
 import { resolverUrlArchivo } from "../../../lib/panel-session";
@@ -149,9 +156,8 @@ function ConfiguracionContent() {
   const [aceptaRetiro, setAceptaRetiro] = useState(true);
   const [emiteFacturaRuc, setEmiteFacturaRuc] = useState(true);
   const [datosTransferencia, setDatosTransferencia] = useState("");
-  const [horariosAtencionTexto, setHorariosAtencionTexto] = useState(
-    "Lunes a Domingo: 11:30 a 15:30 y 18:30 a 23:45"
-  );
+  const [horariosDias, setHorariosDias] = useState<readonly DiaAtencion[]>(SEMANA_VACIA);
+  const [horariosTextoAntiguo, setHorariosTextoAntiguo] = useState<string | null>(null);
   const [instruccionesExtraLocal, setInstruccionesExtraLocal] = useState("");
   const [direccionLocal, setDireccionLocal] = useState("");
   const [ciudadLocal, setCiudadLocal] = useState("");
@@ -221,39 +227,19 @@ function ConfiguracionContent() {
         setAceptaRetiro(data.configuracion.aceptaRetiro ?? true);
         setEmiteFacturaRuc(data.configuracion.emiteFacturaRuc ?? true);
         setDatosTransferencia(data.configuracion.datosTransferencia ?? "");
-        if (data.configuracion.horariosAtencionJson) {
-          const extractReadableSchedule = (val: unknown): string => {
-            if (typeof val === "string") {
-              const trimmed = val.trim();
-              if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
-                try {
-                  return extractReadableSchedule(JSON.parse(trimmed));
-                } catch {
-                  return trimmed;
-                }
-              }
-              return trimmed;
-            }
-            if (val && typeof val === "object") {
-              const obj = val as Record<string, unknown>;
-              if (typeof obj["resumen"] === "string") {
-                return extractReadableSchedule(obj["resumen"]);
-              }
-              const parts: string[] = [];
-              if (typeof obj["dias"] === "string") parts.push(obj["dias"]);
-              if (typeof obj["almuerzo"] === "string") {
-                parts.push(`Almuerzo: ${obj["almuerzo"]}`);
-              }
-              if (typeof obj["cena"] === "string") {
-                parts.push(`Cena: ${obj["cena"]}`);
-              }
-              if (parts.length > 0) return parts.join(" • ");
-            }
-            return "Lunes a Domingo • Almuerzo: 11:30 a 15:30 • Cena: 18:30 a 23:45";
-          };
-          setHorariosAtencionTexto(
-            extractReadableSchedule(data.configuracion.horariosAtencionJson)
+        {
+          const guardados = leerHorariosAtencion(data.configuracion.horariosAtencionJson);
+          setHorariosDias(guardados ? guardados.dias : SEMANA_VACIA);
+          setHorariosTextoAntiguo(
+            guardados ? null : textoHorariosAntiguo(data.configuracion.horariosAtencionJson)
           );
+          // Viene de "Poner horarios" (Pulpi o la guía del Resumen): baja directo a los horarios.
+          if (window.location.hash === "#horarios") {
+            window.setTimeout(
+              () => document.getElementById("horarios")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+              150
+            );
+          }
         }
         setInstruccionesExtraLocal(
           data.configuracion.instruccionesExtraLocal ?? ""
@@ -417,6 +403,13 @@ function ConfiguracionContent() {
     if (!selectedSucursalId) return;
     setErrorMessage(null);
     setStatusMessage(null);
+    const problemaHorarios = errorSemana(horariosDias);
+    if (problemaHorarios) {
+      setErrorMessage(`Revisá los horarios. ${problemaHorarios}`);
+      return;
+    }
+    // Si no hay horarios nuevos cargados, se conserva el texto viejo tal cual.
+    const horariosArmados = construirHorariosAtencion(horariosDias);
     try {
       const res = await fetch(
         `${API_BASE_URL}/operacion/configuracion/reglas`,
@@ -434,9 +427,9 @@ function ConfiguracionContent() {
             acepta_retiro: aceptaRetiro,
             emite_factura_ruc: emiteFacturaRuc,
             datos_transferencia: datosTransferencia.trim() || null,
-            horarios_atencion_json: {
-              resumen: horariosAtencionTexto.trim()
-            },
+            ...(horariosArmados || !horariosTextoAntiguo
+              ? { horarios_atencion_json: horariosArmados }
+              : {}),
             instrucciones_extra_local: instruccionesExtraLocal.trim() || null,
             direccion: direccionLocal.trim() || null,
             ciudad: ciudadLocal.trim() || null,
@@ -850,6 +843,14 @@ function ConfiguracionContent() {
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div id="horarios" className="scroll-mt-24 md:col-span-2">
+                    <HorariosSemana
+                      dias={horariosDias}
+                      onChange={setHorariosDias}
+                      textoAntiguo={horariosTextoAntiguo}
+                    />
+                  </div>
+
                   <div>
                     <label className="block text-xs font-semibold text-voxly-text">
                       Datos de Transferencia / Alias Bancario Oficial
@@ -859,19 +860,6 @@ function ConfiguracionContent() {
                       value={datosTransferencia}
                       onChange={(e) => setDatosTransferencia(e.target.value)}
                       placeholder="Ej. Banco Itaú • Alias: CABRERA.PY • Titular: Gastronomía S.A. • RUC: 80094512-1"
-                      className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2.5 text-xs text-voxly-text"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-voxly-text">
-                      Horarios de Atención y Toma de Pedidos
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={horariosAtencionTexto}
-                      onChange={(e) => setHorariosAtencionTexto(e.target.value)}
-                      placeholder="Ej. Lunes a Domingo de 11:30 a 15:30 y de 18:30 a 23:45 hs"
                       className="mt-1 w-full rounded-xl border border-voxly-border bg-voxly-elevated px-3.5 py-2.5 text-xs text-voxly-text"
                     />
                   </div>

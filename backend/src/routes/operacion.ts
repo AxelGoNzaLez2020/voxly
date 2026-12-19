@@ -11,6 +11,7 @@ import {
   type EstadoPedidoOperativo,
   type TipoEntregaPedido
 } from "@voxly/logica";
+import { construirHorariosAtencion, MAX_FRANJAS_POR_DIA } from "@voxly/logica";
 import type {
   EvolutionWhatsAppProvider,
   OpenAIMenuExtractorClient
@@ -151,7 +152,32 @@ const UpdateBranchConfigSchema = z.object({
   acepta_retiro: z.boolean().optional(),
   emite_factura_ruc: z.boolean().optional(),
   datos_transferencia: z.string().max(1500).nullable().optional(),
-  horarios_atencion_json: z.unknown().optional(),
+  // Horarios con horas (versión 2). null = sin horarios. Se aceptan los textos viejos por compatibilidad.
+  horarios_atencion_json: z
+    .union([
+      z.object({
+        version: z.literal(2),
+        dias: z
+          .array(
+            z.object({
+              dia: z.number().int().min(1).max(7),
+              abierto: z.boolean(),
+              franjas: z
+                .array(
+                  z.object({
+                    desde: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+                    hasta: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+                  })
+                )
+                .max(MAX_FRANJAS_POR_DIA)
+            })
+          )
+          .max(7)
+      }),
+      z.object({ resumen: z.string().max(500) }),
+      z.null()
+    ])
+    .optional(),
   instrucciones_extra_local: z.string().max(2000).nullable().optional(),
   direccion: z.string().max(300).nullable().optional(),
   ciudad: z.string().max(120).nullable().optional(),
@@ -1362,8 +1388,18 @@ export async function registerOperacionRoutes(
           : {}),
         ...(d.horarios_atencion_json !== undefined
           ? {
-              horarios_atencion_json:
-                d.horarios_atencion_json as import("@prisma/client").Prisma.InputJsonValue
+              horarios_atencion_json: (() => {
+                const h = d.horarios_atencion_json;
+                if (h === null) return Prisma.DbNull;
+                if ("version" in h) {
+                  // Se rearma en el servidor: ordena los turnos y recalcula el texto que lee el bot.
+                  const armado = construirHorariosAtencion(h.dias);
+                  return armado
+                    ? (armado as unknown as Prisma.InputJsonValue)
+                    : Prisma.DbNull;
+                }
+                return h.resumen.trim() ? { resumen: h.resumen.trim() } : Prisma.DbNull;
+              })()
             }
           : {}),
         ...(d.instrucciones_extra_local !== undefined

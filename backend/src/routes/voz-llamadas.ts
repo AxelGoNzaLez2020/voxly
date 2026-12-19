@@ -27,6 +27,8 @@ import {
   type TipoEntregaPedido,
   costoLlamadaMicros
 } from "@voxly/logica";
+import { horariosAtencionConfigurados } from "@voxly/logica";
+import { textoHorariosParaBot } from "@voxly/logica";
 import { decryptSecretAes256Gcm } from "@voxly/logica/crypto";
 import type {
   ElevenLabsClient,
@@ -541,9 +543,10 @@ export async function registerVozLlamadasRoutes(
           aceptaRetiro: sucursal.acepta_retiro,
           emiteFacturaRuc: sucursal.emite_factura_ruc,
           datosTransferencia: sucursal.datos_transferencia,
-          horariosAtencionTexto: sucursal.horarios_atencion_json
-            ? JSON.stringify(sucursal.horarios_atencion_json)
-            : null,
+          horariosAtencionTexto: textoHorariosParaBot(sucursal.horarios_atencion_json, {
+            ahora: new Date(),
+            zonaHoraria: org.zona_horaria
+          }),
           instruccionesExtraLocal: sucursal.instrucciones_extra_local,
           permiteCancelacionCliente: sucursal.permite_cancelacion_cliente,
           minutosLimiteCancelacion: sucursal.minutos_limite_cancelacion,
@@ -1699,7 +1702,7 @@ export async function registerVozLlamadasRoutes(
           aceptaRetiro: sucursal.acepta_retiro,
           emiteFacturaRuc: sucursal.emite_factura_ruc,
           tieneDatosTransferencia: Boolean(sucursal.datos_transferencia?.trim()),
-          tieneHorariosAtencion: Boolean(sucursal.horarios_atencion_json),
+          tieneHorariosAtencion: horariosAtencionConfigurados(sucursal.horarios_atencion_json),
           permiteCancelacionCliente: sucursal.permite_cancelacion_cliente,
           minutosLimiteCancelacion: sucursal.minutos_limite_cancelacion,
           aceptaReservas: sucursal.acepta_reservas,
