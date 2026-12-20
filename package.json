@@ -2,6 +2,8 @@
   "name": "voxly-monorepo",
   "version": "0.1.0",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "Axel González",
   "description": "Voxly — Monorepo Omnicanal Multi-Tenant con Arquitectura Blindada",
   "engines": {
     "node": ">=20.0.0"
